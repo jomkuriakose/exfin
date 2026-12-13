@@ -20,10 +20,13 @@ export const WordList = ({ words }: { words: string[] }) => (
 /** Shows twelve new recovery words, checks they were written down, then puts them in use. */
 export function WordsSheet({
   replace,
+  use = saveWords,
   onClose,
   onDone,
 }: {
   replace?: boolean;
+  /** What to do with the new words, if not just to put them in use. */
+  use?: (...a: Parameters<typeof saveWords>) => Promise<unknown>;
   onClose: () => void;
   onDone?: () => void;
 }) {
@@ -47,7 +50,7 @@ export function WordsSheet({
     if (!ask.every(right)) return;
     setBusy(true);
     try {
-      await saveWords(secret, locked ? { passphrase: pass } : undefined);
+      await use(secret, locked ? { passphrase: pass } : undefined);
       toast('Recovery words saved.');
       onClose();
       onDone?.();
@@ -113,7 +116,7 @@ export function WordsSheet({
           )}
           <div className="actions">
             <button className="primary" disabled={busy}>
-              {busy ? 'Saving…' : 'Save'}
+              {busy ? (use === saveWords ? 'Saving…' : 'Changing the key…') : 'Save'}
             </button>
             <button type="button" onClick={() => setCheck(false)}>
               Show the words again

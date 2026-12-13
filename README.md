@@ -37,7 +37,7 @@ Other documents: [feature list and design decisions](docs/FEATURES-AND-ARCHITECT
 | **Import and export** | CSV, OFX, QFX and QIF in, without adding the same row twice. CSV out | `pages/import.tsx`, `lib/importers.ts` |
 | **Backup** | Google Drive (newest seven kept) or a file; always encrypted; undo a restore | `pages/backup.tsx`, `backup/file.ts`, `backup/drive.ts` |
 | **Security** | 12 recovery words; app lock with a passphrase, and fingerprint or face where the browser supports it; locks by itself | `pages/security.tsx`, `ui/Lock.tsx`, `data/vault.ts` |
-| **Account** | Sign in with Google, keep your devices in step, see and sign out devices, delete the account | `pages/account.tsx`, `src/sync/`, `server/app.ts` |
+| **Account** | Sign in with Google, keep your devices in step, see and sign out devices, change the key when one is lost, delete the account | `pages/account.tsx`, `src/sync/`, `server/app.ts` |
 | **Settings** | Currency and rates, week and month start, alerts, light or dark, erase | `pages/settings.tsx` |
 
 Not included: bank connections, email or push alerts, live share prices and exchange rates. Each needs a server or a paid data service.
@@ -86,7 +86,8 @@ src/
     api.ts            Requests to the server
     engine.ts         When to send and fetch
     account.ts        Creating, joining and leaving an account
-    share.ts          Invitations, and exchanging bills with friends
+    share.ts          Invitations, exchanging bills with friends, new keys when someone leaves
+    newkey.ts         A new account key after losing a device
   lib/                Calculations only
     types.ts          Shape of every record
     ledger.ts         Balances, debts, net worth
@@ -118,7 +119,7 @@ A test enforces three rules: only `data/` touches the database, `lib/` and `cryp
 
 There are eleven kinds of record: `accounts`, `transactions`, `people`, `groups`, `tags`, `budgets`, `recurring`, `rules`, `holdings`, `attachments` and `settings`. All go into backups. A twelfth, `device`, holds things for this device only, such as the Google connection.
 
-With sharing there are three more, kept in step between your own devices but not in backups: `links` (friends you are connected to), `spaces` (the keys of what you share) and `gone` (deleted bills on their way out). `mirror` holds the latest version of each shared bill, on this device only.
+With sharing there are four more, kept in step between your own devices but not in backups: `links` (friends you are connected to), `spaces` (the keys of what you share), `self` (your own pair of keys) and `gone` (deleted bills on their way out). `mirror` holds the latest version of each shared bill, on this device only.
 
 They are stored together in one database, `exfin-vault`, each record encrypted separately under a scrambled name. Reading the database shows only how many records there are, roughly how big they are, and the order they were saved in.
 
@@ -164,6 +165,15 @@ Signing in and unlocking are separate. **Google shows who you are; the 12 words 
 - A record that is altered, swapped, rolled back or invented by the server is refused, and the device puts its own version back.
 - Receipts are fetched the first time they are opened on another device.
 
+**If you lose a device,** open **Account > I lost a device** on one you still have. Turn app lock off first, and have paper ready.
+
+1. ExFin asks for a Google sign-in from the last few minutes, then shows 12 new recovery words.
+2. Everything on this device is encrypted again with a new account key. The server deletes its old copy, signs out all other devices and receives the new one. If this is cut off, the next sync finishes it. Keep the page open until it says Up to date: until then, the newest copy is only on this device.
+3. On each device you still have, sign in and enter the new words. Changes made there in the meantime are kept.
+4. Every group and friend you share bills with gets a new key too. Friends do nothing.
+
+This cannot erase the lost device. What is on it is protected only by app lock and the device's own lock. Earlier backups still open with the earlier words: if someone may have those, make a new backup and delete the old ones.
+
 The server stores: a scrambled Google ID, when the account and its devices were added and last used, the account key locked with the words, and encrypted records and receipts. It stores your email address only in a scrambled form, so that an invitation can find you. Anyone holding a copy can count records, see their rough size, when devices were active and which accounts share with each other, and nothing else.
 
 ### Sharing bills with friends
@@ -186,7 +196,7 @@ The server stores: a scrambled Google ID, when the account and its devices were 
 - **If you had both typed in the same bills before connecting,** they count twice. Delete one of each.
 - **Restoring a backup** never undoes what friends changed since.
 
-How it is protected: each group, and each set of people who share bills, has its own random key. Keys travel locked with the connection's key, which came in the link. The secret part of the link comes after `#`, which browsers never send to a server, and the app removes it from the address at once. Each version carries its author inside the encryption, and the server adds who really sent it; if the two differ, it is refused. Everything from a friend is checked field by field before it is used.
+How it is protected: each group, and each set of people who share bills, has its own random key. Every person also has a pair of keys, one public and one private (ECDH on the P-256 curve, built into browsers). A group's key is sent to each member in a box only that member can open. Public keys are themselves locked with a key that came with the link or the group, so the server cannot swap in its own. The secret part of the link comes after `#`, which browsers never send to a server, and the app removes it from the address at once. Each version carries its author inside the encryption, and the server adds who really sent it; if the two differ, it is refused. When someone leaves or is removed, the first of the others to sync makes a new key for those who remain, and the server then refuses anything locked with the old one. Everything from a friend is checked field by field before it is used.
 
 ### Backup file
 
@@ -335,9 +345,9 @@ Google requires every app that uses Drive to have its own free ID. Open **Backup
 | ExFin's server holds only encrypted data, and only if you sign in | CSV exports are readable files |
 | Friends get only the bills you share. The server cannot read them or pretend to be a friend | A friend can enter a wrong amount, copy what they see, or show it to others. The earlier versions show who changed what |
 | An invitation works once, for one email address | Someone who has the link *and* can sign in as that address |
-| Someone who leaves or is removed gets nothing more from the server | The key stays the same, so with a stolen copy of the server's data as well, they could read later changes in that group |
+| Someone who leaves or is removed gets nothing more, and the group gets a new key. Even a stolen copy of the server's data shows them nothing later | What they had already seen |
 | A stolen Google login gives no data without the 12 words | It can delete the server's copy. Your devices and backups keep theirs |
-| You can sign out a lost device from another one | That device keeps the data it already has. If it is still signed in to Google, it can sign back in: remove it in your Google account too |
+| A lost device can be shut out for good with a new key (**Account > I lost a device**) | That device keeps the data it already has, and if it is still signed in to Google it could delete your account on the server: sign it out in your Google account too. Plain **Sign out** does not change the key, so such a device could sign back in |
 | No third-party scripts; strict browser security rules | Someone who takes over the website and changes the app's code |
 | Google access limited to ExFin's own hidden folder | The number and rough size of records |
 | Restored files are checked record by record | Traces of old, deleted files may stay on a disk until it reuses the space |
@@ -354,7 +364,7 @@ Full list, with priorities: [review](docs/SECURITY-AND-STRUCTURE-REVIEW.md).
 2. ~~Encryption on the device and of every backup.~~ Done.
 3. ~~Google login, and sync between your own devices.~~ Built and tested on this computer. It needs the setup in [Turn on login](#turn-on-login), and has not been tried with real Google sign-in.
 4. ~~Bills shared with friends, who can edit them too.~~ Built and tested on this computer, with stand-ins for Google.
-5. Before inviting people: an outside security review, a privacy notice, and a new key when someone is removed or a device is lost.
+5. Before inviting people: an outside security review, and a privacy notice. New keys when someone is removed or a device is lost are done.
 
 Design, costs and decisions: [plan](docs/PLAN-LOGIN-AND-SHARING.md).
 

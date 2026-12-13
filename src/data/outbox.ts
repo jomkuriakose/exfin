@@ -22,13 +22,32 @@ import {
   type DeviceRow,
   type Table,
 } from './store';
-import { currentKeys, useWordsLock, vault, wordsLock, type FileRow, type Lock, type Locks, type Row } from './vault';
+import type { Self } from '../lib/sharing';
+import {
+  currentKeys,
+  forgetKeys,
+  useWordsLock,
+  vault,
+  wordsLock,
+  type FileRow,
+  type Lock,
+  type Locks,
+  type Row,
+} from './vault';
 
 type Cursor = [number, string];
 interface Sync {
   user: string;
   after: Cursor;
   at?: number;
+  /** The account key was changed here, and the server does not know yet. Nothing else is sent before that. */
+  newKey?: NewKey;
+}
+export interface NewKey {
+  was: string;
+  proof: string;
+  lock: SealedLock;
+  name: string;
 }
 export interface Sent {
   k: string;
@@ -150,13 +169,13 @@ export interface SealedLock {
   /** Shows that a device with the account key made this lock, so the server cannot slip in another. */
   seal: string;
 }
-export async function sealedLock(): Promise<SealedLock> {
-  const l = await wordsLock();
+export async function sealedLock(l?: Lock, keys: Keys = currentKeys()): Promise<SealedLock> {
+  l ??= await wordsLock();
   if (!l) throw new Error('Save your recovery words first.');
   return {
     salt: b64(l.salt),
     box: b64(l.box),
-    seal: b64(await seal(currentKeys().data, join(l.salt, l.box), 'exfin/words-lock')),
+    seal: b64(await seal(keys.data, join(l.salt, l.box), 'exfin/words-lock')),
   };
 }
 export const lockFrom = (l: SealedLock): Lock => ({ salt: unb64(l.salt), box: unb64(l.box) });
@@ -217,10 +236,81 @@ export async function moveToAccount(user: string, keys: Keys, locks: Locks, keep
   );
   tellReplaced();
 }
+/**
+ * Encrypts everything here again with another key for the same account, and marks it to be sent. Every record
+ * keeps the time it was last changed and deleted ones stay deleted, so the usual rules settle any difference.
+ * All of it is written in one step. The page must start again afterwards.
+ */
+export async function moveToNewKey(user: string, keys: Keys, locks: Locks, how: { newKey?: NewKey; self?: Self } = {}) {
+  const old = currentKeys();
+  await exclusive(async () => {
+    await catchUp();
+    const rows: Row[] = [],
+      files: FileRow[] = [];
+    const add = async (content: Content) => {
+      const k = await hiddenName(keys.index, `${content.t}/${content.gone ? content.id : content.d.id}`);
+      rows.push({
+        k,
+        r: 1,
+        b: 0,
+        d: isLocal(content.t) ? 0 : 1,
+        v: await seal(keys.data, pad(JSON.stringify(content)), k),
+      });
+    };
+    for (const row of await vault.rows.toArray()) {
+      const c = row.v && (await contentOf(old.data, row as Row & { v: Bytes }).catch(() => null));
+      if (!c || (c.t === 'device' && (c.gone || [...AFRESH, ...STAMPS].includes(c.d.id)))) continue;
+      // The lost device knows the keys of everything shared.
+      if (how.self && c.t === 'spaces' && !c.gone) {
+        c.d.renew = true;
+        c.at = Date.now();
+      }
+      await add(c);
+    }
+    if (how.self) await add({ t: 'self', at: Date.now(), d: how.self });
+    for (const [id, value] of [
+      ['account', user],
+      ['user', user],
+      ['wordsSaved', Date.now()],
+      ['sentLock', b64(locks.words!.box)],
+    ] as const)
+      await add({ t: 'device', at: Date.now(), d: { id, value } });
+    for (const a of records('attachments')) {
+      const name = `file/${receipt(a.id)}`,
+        from = await hiddenName(old.index, name),
+        f = await vault.files.get(from);
+      if (!f?.v) continue;
+      const k = await hiddenName(keys.index, name);
+      files.push({ k, d: how.newKey ? 1 : f.d, v: await seal(keys.data, await open(old.data, f.v, from), k) });
+    }
+    await vault.transaction('rw', vault.rows, vault.files, vault.meta, async () => {
+      await vault.rows.clear();
+      await vault.files.clear();
+      await vault.rows.bulkPut(rows);
+      await vault.files.bulkPut(files);
+      await vault.meta.bulkPut([
+        { key: 'locks', value: locks },
+        { key: 'rev', value: 1 },
+        { key: 'sync', value: { user, after: [0, ''], newKey: how.newKey } satisfies Sync },
+      ]);
+    });
+    forgetKeys(); // nothing may be saved with the old one any more
+  });
+  tellReplaced();
+}
+export const newKeyDone = () =>
+  exclusive(async () => {
+    const s = await getSync();
+    if (s) await vault.meta.put({ key: 'sync', value: { ...s, newKey: undefined } satisfies Sync });
+  });
+
 /** Connections belong to the account they were made in. */
 const unshared = <T extends object>(r: T): T => {
   const { share: _, user: __, link: ___, clash: ____, ...rest } = r as Record<string, unknown>;
   return rest as T;
 };
-/** About the old key, or the data that was here. */
-const DROP = ['undo', 'wordsSaved', 'account', 'user', 'cursors', 'expired', 'sentLock', 'loose'];
+/** About the old key. */
+const AFRESH = ['undo', 'expired'],
+  STAMPS = ['wordsSaved', 'account', 'user', 'sentLock'];
+/** And about the data that was here. */
+const DROP = [...AFRESH, ...STAMPS, 'cursors', 'loose'];

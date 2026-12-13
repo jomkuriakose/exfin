@@ -9,7 +9,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import type { Attachment, Data, Settings, Tx } from '../lib/types';
-import type { Link, Mirror, Space } from '../lib/sharing';
+import type { Link, Mirror, Self, Space } from '../lib/sharing';
 import { track } from './track';
 import { hiddenName, open, seal, text, type Bytes } from '../crypto/box';
 import { currentKeys, destroy, isOpen, vault, type FileRow, type Row } from './vault';
@@ -29,7 +29,7 @@ export const TABLES = [
   'settings',
 ] as const;
 /** Also kept in step between your own devices, but not in backups: friends, shared keys, and bills being deleted. */
-export const SYNCED: readonly Table[] = [...TABLES, 'links', 'spaces', 'gone'];
+export const SYNCED: readonly Table[] = [...TABLES, 'links', 'spaces', 'gone', 'self'];
 /** For this device only: the Google connection and backup times, and the server's copy of shared bills. */
 const HERE = ['device', 'mirror'];
 export const isLocal = (t: Table) => HERE.includes(t);
@@ -60,6 +60,7 @@ export interface Records {
   links: Link;
   spaces: Space;
   gone: Gone;
+  self: Self;
   mirror: Mirror;
 }
 export type Table = keyof Records;
@@ -112,7 +113,7 @@ function build(changed: Iterable<Table> = ALL, old?: Snapshot): Snapshot {
       next.settings = { ...DEFAULT_SETTINGS, ...rows[0] };
       next.ready = rows.length > 0;
     } else if (t === 'device') next.device = Object.fromEntries(rows.map((r: DeviceRow) => [r.id, r.value]));
-    else if (!['attachments', 'mirror', 'gone'].includes(t))
+    else if (!['attachments', 'mirror', 'gone', 'self'].includes(t))
       (next as any)[t] = SORT[t] ? rows.sort(SORT[t] as any) : rows;
   }
   return next;

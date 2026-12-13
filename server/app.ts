@@ -133,6 +133,7 @@ export async function handle(req: Request, env: Env): Promise<Response> {
           ready: true,
           user: me?.user ?? null,
           joined: !!me?.joined,
+          fresh: !!me && Date.now() - me.created < FRESH - 2 * 60_000,
           account: !!user?.proof,
           email: (me && email && decodeURIComponent(email)) || undefined,
         },
@@ -173,6 +174,36 @@ export async function handle(req: Request, env: Env): Promise<Response> {
       await db.prepare('UPDATE sessions SET joined = 1, name = ? WHERE id = ?').bind(name, me.id).run();
       return json({});
     }
+    // A device was lost: a new account key. Every other device is signed out, and what the old key opens is deleted.
+    // The device already has everything under the new key, and asks again until it hears that this was done.
+    if (at === 'POST /account/key') {
+      const b = await body(req),
+        was = await sha256(coded(b.was, 64)),
+        proof = await sha256(coded(b.proof, 64)),
+        lock = lockOf(b.lock),
+        name = coded(b.name, 1000),
+        u = await db.prepare('SELECT proof FROM users WHERE id = ?').bind(me.user).first<{ proof: string | null }>();
+      if (u?.proof !== proof) {
+        if (u?.proof !== was) throw new Refused(403, 'The account’s key was changed on another device.');
+        if (Date.now() - me.created > FRESH) throw new Refused(428, 'Sign in again first, to show it is you.');
+        const now = 'EXISTS (SELECT 1 FROM users WHERE id = ?1 AND proof = ?2)';
+        await db.batch([
+          db.prepare('UPDATE users SET lock = ?, proof = ? WHERE id = ? AND proof = ?').bind(lock, proof, me.user, was),
+          db.prepare(`DELETE FROM sessions WHERE user = ?1 AND id <> ?3 AND ${now}`).bind(me.user, proof, me.id),
+          db.prepare(`DELETE FROM records WHERE user = ?1 AND ${now}`).bind(me.user, proof),
+          db.prepare(`DELETE FROM files WHERE user = ?1 AND ${now}`).bind(me.user, proof),
+        ]);
+      }
+      const done = await db
+        .prepare(
+          `UPDATE sessions SET joined = 1, name = ?1 WHERE id = ?2
+           AND EXISTS (SELECT 1 FROM users WHERE id = ?3 AND proof = ?4) RETURNING id`,
+        )
+        .bind(name, me.id, me.user, proof)
+        .first();
+      if (!done) throw new Refused(403, 'The account’s key was changed on another device.');
+      return json({});
+    }
     // Possible without the key, for someone who has lost their words. It reveals nothing.
     if (at === 'DELETE /account') {
       if (Date.now() - me.created > FRESH) throw new Refused(428, 'Sign in again first, to show it is you.');
@@ -194,8 +225,9 @@ export async function handle(req: Request, env: Env): Promise<Response> {
     if (!me.joined) throw new Refused(403, 'This device has not joined the account yet.');
     if (at === 'PUT /account/lock') {
       await db
-        .prepare('UPDATE users SET lock = ? WHERE id = ?')
-        .bind(lockOf((await body(req)).lock), me.user)
+        // Not from a device that was signed out a moment ago: its lock may be on an older key.
+        .prepare('UPDATE users SET lock = ?1 WHERE id = ?2 AND EXISTS (SELECT 1 FROM sessions WHERE id = ?3)')
+        .bind(lockOf((await body(req)).lock), me.user, me.id)
         .run();
       return json({});
     }
@@ -211,7 +243,7 @@ export async function handle(req: Request, env: Env): Promise<Response> {
       await db.prepare('DELETE FROM sessions WHERE id = ? AND user = ?').bind(id, me.user).run();
       return json({});
     }
-    if (at === 'POST /sync') return json(await sync(db, me.user, await body(req)));
+    if (at === 'POST /sync') return json(await sync(db, me, await body(req)));
     const shared = await sharing(
       at,
       url.searchParams,
@@ -347,7 +379,7 @@ async function session(req: Request, url: URL, db: Database): Promise<Session | 
  * latest version; otherwise the device gets that version back and decides.
  * One statement handles the whole batch, because the free plan limits statements, not rows, per request.
  */
-async function sync(db: Database, user: string, b: Record<string, unknown>) {
+async function sync(db: Database, { user, id }: Session, b: Record<string, unknown>) {
   const after = b.after as unknown[],
     push = b.push as Record<string, unknown>[];
   if (!Array.isArray(after) || !Array.isArray(push) || push.length > 1000 || typeof after[1] !== 'string')
@@ -365,11 +397,11 @@ async function sync(db: Database, user: string, b: Record<string, unknown>) {
           .prepare(
             `INSERT INTO records (user, k, r, base, v)
              SELECT ?1, value->>'k', (SELECT rev FROM users WHERE id = ?1), value->>'b', value->>'v'
-             FROM json_each(?2) WHERE true
+             FROM json_each(?2) WHERE EXISTS (SELECT 1 FROM sessions WHERE id = ?3) -- not signed out meanwhile
              ON CONFLICT (user, k) DO UPDATE SET r = excluded.r, base = excluded.base, v = excluded.v
              WHERE records.r = excluded.base`,
           )
-          .bind(user, JSON.stringify(rows)),
+          .bind(user, JSON.stringify(rows), id),
       ]
     : [];
   const out = await db.batch([

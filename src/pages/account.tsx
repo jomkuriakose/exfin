@@ -10,10 +10,12 @@ import {
   rejoin,
   signOut,
   signOutDevice,
+  wasMine,
   type Device,
 } from '../sync/account';
 import { syncNow, useSync } from '../sync/engine';
-import { Card, Confirm, count, fail, Field, go, Page, toast, useRoute } from '../ui/common';
+import { changeAccountKey } from '../sync/newkey';
+import { Card, Confirm, count, fail, Field, go, Page, Sheet, toast, useRoute } from '../ui/common';
 import { WordsSheet } from '../ui/Words';
 
 const PROBLEM: Record<string, string> = {
@@ -157,14 +159,20 @@ function Join({ me }: { me: Me }) {
     [err, setErr] = useState(''),
     [busy, setBusy] = useState(false),
     [locked, setLocked] = useState(false),
-    [lost, setLost] = useState(false);
-  useEffect(() => void lockState().then(l => setLocked(l.on)), []);
+    [lost, setLost] = useState(false),
+    [mine, setMine] = useState(false);
+  useEffect(() => {
+    void lockState().then(l => setLocked(l.on));
+    void wasMine(me).then(setMine);
+  }, []);
   return (
     <>
-      <Card title="Add this device">
+      <Card title={mine ? 'The key was changed' : 'Add this device'}>
         <p>
-          {me.email ? `Signed in as ${me.email}.` : 'You are signed in.'} Enter your recovery words to unlock your data
-          here.
+          {me.email ? `Signed in as ${me.email}.` : 'You are signed in.'}{' '}
+          {mine
+            ? 'A device was reported lost, so your account has a new key and new recovery words. Enter the new words. What you changed here in the meantime is kept.'
+            : 'Enter your recovery words to unlock your data here.'}
         </p>
         {locked && (
           <p className="err" role="alert">
@@ -198,7 +206,7 @@ function Join({ me }: { me: Me }) {
               onChange={e => setTyped(e.target.value)}
             />
           </Field>
-          {has && (
+          {has && !mine && (
             <Field
               label={`This device already has ${count(d.transactions.length, 'transaction')} and ${count(d.accounts.length, 'account')}`}
               hint={
@@ -218,10 +226,10 @@ function Join({ me }: { me: Me }) {
           )}
           <div className="actions">
             <button
-              className={keep === 'drop' && has ? 'danger' : 'primary'}
-              disabled={!typed || !keep || busy || locked}
+              className={keep === 'drop' && has && !mine ? 'danger' : 'primary'}
+              disabled={!typed || (!keep && !mine) || busy || locked}
             >
-              {busy ? 'Opening…' : 'Add this device'}
+              {busy ? 'Opening…' : mine ? 'Continue' : 'Add this device'}
             </button>
             <button
               type="button"
@@ -259,7 +267,7 @@ function DeleteAccount({ onClose, done }: { onClose: () => void; done: () => voi
       text="To delete the account, ExFin needs a sign-in from the last 10 minutes. Afterwards, come back here and delete it."
       label="Sign in with Google"
       onClose={onClose}
-      onYes={async () => signInWithGoogle()}
+      onYes={signInWithGoogle}
     />
   ) : (
     <Confirm
@@ -281,11 +289,78 @@ function DeleteAccount({ onClose, done }: { onClose: () => void; done: () => voi
     />
   );
 }
+/** New keys for everything, so that what a lost or stolen device knows is of no further use. */
+function LostDevice({ onClose }: { onClose: () => void }) {
+  const [at, setAt] = useState<'explain' | 'google' | 'words'>('explain'),
+    [err, setErr] = useState(''),
+    [busy, setBusy] = useState(false);
+  const next = async () => {
+    setBusy(true);
+    setErr('');
+    try {
+      if ((await lockState()).on)
+        setErr('App lock is on. Turn it off on the Security page first. You can turn it on again straight afterwards.');
+      else setAt((await whoAmI()).fresh ? 'words' : 'google');
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+    setBusy(false);
+  };
+  if (at === 'words')
+    return (
+      <WordsSheet
+        replace
+        use={changeAccountKey}
+        onClose={onClose}
+        onDone={() => {
+          location.hash = '/account?changed=1';
+          location.reload();
+        }}
+      />
+    );
+  if (at === 'google')
+    return (
+      <Confirm
+        title="Sign in again first"
+        text="To change the key, ExFin needs a sign-in from the last few minutes. Afterwards, come back here and choose I lost a device again."
+        label="Sign in with Google"
+        onClose={onClose}
+        onYes={signInWithGoogle}
+      />
+    );
+  return (
+    <Sheet title="I lost a device" onClose={onClose}>
+      <p>ExFin makes a new key for your account, so the lost device can’t open anything from now on.</p>
+      <ul>
+        <li>You get 12 new recovery words. Have paper ready.</li>
+        <li>All your other devices are signed out. Enter the new words on each one you still have.</li>
+        <li>Bills you share with friends get new keys too. Your friends don’t have to do anything.</li>
+      </ul>
+      <p>
+        <b>It can’t erase the lost device.</b> What is on it stays there, protected only by app lock and the device’s
+        own lock. Also sign that device out in your Google account’s security settings.
+      </p>
+      {err && (
+        <p className="err" role="alert">
+          {err}
+        </p>
+      )}
+      <div className="actions">
+        <button className="primary" data-focus disabled={busy} onClick={() => void next()}>
+          {busy ? 'Checking…' : 'Continue'}
+        </button>
+        <button onClick={onClose}>Cancel</button>
+      </div>
+    </Sheet>
+  );
+}
 function SignedIn() {
   const d = useStore(),
     s = useSync(),
     [list, setList] = useState<Device[] | null>(null),
     [out, setOut] = useState<Device | null>(null),
+    [lost, setLost] = useState(false),
+    changed = new URLSearchParams(useRoute().query).has('changed'),
     [del, setDel] = useState(false);
   const load = () => devices().then(setList, () => setList(null));
   useEffect(() => void load(), [s.at]);
@@ -296,6 +371,21 @@ function SignedIn() {
           <span>You have an invitation to share bills.</span>
           <button onClick={() => go('join')}>Open</button>
         </div>
+      )}
+      {changed && (
+        <Card title="Your key was changed">
+          <p>
+            Keep this page open until it says Up to date below. Then enter the new words on your other devices, and turn
+            app lock on again if you use it.
+          </p>
+          <p>
+            Backups you made before still open with your earlier words. If someone may have those, make a new backup and
+            delete the earlier ones.
+          </p>
+          <div className="row">
+            <button onClick={() => go('backup')}>Go to Backup</button>
+          </div>
+        </Card>
       )}
       <Card title="Signed in">
         <p>{d.device.email ? `Google account: ${d.device.email}` : 'Signed in with Google.'}</p>
@@ -314,6 +404,11 @@ function SignedIn() {
           <button disabled={s.is === 'working'} onClick={() => void syncNow()}>
             Sync now
           </button>
+          {s.signIn && (
+            <button className="primary" onClick={signInWithGoogle}>
+              Sign in with Google
+            </button>
+          )}
           <button
             onClick={() => void signOut().then(() => toast('Signed out. Your data is still on this device.'), fail)}
           >
@@ -336,6 +431,9 @@ function SignedIn() {
               </li>
             ))}
           </ul>
+          <div className="row">
+            <button onClick={() => setLost(true)}>I lost a device</button>
+          </div>
         </Card>
       )}
       <Card title="Delete account">
@@ -349,7 +447,7 @@ function SignedIn() {
       {out && (
         <Confirm
           title={`Sign out ${out.name}?`}
-          text="It stops getting your changes, but keeps the data it has now. If it was lost or stolen, also sign it out in your Google account’s security settings. Otherwise it could sign back in to ExFin."
+          text="It stops getting your changes, but keeps the data it has now. If it was lost or stolen, choose I lost a device instead: signing out alone does not stop it from signing back in."
           label="Sign out"
           onClose={() => setOut(null)}
           onYes={async () => {
@@ -358,6 +456,7 @@ function SignedIn() {
           }}
         />
       )}
+      {lost && <LostDevice onClose={() => setLost(false)} />}
       {del && <DeleteAccount onClose={() => setDel(false)} done={() => setDel(false)} />}
     </Page>
   );

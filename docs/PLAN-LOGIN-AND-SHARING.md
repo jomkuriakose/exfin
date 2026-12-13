@@ -236,7 +236,7 @@ Phases 0 and 1 improve the app even if you stop there, and need no server or pay
 
 **Speed:** decrypting 10,000 records took about 0.08 seconds on this Mac. Opening the whole app with 10,000 transactions took about 0.9 seconds in desktop Chrome and 0.9 to 1.2 seconds in Chrome on the Android emulator. Real phones have not been measured. ExFin now keeps decrypted data in memory and updates only what changed.
 
-**Left for later phases:** making new recovery words keeps the same account key, so someone with the *old* words and an *old* backup can still work out the key to newer ones. The app says to delete earlier backups in that case. A true key change, which lost devices would also benefit from, will close this.
+**Left for later phases:** making new recovery words keeps the same account key, so someone with the *old* words and an *old* backup can still work out the key to newer ones. The app says to delete earlier backups in that case. **Now closed** by *Account > I lost a device*, which makes a new account key as well as new words.
 
 ### What was built differently in phase 2
 
@@ -248,18 +248,33 @@ Phases 0 and 1 improve the app even if you stop there, and need no server or pay
 | Deleting an account waits 7 days | Immediate, after a sign-in in the last 10 minutes | Every device keeps its own full copy, so a thief with the Google login cannot destroy the data |
 | Hashed email stored | Not stored at all | Not needed until friends are invited (phase 3) |
 | QR code for a new device | 12 words only | Can be added later |
-| New account key after losing a device | The device is signed out, the key stays | It fetches nothing more, unless its browser is still signed in to Google and it signs back in. A key change would close that. Not done in phase 3 either |
+| New account key after losing a device | The device is signed out, the key stays | It fetches nothing more, unless its browser is still signed in to Google and it signs back in. **Built after phase 3:** see below |
 
 ### What was built differently in phase 3
 
 | Plan | Built | Why |
 |---|---|---|
-| Public keys, signatures, and a safety code to compare | One random key per connection, carried by the invitation link, and the author written inside the encryption and confirmed by the server | Far less code to get wrong, and nothing for people to compare. Neither the server alone nor a friend alone can fake an author; **the two together could** |
-| New key when someone leaves or is removed | The server stops serving them; the key stays | Simpler. A former member who also gets a copy of the server's database could read later changes in that group. Worth adding in phase 4 |
+| Signatures, and a safety code to compare | The author is written inside the encryption and confirmed by the server. Public keys (added with the key changes below) are authenticated by the key in the invitation link | Less code to get wrong, and nothing for people to compare. Neither the server alone nor a friend alone can fake an author; **the two together could** |
+| New key when someone leaves or is removed | Built after phase 3: see below | |
 | Choose "share all" or "only new ones" | Always all bills you are both in, listed before you invite | Balances match only if both have all of them |
 | Shared notes and receipts, if you choose | Always private | Can be added later |
 | Bills that fail the checks are set aside and reported | Ignored, and the device keeps its own version. Not reported | Nothing is damaged, but you are not told |
 | Email changes and typing in the same bill twice | The app warns when accepting; it does not find duplicates | Guessing which bills are the same could delete a real one |
+
+### New keys (added after phase 3)
+
+**Someone leaves a group or stops sharing.** The server counts who was given the current key. When one of them is gone, it tells the others. The first to sync makes a new key and one box per remaining member, and the server takes it only if those boxes are for exactly the people who are members at that moment, and nobody changed the key in between. From then on it refuses records locked with an older key. Older records are not encrypted again: the person who left had already seen them. Public keys are needed because the one who leaves may be the only one who was connected to everybody.
+
+**A device is lost.** The device in your hand first takes a complete copy, then encrypts everything again with a new account key in one step, and then tells the server, which replaces the lock, signs out every other device and deletes what the old key opens, also in one step. The device repeats that request until it is confirmed. It also makes a new pair of keys and new keys for everything shared.
+
+| Choice | Why |
+|---|---|
+| Needs a Google sign-in from the last 10 minutes | Otherwise a thief with an open phone could lock you out at once |
+| New words, not the old ones | They may be written down on the lost device |
+| Other devices must enter the new words | Anything sent to them automatically, the lost device could open too |
+| App lock has to be turned off first | Its passphrase and fingerprint locks hold the old key, and have to be made again |
+
+**What remains:** a thief who can sign in as you at Google can still delete the account on the server, or change the key first. Your devices keep their data either way. A member of a group can send the others a broken new key, which stops that group until it is left and made again; they could also simply delete its bills.
 
 ## 10. Decisions for you
 

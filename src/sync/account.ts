@@ -3,6 +3,7 @@ import { fromWords } from '../crypto/words';
 import {
   lockFrom,
   moveToAccount,
+  moveToNewKey,
   openText,
   pendingCount,
   proofOf,
@@ -17,6 +18,7 @@ import { change, local } from '../data/store';
 import { keysFromWords, lockState } from '../data/vault';
 import { api, ServerError, type Me } from './api';
 import { syncNow } from './engine';
+import { finishNewKey } from './newkey';
 
 /** Shown in the list of devices. Encrypted before it is sent. */
 export function deviceName(ua = navigator.userAgent) {
@@ -66,6 +68,7 @@ export async function createAccount(me: Me) {
 /** True if this device already has the account's key, so the words are not needed. */
 export async function rejoin(me: Me): Promise<boolean> {
   try {
+    await finishNewKey();
     await api('POST', '/account/join', { proof: await proofOf(), name: await sealText(deviceName()) });
   } catch (e) {
     if (e instanceof ServerError && e.status === 403) return false;
@@ -74,6 +77,8 @@ export async function rejoin(me: Me): Promise<boolean> {
   await signedIn(me);
   return true;
 }
+/** This device was in the account before, and its key has been changed since. */
+export const wasMine = async (me: Me) => (await local.get('user')) === me.user;
 export class WrongForAccount extends Error {}
 /** Another device. The page must start again afterwards, because the key has changed. */
 export async function joinWithWords(me: Me, typed: string, keep: boolean) {
@@ -86,7 +91,9 @@ export async function joinWithWords(me: Me, typed: string, keep: boolean) {
   });
   await api('POST', '/account/join', { proof: await proofOf(keys), name: await sealText(deviceName(), keys) });
   if (me.email) await change(w => void w.put('device', { id: 'email', value: me.email }));
-  await moveToAccount(me.user!, keys, locks, keep);
+  // The same account with a new key: nothing to choose, everything here belongs to it.
+  if (await wasMine(me)) await moveToNewKey(me.user!, keys, locks);
+  else await moveToAccount(me.user!, keys, locks, keep);
 }
 
 export interface Device {

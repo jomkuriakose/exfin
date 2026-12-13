@@ -7,6 +7,7 @@ import { receipt } from '../src/data/actions';
 import { ME, type Tx } from '../src/lib/types';
 import { makeDevice, makeServer, type Device, type Server } from './server';
 import { data, tx } from './helpers';
+import { unb64 } from '../src/crypto/box';
 
 let server: Server, ann: Device, bob: Device;
 const words = new Map<Device, string>();
@@ -148,7 +149,11 @@ it('only the invited address can accept, once, and only with the link', async ()
   eve.use();
   await expect(eve.app.share.readInvite(s)).rejects.toThrow('another email address');
   await expect(
-    eve.app.share.acceptInvite({ id: await eve.app.shared.inviteId(s), key: s, name: '', user: 'x' }, undefined, 'Eve'),
+    eve.app.share.acceptInvite(
+      { id: await eve.app.shared.inviteId(s), key: s, name: '', user: 'x', pub: '' },
+      undefined,
+      'Eve',
+    ),
   ).rejects.toThrow('another email');
   const other = await person('bob@gmail.com'); // dots and +x do not matter at Gmail
   const i = await other.app.share.readInvite(s);
@@ -397,6 +402,313 @@ it('asks which account I paid from, and flags a reconciled bill that changed', a
   expect(get(ann, 'x')).toMatchObject({ accountId: 'chk', check: 'changed' });
 });
 
+/* ---------- New keys when someone leaves ---------- */
+/** What someone who kept the keys they once had can read in a stolen copy of the server's data. */
+async function readable(d: Device, kept: Device['data']['spaces']) {
+  const rows = server.sql.prepare('SELECT space AS s, k, r, by, v FROM shared').all() as any[],
+    out: string[] = [];
+  for (const row of rows)
+    for (const s of kept) {
+      const m = row.s === s.id && (await d.app.shared.readFar(s, row));
+      if (m) out.push((m.c as any).description ?? (m.c as any).name);
+    }
+  return out.sort();
+}
+async function trip() {
+  const cat = await person('cat@example.com');
+  await ann.app.store.change(w => {
+    w.put('people', { id: 'b', name: 'Bob' }, { id: 'c', name: 'Cat' });
+    w.put('groups', { id: 'g', name: 'Trip', memberIds: ['b', 'c'] });
+    w.put('transactions', bill('g1', { me: 300 }, { b: 100, c: 200 }, {}, 'g'));
+  });
+  await befriend(ann, bob, 'b', 'bob@example.com', 'Ann', 'Bob');
+  await befriend(ann, cat, 'c', 'cat@example.com', 'Ann', 'Cat');
+  await settle(ann, bob, cat);
+  return cat;
+}
+it('the one who connected everybody leaves: the others share on, with a key she does not have', async () => {
+  const cat = await trip(),
+    kept = structuredClone(ann.data.spaces);
+  expect(await readable(ann, kept)).toEqual(['Trip', 'g1']); // the test itself can tell
+  ann.use();
+  await ann.app.share.leaveGroup(ann.data.groups[0].share!.s);
+  // Bob and Cat were never connected to each other.
+  await put(bob, bill('later', { me: 50 }, { [who(bob, 'Cat')]: 50 }, {}, 'g'));
+  await bob.app.store.update('transactions', 'g1', { description: 'changed' });
+  await settle(bob, cat);
+  expect(get(cat, 'later').amount).toBe(50);
+  expect(get(cat, 'g1').description).toBe('changed');
+  await put(cat, bill('back', { me: 7 }, { [who(cat, 'Bob')]: 7 }, {}, 'g'));
+  await settle(cat, bob, ann);
+  expect(get(bob, 'back').amount).toBe(7);
+  // With the server's database in her hands she reads only what she had seen. And the key is in nobody else's box.
+  expect(await readable(ann, kept)).toEqual(['Trip']);
+  ann.use();
+  for (const m of server.sql.prepare('SELECT * FROM members').all() as any[])
+    for (const pub of [...ann.app.shared.myPubs(), ...ann.data.links.flatMap(l => l.pubs ?? [])])
+      expect(await ann.app.shared.openFrom([pub], `${m.space}/keys/${m.user}`, m.nbox)).toBeNull();
+});
+it('someone is removed: not even the news of that is locked with the old key', async () => {
+  const cat = await trip(),
+    kept = structuredClone(bob.data.spaces);
+  await ann.app.store.change(w => {
+    w.update('groups', 'g', { memberIds: ['c'], name: 'Without Bob' });
+    w.update('transactions', 'g1', { description: 'secret' });
+  });
+  await settle(ann, cat);
+  expect(cat.data.groups[0].name).toBe('Without Bob');
+  expect(await readable(bob, kept)).toEqual([]);
+  // Bob comes back: he gets everything, with the keys of today.
+  await ann.app.store.update('groups', 'g', { memberIds: ['b', 'c'] });
+  await settle(ann, bob, cat);
+  expect(get(bob, 'g1').description).toBe('secret');
+  expect(bob.data.spaces.find(s => s.group)!.keys).toHaveLength(1);
+});
+it('someone leaves in the very moment a bill is sent: it waits for the new key', async () => {
+  const cat = await trip(),
+    kept = structuredClone(cat.data.spaces),
+    s = cat.data.groups[0].share!.s,
+    real = ann.browser.fetch.bind(ann.browser);
+  let left = false;
+  ann.browser.fetch = async (u, i) => {
+    if (!left && String(u).endsWith('/spaces/push')) {
+      left = true;
+      const res = await cat.browser.fetch(`/api/spaces/members?s=${s}&user=${cat.data.device.user}`, {
+        method: 'DELETE',
+        headers: { 'X-ExFin': '1' },
+      });
+      expect(res.status).toBe(200);
+    }
+    return real(u, i);
+  };
+  await put(ann, bill('justnow', { me: 5 }, { b: 5 }, {}, 'g'));
+  await ann.sync();
+  expect(left).toBe(true);
+  await settle(ann, bob);
+  expect(get(bob, 'justnow').amount).toBe(5);
+  expect(await readable(cat, kept)).toEqual(['Trip', 'g1']);
+});
+it('someone away while the key changes loses nothing, and what they wrote goes out with the new key', async () => {
+  const cat = await trip(),
+    ann2 = await alsoOf(ann, 'ann@example.com');
+  cat.browser.online = false;
+  await cat.app.store.update('transactions', 'g1', { description: 'from the plane' });
+  await put(cat, bill('dutyfree', { me: 9 }, { [who(cat, 'Ann')]: 9 }, {}, 'g'));
+  bob.use();
+  const kept = structuredClone(bob.data.spaces);
+  await bob.app.share.leaveGroup(bob.data.groups[0].share!.s);
+  await ann.app.store.update('transactions', 'g1', { tags: ['t1'] });
+  await put(ann, bill('new', { me: 8 }, { c: 8 }, {}, 'g'));
+  await settle(ann);
+  cat.browser.online = true;
+  await settle(cat, ann, ann2);
+  for (const d of [ann, ann2]) expect(d.txs()).toMatchObject({ g1: 300, dutyfree: 9, new: 8 });
+  expect(get(ann2, 'g1')).toMatchObject({ description: 'from the plane', tags: ['t1'] });
+  expect(get(cat, 'new').amount).toBe(8);
+  expect(await readable(bob, kept)).toEqual(['Trip']);
+});
+it('the server takes nothing locked with an old key, and no key for the wrong people', async () => {
+  const cat = await trip(),
+    s = ann.data.spaces.find(x => x.group)!,
+    call = async (d: Device, path: string, body: object) => {
+      const res = await d.browser.fetch(`/api${path}`, {
+        method: 'POST',
+        headers: { 'X-ExFin': '1' },
+        body: JSON.stringify(body),
+      });
+      return [res.status, (await res.json()).done];
+    };
+  const id = (d: Device) => d.data.device.user as string,
+    box = (...d: Device[]) => d.map(x => ({ user: id(x), box: 'AAAA' }));
+  expect(await call(bob, '/spaces/key', { s: s.id, from: 0, to: 1, boxes: box(bob, cat) })).toEqual([200, false]);
+  expect(await call(bob, '/spaces/key', { s: s.id, from: 1, to: 2, boxes: box(ann, bob, cat) })).toEqual([200, false]);
+  expect(await call(bob, '/spaces/key', { s: s.id, from: 0, to: 1, boxes: box(bob, bob, cat) })).toEqual([
+    400,
+    undefined,
+  ]);
+  expect((await call(bob, '/spaces/key', { s: s.id, from: 0, to: 0, boxes: box(ann, bob, cat) }))[0]).toBe(400);
+  const eve = await person('eve@example.com');
+  expect((await call(eve, '/spaces/key', { s: s.id, from: 0, to: 1, boxes: box(ann, bob, cat) }))[0]).toBe(404);
+  cat.use();
+  await cat.app.share.leaveGroup(s.id);
+  await settle(ann, bob);
+  expect(server.sql.prepare('SELECT epoch, holders FROM spaces WHERE grp = 1').all()).toEqual([
+    { epoch: 1, holders: 2 },
+  ]);
+  const before = n('shared');
+  await call(bob, '/spaces/push', { s: s.id, e: 0, push: [{ k: 'AAAA', b: 0, v: 'AAAA' }] });
+  expect(n('shared')).toBe(before);
+});
+it('a server that goes back to before the key changed is brought up to date again', async () => {
+  const cat = await trip();
+  const old = ['spaces', 'members', 'shared'].map(t => [t, server.sql.prepare(`SELECT * FROM ${t}`).all()] as const);
+  cat.use();
+  await cat.app.share.leaveGroup(cat.data.groups[0].share!.s);
+  await ann.app.store.update('transactions', 'g1', { description: 'newest' });
+  await settle(ann, bob);
+  server.sql.exec('PRAGMA foreign_keys = OFF');
+  for (const [t, rows] of old) {
+    server.sql.exec(`DELETE FROM ${t}`);
+    for (const x of rows as any[])
+      server.sql
+        .prepare(
+          `INSERT INTO ${t} (${Object.keys(x).join()}) VALUES (${Object.keys(x)
+            .map(() => '?')
+            .join()})`,
+        )
+        .run(...(Object.values(x) as any[]));
+  }
+  await settle(ann, bob);
+  await ann.app.store.update('transactions', 'g1', { description: 'newer still' });
+  await settle(ann, bob);
+  expect(get(bob, 'g1').description).toBe('newer still');
+});
+
+/* ---------- A lost device ---------- */
+/** As the Account page does it. Returns the new words. */
+async function newKey(d: Device, email: string) {
+  d.as(email);
+  await d.signIn();
+  await d.app.account.rejoin(await d.app.api.whoAmI());
+  const secret = newSecret();
+  await d.app.newkey.changeAccountKey(secret);
+  words.set(d, (await toWords(secret)).join(' '));
+  await d.reload();
+  await d.sync();
+}
+async function comeBack(d: Device, email: string, typed: string) {
+  const me = await d.as(email).signIn();
+  expect(await d.app.account.rejoin(me)).toBe(false);
+  await d.app.account.joinWithWords(me, typed, false);
+  await d.reload();
+  await d.sync();
+}
+it('after a device is lost, what it knew opens nothing that comes later', async () => {
+  const cat = await trip(),
+    ann2 = await alsoOf(ann, 'ann@example.com'),
+    lost = await alsoOf(ann, 'ann@example.com'),
+    oldWords = words.get(ann)!;
+  // A receipt that only the server and the other device have.
+  ann2.use();
+  await ann2.app.store.change(w => {
+    w.put('attachments', { id: 'r1', name: 'r.png', type: 'image/png' } as any);
+    w.putFile('receipt/r1', new Uint8Array([1, 2, 3]) as any);
+  });
+  await put(ann, tx({ id: 'old', description: 'deleted before' }), tx({ id: 'trip2' }));
+  await settle(ann, ann2, lost);
+  await ann.app.store.remove('transactions', 'old');
+  await ann.sync();
+  // The second device is away, with changes of its own, and still has the deleted record.
+  await ann2.app.store.update('transactions', 'trip2', { description: 'written while away' });
+  const kept = structuredClone(lost.data.spaces),
+    before = ann.data.transactions;
+  await newKey(ann, 'ann@example.com');
+  expect(ann.app.engine.currentSync()).toMatchObject({ is: 'done', waiting: 0 });
+  expect(ann.data.transactions).toEqual(before);
+  expect(ann.data.unreadable).toBe(0);
+
+  // The thief: no session, no way back in, and no use for the server's database.
+  await lost.sync();
+  expect(lost.app.engine.currentSync().is).toBe('out');
+  expect(await lost.app.account.rejoin(await lost.as('ann@example.com').signIn())).toBe(false);
+  await expect(lost.app.account.joinWithWords(await lost.signIn(), oldWords, false)).rejects.toThrow(
+    'not the recovery words',
+  );
+  await put(ann, bill('later', { me: 5 }, { b: 5 }), tx({ id: 'mine', description: 'private' }));
+  await put(bob, bill('from bob', { me: 5 }, { [who(bob, 'Ann')]: 5 }, { id: 'frombob' }));
+  await ann.app.store.update('transactions', 'g1', { description: 'changed later' });
+  await settle(ann, bob, cat);
+  expect(get(bob, 'later').amount).toBe(5);
+  expect(get(ann, 'frombob').amount).toBe(5);
+  expect(get(cat, 'g1').description).toBe('changed later');
+  lost.use();
+  const keys = lost.app.vault.currentKeys();
+  for (const row of server.sql.prepare('SELECT k, v FROM records').all() as any[])
+    await expect(lost.app.store.contentOf(keys.data, { k: row.k, v: unb64(row.v) })).rejects.toThrow();
+  expect(await readable(lost, kept)).toEqual(['Trip']); // from before
+  // Nor do his old private keys open any box with newer keys.
+  for (const m of server.sql.prepare('SELECT * FROM members').all() as any[]) {
+    const pubs = (server.sql.prepare('SELECT user, pub FROM members WHERE space = ?').all(m.space) as any[]).map(p =>
+      lost.app.shared.openPub(kept.find(s => s.id === m.space)?.key ?? kept[0].key, m.space, p.user, p.pub),
+    );
+    const known = (await Promise.all(pubs)).filter(p => !!p) as string[];
+    expect(
+      await lost.app.shared.openFrom([...known, ...lost.app.shared.myPubs()], `${m.space}/keys/${m.user}`, m.nbox),
+    ).toBeNull();
+  }
+
+  // Your other device: signed out, comes back with the new words, and brings what it had.
+  await ann2.sync();
+  expect(ann2.app.engine.currentSync().is).toBe('out');
+  await comeBack(ann2, 'ann@example.com', words.get(ann)!);
+  await settle(ann2, ann, bob, cat, ann2);
+  for (const d of [ann, ann2]) {
+    expect(get(d, 'trip2').description).toBe('written while away');
+    expect(get(d, 'g1').description).toBe('changed later');
+    expect(get(d, 'old')).toBeUndefined();
+    expect(get(d, 'mine').description).toBe('private');
+    d.use();
+    expect([...(await d.app.store.readFile('receipt/r1'))!]).toEqual([1, 2, 3]);
+  }
+  expect(ann2.data.transactions).toEqual(ann.data.transactions);
+  // Backups from before still open with the words of then.
+  expect(ann2.data.spaces).toEqual(ann.data.spaces);
+});
+it('a key change that is cut off at any point is finished later, and nothing is lost', async () => {
+  for (const when of ['before', 'after'] as const) {
+    await put(ann, tx({ id: when, description: when }));
+    const ann2 = await alsoOf(ann, 'ann@example.com');
+    await ann.as('ann@example.com').signIn();
+    await ann.app.account.rejoin(await ann.app.api.whoAmI());
+    const secret = newSecret(),
+      real = ann.browser.fetch.bind(ann.browser);
+    let cut = 0;
+    ann.browser.fetch = async (u, i) => {
+      if (!String(u).endsWith('/account/key')) return real(u, i);
+      cut++;
+      if (when === 'after') await real(u, i); // it arrived, but the answer did not
+      throw new TypeError('Failed to fetch');
+    };
+    await ann.app.newkey.changeAccountKey(secret);
+    expect(cut).toBe(1);
+    words.set(ann, (await toWords(secret)).join(' '));
+    await ann.reload();
+    await ann.app.store.put('transactions', tx({ id: `${when}2`, description: 'written in between' }));
+    await ann.sync();
+    expect(ann.app.engine.currentSync().is).toBe('offline');
+    ann.browser.fetch = real;
+    await ann.sync();
+    expect(ann.app.engine.currentSync().is).toBe('done');
+    await ann2.sync();
+    await comeBack(ann2, 'ann@example.com', words.get(ann)!);
+    expect(ann2.data.transactions).toEqual(ann.data.transactions);
+    expect(get(ann2, `${when}2`).description).toBe('written in between');
+  }
+});
+it('a key change needs a recent sign-in, and two at once leave one winner', async () => {
+  const ann2 = await alsoOf(ann, 'ann@example.com');
+  await put(ann, tx({ id: 'a1' }));
+  await settle(ann, ann2);
+  server.sql.exec('UPDATE sessions SET created = 1');
+  ann.use();
+  const secret = newSecret();
+  await ann.app.newkey.changeAccountKey(secret);
+  words.set(ann, (await toWords(secret)).join(' '));
+  await ann.reload();
+  await ann.sync();
+  expect(ann.app.engine.currentSync()).toMatchObject({ is: 'failed', signIn: true });
+  // Meanwhile the other one does the same, and is first.
+  await put(ann2, tx({ id: 'a2' }));
+  await newKey(ann2, 'ann@example.com');
+  await ann.as('ann@example.com').signIn();
+  await ann.sync();
+  expect(ann.app.engine.currentSync().is).toBe('out');
+  await comeBack(ann, 'ann@example.com', words.get(ann2)!);
+  await settle(ann2, ann);
+  expect(ann.data.transactions.map(t => t.id).sort()).toEqual(['a1', 'a2']);
+  expect(ann2.data.transactions).toEqual(ann.data.transactions);
+});
+
 /* ---------- Harmful friends and servers ---------- */
 /** Bob's app is altered: it can send any content, properly encrypted. */
 async function forge(d: Device, o: object, change: (e: any) => void, raw?: (row: { k: string; v: string }) => void) {
@@ -419,7 +731,7 @@ async function forge(d: Device, o: object, change: (e: any) => void, raw?: (row:
   return d.browser.fetch('/api/spaces/push', {
     method: 'POST',
     headers: { 'X-ExFin': '1' },
-    body: JSON.stringify({ s: s.id, push: [row] }),
+    body: JSON.stringify({ s: s.id, e: s.keys?.length ?? 0, push: [row] }),
   });
 }
 it('false bills from a friend are left out', async () => {
@@ -490,12 +802,19 @@ it('nobody outside a space can read, write or join it', async () => {
     link = ann.data.links[0].id,
     call = (method: string, path: string, body?: object) =>
       eve.browser.fetch(`/api${path}`, { method, headers: { 'X-ExFin': '1' }, body: body && JSON.stringify(body) });
-  expect((await call('POST', '/spaces/push', { s, push: [{ k: 'AAAA', b: 0, v: 'AAAA' }] })).status).toBe(404);
-  expect((await call('POST', '/spaces/members', { s, link, box: 'AAAA' })).status).toBe(404);
+  expect((await call('POST', '/spaces/push', { s, e: 0, push: [{ k: 'AAAA', b: 0, v: 'AAAA' }] })).status).toBe(404);
+  expect((await call('POST', '/spaces/members', { s, e: 0, link, box: 'AAAA', pub: 'AAAA' })).status).toBe(404);
   expect((await call('DELETE', `/spaces/members?s=${s}&user=${bob.data.device.user}`)).status).toBe(404);
   expect((await call('DELETE', `/links?id=${link}`)).status).toBe(404);
   expect(
-    (await call('POST', '/spaces', { id: crypto.randomUUID(), box: 'AAAA', others: [{ link, box: 'AAAA' }] })).status,
+    (
+      await call('POST', '/spaces', {
+        id: crypto.randomUUID(),
+        box: 'AAAA',
+        pub: 'AAAA',
+        others: [{ link, box: 'AAAA', pub: 'AAAA' }],
+      })
+    ).status,
   ).toBe(404);
   expect((await call('POST', '/spaces', { id: s, box: 'AAAA', others: [] })).status).toBe(400);
   const seen = await (await call('POST', '/shared', { after: [[s, 0, '']] })).json();
@@ -515,7 +834,13 @@ it('a hostile friend cannot fill up my list by making spaces with me and leaving
   let refused = 0;
   for (let i = 0; i < 520 && !refused; i++) {
     const s = crypto.randomUUID(),
-      made = await call('POST', '/spaces', { id: s, box: 'AAAA', group: true, others: [{ link, box: 'AAAA' }] });
+      made = await call('POST', '/spaces', {
+        id: s,
+        box: 'AAAA',
+        pub: 'AAAA',
+        group: true,
+        others: [{ link, box: 'AAAA', pub: 'AAAA' }],
+      });
     if (made.status !== 200) refused = made.status;
     else expect((await call('DELETE', `/spaces/members?s=${s}&user=${me}`)).status).toBe(200);
   }
@@ -560,6 +885,7 @@ it('random work by three friends on four devices, often offline, ends with match
   const ann2 = await alsoOf(ann, 'ann@example.com'),
     all = [ann, bob, cat, ann2],
     r = (k: number) => Math.floor(Math.random() * k);
+  let away: [Device, Device] | undefined; // signed out by a key change on the other one
   for (let i = 0; i < Number(process.env.ROUNDS ?? 160); i++) {
     const d = all[r(4)],
       list = d.data.transactions,
@@ -585,7 +911,16 @@ it('random work by three friends on four devices, often offline, ends with match
     else await put(d, { ...t, ...random(t.id), tags: t.tags });
     if (r(3) === 0) await d.sync();
     if (r(40) === 0) await d.reload();
+    // A lost phone, now and then.
+    if (!away && r(60) === 0) {
+      away = r(2) ? [ann, ann2] : [ann2, ann];
+      await newKey(away[0], 'ann@example.com');
+    } else if (away && r(20) === 0) {
+      await comeBack(away[1], 'ann@example.com', words.get(away[0])!);
+      away = undefined;
+    }
   }
+  if (away) await comeBack(away[1], 'ann@example.com', words.get(away[0])!);
   for (let i = 0; i < 5; i++) await settle(...all);
   if (process.env.SHOW) {
     const ids = new Set(all.flatMap(d => d.data.transactions.map(t => t.id)));

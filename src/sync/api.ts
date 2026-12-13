@@ -35,6 +35,8 @@ export interface Me {
   /** Whether a first device has set the account up. */
   account: boolean;
   email?: string;
+  /** Signed in with Google in the last few minutes. */
+  fresh?: boolean;
 }
 export const whoAmI = () =>
   api<Me>('GET', '/me').catch((e): Me => {
@@ -42,4 +44,8 @@ export const whoAmI = () =>
       return { ready: false, user: null, joined: false, account: false };
     throw e;
   });
-export const signInWithGoogle = () => location.assign('/api/auth/google');
+/** Never finishes: the page is on its way out, and anything done after this, such as closing a dialog, could stop it. */
+export const signInWithGoogle = () => {
+  location.assign('/api/auth/google');
+  return new Promise<never>(() => {});
+};

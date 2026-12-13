@@ -83,3 +83,25 @@ export const hiddenName = async (index: CryptoKey, name: string) =>
   b64(new Uint8Array(await crypto.subtle.sign('HMAC', index, text(name))).slice(0, 18));
 /** A key that works only in this browser. It can be stored, but not read out by any script. */
 export const deviceKey = () => crypto.subtle.generateKey(AES, false, ['encrypt', 'decrypt']) as Promise<CryptoKey>;
+
+/**
+ * A pair of keys for people who share no secret yet. Anyone may have `pub`. What `pairSecret` makes from my
+ * private key and your public one is the same as from yours and mine, and nobody else can work it out.
+ */
+export interface Pair {
+  pub: string;
+  priv: string;
+}
+const CURVE = { name: 'ECDH', namedCurve: 'P-256' };
+export async function newPair(): Promise<Pair> {
+  const p = (await crypto.subtle.generateKey(CURVE, true, ['deriveBits'])) as CryptoKeyPair;
+  return {
+    pub: b64(new Uint8Array(await crypto.subtle.exportKey('raw', p.publicKey))),
+    priv: b64(new Uint8Array(await crypto.subtle.exportKey('pkcs8', p.privateKey))),
+  };
+}
+export async function pairSecret(priv: string, pub: string): Promise<Bytes> {
+  const mine = await crypto.subtle.importKey('pkcs8', unb64(priv), CURVE, false, ['deriveBits']),
+    theirs = await crypto.subtle.importKey('raw', unb64(pub), CURVE, false, []);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: theirs }, mine, 256));
+}

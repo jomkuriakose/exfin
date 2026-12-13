@@ -6,7 +6,7 @@ Reviewed 13 Dec 2026: today's code, how it is organised, and the [login and shar
 
 **Limits that remain after encryption:**
 - With app lock off, the key is on the same device as the data. That protects a copied database file only if the browser's own key storage is not copied with it.
-- New recovery words do not change the account key, so old words plus an old backup still lead to it. The app says to delete earlier backups.
+- New recovery words alone do not change the account key, so old words plus an old backup still lead to it. *Account > I lost a device* does change it.
 - Deleted or replaced data can stay on a disk until the space is reused. No web app can prevent that.
 - With only a Google login, a thief can delete the server's copy, but not read it or change it.
 - A device you sign out keeps the data and the key it has. If its browser is still signed in to Google, it can sign back in. Remove it in your Google account too. Changing the account key would close this.
@@ -40,11 +40,11 @@ The table describes each flaw as it was found. "Tested" means shown by running t
 |---|---|---|---|
 | B1 | Whoever controls the website can change the app's code and collect keys | Protected deploy accounts, reviewed releases, no outside scripts, outside check of published files | **Real. Only a store-installed app removes it.** The app and the server are published together, so treat a full Cloudflare account takeover as this case |
 | B2 | Losing all devices and the 12 words loses the data | Plain warning, and a check that the words were written down | Real, by design |
-| B3 | The server could hand out false keys and listen in on a new connection | **Built without public keys,** so there are none to fake. The link's secret never reaches the server and opens a key for that connection; all other keys travel locked with it. The invitation is deleted once used | Someone who sees the link *and* controls the server, or the friend's mailbox, before it is used |
+| B3 | The server could hand out false keys and listen in on a new connection | **Built.** The link's secret never reaches the server and opens a key for that connection. Public keys travel locked with it, so the server cannot swap in its own. The invitation is deleted once used | Someone who sees the link *and* controls the server, or the friend's mailbox, before it is used |
 | B4 | The server sees who shares with whom, when and how much data | Hashed emails, rounded sizes, random IDs | Connections, timing and the typed address of an invited friend, for a moment, remain visible |
 | B5 | Emails could be recovered from their hashes if the hash key is stolen too | The key is kept outside the database | A full server takeover can also collect emails as people sign in |
 | B6 | A friend sends harmful or false bills | Strict checks, author confirmed by the server, last 10 versions, restore | They can still enter a *believable* wrong amount. History shows who did. A friend who also controls the server could fake the author. One friend can put you in at most 100 shared spaces, so they cannot use up your room (found and fixed while testing) |
-| B7 | A removed member keeps old keys | **Partly built.** The server refuses them at once, but the key is not changed | They keep what they had already seen. With a stolen copy of the server's data they could also read later changes |
+| B7 | A removed member keeps old keys | **Built.** The server refuses them at once, and the first of the others to sync makes a new key | They keep what they had already seen. Whatever is sent before any of the others has synced waits until the new key exists |
 | B8 | The server shows old data as if it were new, or hides a change | The device remembers the latest change number and warns | A device set up from scratch cannot tell |
 | B9 | Someone opens an account with a friend's email first | Built: the invitation works only for an address Google has confirmed | Someone who controls the friend's mailbox *and* has the link |
 | B10 | Email codes are guessed, or used to flood someone's inbox | 5 attempts, 10 minutes, limits per address and network | Determined flooding may need a CAPTCHA |
@@ -61,7 +61,7 @@ The table describes each flaw as it was found. "Tested" means shown by running t
 ### What works well
 - Calculations (`ledger`, `split`, `planning`, `money`, `dates`) are separate from screens and storage, and well tested.
 - Few dependencies: four packages reach the user.
-- 130 unit tests, plus whole-app tests on desktop, Android and Safari's engine, some with two people at once.
+- 139 unit tests, plus whole-app tests on desktop, Android and Safari's engine, some with two people at once.
 
 ### What to improve
 

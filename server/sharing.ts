@@ -13,7 +13,8 @@ const WEEK = 7 * 864e5,
   MAX_FROM_ONE = 100, // spaces one friend can put me in
   MAX_MEMBERS = 20,
   MAX_SHARED = 50_000,
-  MAX_BILL = 150_000;
+  MAX_BILL = 150_000,
+  MAX_KEYS = 20_000;
 
 export interface Who {
   user: string;
@@ -83,6 +84,29 @@ export async function sharing(
   hashEmail: (address: string) => Promise<string>,
 ): Promise<object | null> {
   const now = Date.now();
+  if (at === 'POST /pubs') {
+    // My own public key, wherever others need it.
+    const b = await body(),
+      list = (v: unknown, id: string) =>
+        JSON.stringify(
+          (Array.isArray(v) ? (v as Body[]) : []).slice(0, MAX_SPACES * 2).map(x => ({
+            id: name(x?.[id]),
+            pub: coded(x?.pub, 1000),
+          })),
+        ),
+      links = list(b.links, 'id'),
+      pub = (table: string, id: string) =>
+        `(SELECT value->>'pub' FROM json_each(?1) WHERE value->>'id' = ${table}.${id})`,
+      mine = "IN (SELECT value->>'id' FROM json_each(?1))";
+    await db.batch([
+      db.prepare(`UPDATE links SET pa = ${pub('links', 'id')} WHERE a = ?2 AND id ${mine}`).bind(links, me.user),
+      db.prepare(`UPDATE links SET pb = ${pub('links', 'id')} WHERE b = ?2 AND id ${mine}`).bind(links, me.user),
+      db
+        .prepare(`UPDATE members SET pub = ${pub('members', 'space')} WHERE user = ?2 AND space ${mine}`)
+        .bind(list(b.spaces, 's'), me.user),
+    ]);
+    return {};
+  }
   if (at === 'POST /invites') {
     const b = await body();
     if (typeof b.email !== 'string' || b.email.length > 320 || !/^\S+@\S+\.\S+$/.test(b.email.trim()))
@@ -156,7 +180,7 @@ export async function sharing(
   if (at === 'POST /spaces') {
     const b = await body(),
       id = name(b.id),
-      own = coded(b.box, 2000),
+      own = coded(b.box, MAX_KEYS),
       others = Array.isArray(b.others) ? (b.others as Body[]) : [];
     if (!others.length || others.length >= MAX_MEMBERS) throw new Refused(400, 'Not understood.');
     const add: Statement[] = [],
@@ -168,14 +192,16 @@ export async function sharing(
       links.push(name(o.link));
       add.push(
         db
-          .prepare('INSERT INTO members (space, user, link, box) VALUES (?, ?, ?, ?)')
-          .bind(id, user, name(o.link), coded(o.box, 2000)),
+          .prepare('INSERT INTO members (space, user, link, box, via, pub) VALUES (?, ?, ?, ?, ?, ?)')
+          .bind(id, user, name(o.link), coded(o.box, MAX_KEYS), me.user, coded(o.pub, 1000)),
       );
     }
     await roomFor(db, me.user, users, links);
     await db.batch([
-      db.prepare('INSERT INTO spaces (id, grp) VALUES (?, ?)').bind(id, b.group ? 1 : 0),
-      db.prepare('INSERT INTO members (space, user, box) VALUES (?, ?, ?)').bind(id, me.user, own),
+      db.prepare('INSERT INTO spaces (id, grp, holders) VALUES (?, ?, ?)').bind(id, b.group ? 1 : 0, others.length + 1),
+      db
+        .prepare('INSERT INTO members (space, user, box, via, pub) VALUES (?1, ?2, ?3, ?2, ?4)')
+        .bind(id, me.user, own, coded(b.pub, 1000)),
       ...add,
     ]);
     return {};
@@ -186,11 +212,59 @@ export async function sharing(
       user = await myLink(db, me.user, b.link);
     if ((await count(db, 'members WHERE space = ?', s)) >= MAX_MEMBERS) throw new Refused(507, 'This group is full.');
     await roomFor(db, me.user, [user], [name(b.link)]);
-    await db
-      .prepare('INSERT INTO members (space, user, link, box) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING')
-      .bind(s, user, name(b.link), coded(b.box, 2000))
-      .run();
+    // Only with the current key: the box would be of no use otherwise.
+    const e = whole(b.e);
+    await db.batch([
+      db
+        .prepare(
+          `UPDATE spaces SET holders = holders + 1
+           WHERE id = ?1 AND epoch = ?2 AND NOT EXISTS (SELECT 1 FROM members WHERE space = ?1 AND user = ?3)`,
+        )
+        .bind(s, e, user),
+      db
+        .prepare(
+          `INSERT INTO members (space, user, link, box, via, pub)
+           SELECT ?1, ?3, ?4, ?5, ?6, ?7 FROM spaces WHERE id = ?1 AND epoch = ?2 ON CONFLICT DO NOTHING`,
+        )
+        .bind(s, e, user, name(b.link), coded(b.box, MAX_KEYS), me.user, coded(b.pub, 1000)),
+    ]);
     return {};
+  }
+  if (at === 'POST /spaces/key') {
+    // A new key, in a box for each person who is in the space at this moment: nobody else, and nobody left out.
+    const b = await body(),
+      s = await inSpace(db, me.user, b.s),
+      from = whole(b.from),
+      to = whole(b.to, 1_000_000),
+      boxes = (Array.isArray(b.boxes) ? (b.boxes as Body[]) : []).map(x => ({
+        user: name(x?.user),
+        box: coded(x?.box, MAX_KEYS),
+      })),
+      n = boxes.length,
+      all = JSON.stringify(boxes),
+      mark = crypto.randomUUID();
+    if (!n || n > MAX_MEMBERS || to <= from || new Set(boxes.map(x => x.user)).size !== n)
+      throw new Refused(400, 'Not understood.');
+    const out = await db.batch([
+      db
+        .prepare(
+          `UPDATE spaces SET epoch = ?3, holders = ?4, mark = ?5
+           WHERE id = ?1 AND epoch = ?2 AND (SELECT count(*) FROM members WHERE space = ?1) = ?4
+             AND (SELECT count(*) FROM members WHERE space = ?1
+                  AND user IN (SELECT value->>'user' FROM json_each(?6))) = ?4
+             AND EXISTS (SELECT 1 FROM members WHERE space = ?1 AND user = ?7)`,
+        )
+        .bind(s, from, to, n, mark, all, me.user),
+      db
+        .prepare(
+          `UPDATE members SET nvia = ?3,
+             nbox = (SELECT value->>'box' FROM json_each(?2) WHERE value->>'user' = members.user)
+           WHERE space = ?1 AND EXISTS (SELECT 1 FROM spaces WHERE id = ?1 AND mark = ?4)`,
+        )
+        .bind(s, all, me.user, mark),
+      db.prepare('SELECT 1 AS ok FROM spaces WHERE id = ? AND mark = ?').bind(s, mark),
+    ]);
+    return { done: out[2].results.length > 0 };
   }
   if (at === 'DELETE /spaces/members') {
     const s = await inSpace(db, me.user, q.get('s'));
@@ -203,6 +277,7 @@ export async function sharing(
   if (at === 'POST /spaces/push') {
     const b = await body(),
       s = await inSpace(db, me.user, b.s),
+      e = whole(b.e),
       rows = (Array.isArray(b.push) ? (b.push as Body[]) : []).map(p => ({
         k: coded(p?.k, 40),
         b: whole(p?.b),
@@ -213,16 +288,19 @@ export async function sharing(
       throw new Refused(507, 'This is full. Start a new group.');
     const out = await db.batch([
       db.prepare('UPDATE spaces SET rev = rev + 1 WHERE id = ?').bind(s),
-      // Membership is checked again here, in the same step as the writing.
+      // Checked again here, in the same step as the writing: still a member, locked with the current key,
+      // and nobody who has that key has left.
       db
         .prepare(
           `INSERT INTO shared (space, k, r, base, by, v)
            SELECT ?1, value->>'k', (SELECT rev FROM spaces WHERE id = ?1), value->>'b', ?3, value->>'v'
            FROM json_each(?2) WHERE EXISTS (SELECT 1 FROM members WHERE space = ?1 AND user = ?3)
+             AND EXISTS (SELECT 1 FROM spaces WHERE id = ?1 AND epoch = ?4
+                         AND holders <= (SELECT count(*) FROM members WHERE space = ?1))
            ON CONFLICT (space, k) DO UPDATE SET r = excluded.r, base = excluded.base, by = excluded.by, v = excluded.v
            WHERE shared.r = excluded.base`,
         )
-        .bind(s, JSON.stringify(rows), me.user),
+        .bind(s, JSON.stringify(rows), me.user, e),
       db.prepare('SELECT k, r FROM shared WHERE space = ?1 AND r = (SELECT rev FROM spaces WHERE id = ?1)').bind(s),
     ]);
     const done = out[2].results as { k: string; r: number }[];
@@ -241,18 +319,20 @@ export async function sharing(
       await db.batch([
         db
           .prepare(
-            'SELECT id, CASE WHEN a = ?1 THEN b ELSE a END AS user, CASE WHEN a = ?1 THEN hello END AS hello FROM links WHERE a = ?1 OR b = ?1',
+            'SELECT id, CASE WHEN a = ?1 THEN b ELSE a END AS user, CASE WHEN a = ?1 THEN hello END AS hello, CASE WHEN a = ?1 THEN pb ELSE pa END AS pub, CASE WHEN a = ?1 THEN pa ELSE pb END AS mine FROM links WHERE a = ?1 OR b = ?1',
           )
           .bind(me.user),
         db.prepare('SELECT id FROM invites WHERE user = ? AND until > ?').bind(me.user, now),
         db
           .prepare(
-            'SELECT s.id, s.rev, s.grp, m.link, m.box FROM members m JOIN spaces s ON s.id = m.space WHERE m.user = ?',
+            `SELECT s.id, s.rev, s.grp, s.epoch, m.box, m.via, m.nbox, m.nvia,
+               (SELECT count(*) FROM members WHERE space = s.id) < s.holders AS stale
+             FROM members m JOIN spaces s ON s.id = m.space WHERE m.user = ?`,
           )
           .bind(me.user),
         db
           .prepare(
-            'SELECT o.space, o.user FROM members m JOIN members o ON o.space = m.space WHERE m.user = ? ORDER BY o.user',
+            'SELECT o.space, o.user, o.pub FROM members m JOIN members o ON o.space = m.space WHERE m.user = ? ORDER BY o.user',
           )
           .bind(me.user),
         db
@@ -269,7 +349,10 @@ export async function sharing(
     return {
       links,
       invites: open.map(i => i.id),
-      spaces: spaces.map(s => ({ ...s, users: members.filter(m => m.space === s.id).map(m => m.user) })),
+      spaces: spaces.map(s => {
+        const all = members.filter(m => m.space === s.id);
+        return { ...s, users: all.map(m => m.user), pubs: Object.fromEntries(all.map(m => [m.user, m.pub])) };
+      }),
       rows: rows.slice(0, PAGE),
       more: rows.length > PAGE,
     };

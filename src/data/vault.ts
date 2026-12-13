@@ -239,6 +239,21 @@ export async function keysFromWords(secret: Bytes, words: Lock): Promise<{ keys:
     locks: { device: { key, box: await lockWith(key, account, 'device') }, words },
   };
 }
+/** A new account key, for when the old one may be in someone else's hands. Nothing is saved yet. */
+export async function newAccountKey(secret: Bytes): Promise<{ keys: Keys; locks: Locks }> {
+  const account = random(32),
+    salt = random(16),
+    key = await deviceKey(),
+    { lockAfter } = (await getLocks())!;
+  return {
+    keys: await openKeys(account),
+    locks: {
+      device: { key, box: await lockWith(key, account, 'device') },
+      words: { salt, box: await lockWith(await keyFromSecret(secret, salt, 'exfin/words'), account, 'words') },
+      lockAfter,
+    },
+  };
+}
 export { toWords };
 
 /** Removes the data and every lock on it. What is left in storage cannot be read without the key. */

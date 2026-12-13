@@ -17,6 +17,7 @@ import {
 import { change, local, lookElsewhere, subscribe } from '../data/store';
 import { wordsLock } from '../data/vault';
 import { api, Offline, ServerError } from './api';
+import { finishNewKey } from './newkey';
 import { shareBills } from './share';
 
 export interface SyncState {
@@ -25,6 +26,8 @@ export interface SyncState {
   at?: number;
   waiting: number;
   error?: string;
+  /** The server wants a new Google sign-in before it goes on. */
+  signIn?: boolean;
 }
 let state: SyncState = { is: 'off', waiting: 0 };
 const listeners = new Set<() => void>();
@@ -32,6 +35,7 @@ const set = (s: Partial<SyncState>) => {
   state = { ...state, ...s };
   listeners.forEach(f => f());
 };
+export const currentSync = () => state;
 export const useSync = () =>
   useSyncExternalStore(
     f => {
@@ -64,9 +68,7 @@ async function once() {
   if (!(await local.get('account'))) return set({ is: 'out' });
   set({ is: 'working', error: undefined });
   try {
-    // One tab at a time is enough: the others see its changes.
-    if (navigator.locks) await navigator.locks.request('exfin-sync', exchange);
-    else await exchange();
+    await alone(exchange);
     set({ is: 'done', at: (await syncInfo())?.at, waiting: 0 });
   } catch (e) {
     const out = e instanceof ServerError && (e.status === 401 || e.status === 403);
@@ -78,11 +80,16 @@ async function once() {
     set({
       is: out ? 'out' : e instanceof Offline ? 'offline' : 'failed',
       error: (e as Error).message,
+      signIn: e instanceof ServerError && e.status === 428,
       waiting: await pendingCount().catch(() => 0),
     });
   }
 }
+/** One tab at a time is enough: the others see its changes. */
+export const alone = <T>(work: () => Promise<T>): Promise<T> =>
+  navigator.locks ? (navigator.locks.request('exfin-sync', work) as Promise<T>) : work();
 async function exchange() {
+  await finishNewKey();
   await ownRecords();
   if (await shareBills()) await ownRecords();
 }

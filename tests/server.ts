@@ -9,7 +9,8 @@ import { handle, type Database, type Env, type Statement } from '../server/app';
 export const ORIGIN = 'https://exfin.test';
 export function makeServer() {
   const sql = new DatabaseSync(':memory:');
-  for (const f of ['0001_accounts', '0002_sharing']) sql.exec(readFileSync(`migrations/${f}.sql`, 'utf8'));
+  for (const f of ['0001_accounts', '0002_sharing', '0003_new_keys'])
+    sql.exec(readFileSync(`migrations/${f}.sql`, 'utf8'));
   const prepare = (q: string, args: any[] = []): Statement & { now(): any[] } => ({
     bind: (...a) => prepare(q, a),
     now: () => sql.prepare(q).all(...args),
@@ -100,6 +101,7 @@ export async function makeDevice(server: Server) {
       account: await import('../src/sync/account'),
       api: await import('../src/sync/api'),
       file: await import('../src/backup/file'),
+      newkey: await import('../src/sync/newkey'),
       share: await import('../src/sync/share'),
       shared: await import('../src/data/shared'),
     };

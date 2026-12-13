@@ -5,7 +5,7 @@ import { addAccount, dlg, expect, newTx, open, saveTx, start, takeWords, test } 
 const SITE = 'http://localhost:5197';
 test.use({ baseURL: SITE });
 test.beforeEach(({}, info) => {
-  const two = /two devices|own data/.test(info.title);
+  const two = /own data/.test(info.title);
   test.skip(two && info.project.name === 'android-device', 'Needs a second, separate browser.');
 });
 
@@ -155,4 +155,67 @@ test('login: without a server, ExFin says so and works as before', async ({ page
   await start(page, 'GBP', 'http://localhost:5198/');
   await open(page, 'account');
   await expect(page.getByText('Login is not set up at this address')).toBeVisible();
+});
+
+test('login: a lost device is shut out by a new key, and another one comes back with the new words', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const email = someone(),
+    words = await firstDevice(page, email),
+    other = await another(browser);
+  await join(other, email, words);
+  await expect(other.getByText('£100.00').first()).toBeVisible();
+  await other.context().setOffline(true);
+  await addAccount(other, 'Added offline', '5');
+
+  // The last sign-in was too long ago.
+  await page.evaluate(() => {
+    const real = window.fetch;
+    window.fetch = async (u, i) =>
+      String(u).endsWith('/api/me')
+        ? Response.json({ ...(await (await real(u, i)).json()), fresh: false })
+        : real(u, i);
+  });
+  await page.getByRole('button', { name: 'I lost a device' }).click();
+  await expect(dlg(page).getByText('You get 12 new recovery words')).toBeVisible();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${test.info().project.name}-lost.png` });
+  await dlg(page).getByRole('button', { name: 'Continue' }).click();
+  await expect(dlg(page).getByText('Sign in again first')).toBeVisible();
+  await dlg(page).getByRole('button', { name: 'Sign in with Google' }).click();
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'I lost a device' }).click();
+  await dlg(page).getByRole('button', { name: 'Continue' }).click();
+  const fresh = await takeWords(page);
+  expect(fresh).not.toBe(words);
+  await expect(page.getByText('Your key was changed')).toBeVisible();
+  await expect(page.getByText(/^Up to date/)).toBeVisible();
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(1);
+  await open(page, 'accounts');
+  await expect(page.locator('main')).toContainText('Bank');
+
+  await other.context().setOffline(false);
+  await open(other, 'account');
+  await google(other, email);
+  await expect(other.getByText('A device was reported lost')).toBeVisible();
+  await other.getByLabel('Your 12 recovery words').fill(words);
+  await other.getByRole('button', { name: 'Continue' }).click();
+  await expect(other.getByText('not the recovery words for this account')).toBeVisible();
+  await other.getByLabel('Your 12 recovery words').fill(fresh);
+  await other.getByRole('button', { name: 'Continue' }).click();
+  await expect(other.getByRole('heading', { name: 'Home' })).toBeVisible();
+  await open(other, 'account');
+  await expect(other.getByText(/^Up to date/)).toBeVisible();
+  await page.reload();
+  await open(page, 'account');
+  await expect(page.getByText(/^Up to date/)).toBeVisible();
+  await open(page, 'accounts');
+  for (const p of [page, other]) {
+    await open(p, 'accounts');
+    await expect(p.locator('main')).toContainText('Added offline');
+    await expect(p.locator('main')).toContainText('Bank');
+  }
+  await other.context().close();
 });

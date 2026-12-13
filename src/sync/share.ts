@@ -4,9 +4,15 @@ import {
   connect,
   inviteId,
   lockBox,
+  lockFor,
+  lockPub,
+  myPub,
+  myPubs,
   nameOf,
   newKey,
   openBox,
+  openFrom,
+  openPub,
   outgoing,
   readFar,
   reconcile,
@@ -22,29 +28,106 @@ import { api, ServerError } from './api';
 
 type Cursor = [r: number, k: string];
 interface Reply {
-  links: { id: ID; user: ID; hello: string | null }[];
+  links: { id: ID; user: ID; hello: string | null; pub: string | null; mine: string | null }[];
   invites: ID[];
-  spaces: { id: ID; rev: number; grp: number; link: ID | null; box: string; users: ID[] }[];
+  spaces: {
+    id: ID;
+    rev: number;
+    grp: number;
+    users: ID[];
+    /** How often its key has changed, which is also how many newer keys a device should have. */
+    epoch: number;
+    /** Someone who has the current key is not in it any more. */
+    stale: number;
+    /** The first key, and any newer ones there were then. `via` is who locked it. */
+    box: string;
+    via: ID | null;
+    nbox: string | null;
+    nvia: ID | null;
+    pubs: Record<ID, string | null>;
+  }[];
   rows: Far[];
   more: boolean;
 }
-const DONE = Symbol();
+/** What one look at the server found, besides what is now in the records. */
+interface News {
+  touched: boolean;
+  links: Reply['links'];
+  spaces: Map<ID, Reply['spaces'][number] & { open: Record<ID, string | undefined> }>;
+  /** Spaces I do not have the current key of, so I must neither read nor write there. */
+  behind: Set<ID>;
+}
 
 /** Says whether anything of my own changed, so that my other devices hear of it too. */
 export async function shareBills(): Promise<boolean> {
   if (!records('links').length && !records('spaces').length) return false;
   let touched = false;
   for (let round = 0; round < 12; round++) {
-    if (await fetchNews()) touched = true;
+    const news = await fetchNews();
+    if (news.touched) touched = true;
+    await sendPubs(news);
+    // Before anything is sent: what is new must not be locked with a key that others still have.
+    if (await renewKeys(news)) touched = true;
     const plan = await change(w => outgoing(w), 'sync');
-    if ((await carryOut(plan)) === DONE) return touched || round > 0;
+    if (!(await carryOut(plan, news))) return touched;
     touched = true;
   }
   return touched;
 }
+const epochOf = (s: Space) => s.keys?.length ?? 0;
 
-async function fetchNews(): Promise<boolean> {
-  const cursors = { ...((await local.get<Record<ID, Cursor>>('cursors')) ?? {}) },
+/** My public key, wherever others need it. */
+async function sendPubs({ links, spaces }: News) {
+  const pub = await myPub(),
+    me = getData().device.user as ID,
+    out = { links: [] as object[], spaces: [] as object[] };
+  for (const l of links) {
+    const key = records('links').find(x => x.id === l.id)?.key;
+    if (key && (await openPub(key, l.id, me, l.mine)) !== pub)
+      out.links.push({ id: l.id, pub: await lockPub(key, l.id, me, pub) });
+  }
+  for (const s of records('spaces'))
+    if (spaces.has(s.id) && spaces.get(s.id)!.open[me] !== pub) {
+      out.spaces.push({ s: s.id, pub: await lockPub(s.key, s.id, me, pub) });
+      spaces.get(s.id)!.open[me] = pub;
+    }
+  if (out.links.length || out.spaces.length) await api('POST', '/pubs', out);
+}
+/** Someone left, or a device of mine was lost: a new key, for exactly the people who are in it now. */
+async function renewKeys({ spaces, behind }: News) {
+  let did = false;
+  for (const s of records('spaces')) {
+    const there = spaces.get(s.id);
+    // Fewer keys on the server than here: it went back to an earlier state.
+    if (!there || behind.has(s.id) || !(there.stale || s.renew || there.epoch < epochOf(s))) continue;
+    if (there.users.some(u => !there.open[u])) continue; // has not been told everyone's public key yet
+    const keys = [...(s.keys ?? []), newKey()],
+      boxes = await Promise.all(
+        there.users.map(async user => ({
+          user,
+          box: await lockFor(there.open[user]!, `${s.id}/keys/${user}`, { keys }),
+        })),
+      );
+    const { done } = await api<{ done: boolean }>('POST', '/spaces/key', {
+      s: s.id,
+      from: there.epoch,
+      to: keys.length,
+      boxes,
+    }).catch(e => (gone(e), { done: false }));
+    // Not done: someone else was first, or someone came or went. The next look at the server shows it.
+    if (!done) continue;
+    did = true;
+    await change(w => {
+      const now = w.get('spaces', s.id);
+      if (now) w.put('spaces', { ...now, keys, renew: undefined });
+    }, 'sync');
+  }
+  return did;
+}
+
+async function fetchNews(): Promise<News> {
+  const start = (await local.get<Record<ID, Cursor>>('cursors')) ?? {},
+    cursors = { ...start },
     far: Far[] = [];
   let r: Reply,
     back = new Set<ID>();
@@ -71,22 +154,56 @@ async function fetchNews(): Promise<boolean> {
   // Open what is locked first: a change must not wait for anything.
   const links = new Map(records('links').map(l => [l.id, l])),
     spaces = new Map(records('spaces').map(s => [s.id, s])),
-    joined: { id: ID; user: ID; name: string }[] = [];
+    joined: { id: ID; user: ID; name: string }[] = [],
+    pubs = new Map<ID, string[]>(), // by connection
+    learn = (l: { id: ID }, pub: unknown) => {
+      const had = pubs.get(l.id) ?? links.get(l.id)?.pubs ?? [];
+      pubs.set(l.id, typeof pub === 'string' ? [pub, ...had.filter(p => p !== pub)].slice(0, 4) : had);
+    };
   for (const l of r.links) {
     const mine = links.get(l.id);
+    learn(l, mine && (await openPub(mine.key, l.id, l.user, l.pub)));
     if (mine?.from?.user === l.user) joined.push({ id: l.id, ...mine.from });
     if (!mine?.secret || !l.hello) continue;
     const hello = await openBox(mine.key, `${l.id}/hello`, l.hello).catch(() => null);
     // Only someone who had the link can have written this, and it names the account the server must agree with.
-    if (hello?.user === l.user) joined.push({ id: l.id, user: l.user, name: String(hello.name).slice(0, 100) });
+    if (hello?.user !== l.user) continue;
+    if (!pubs.get(l.id)!.length) learn(l, hello.pub);
+    joined.push({ id: l.id, user: l.user, name: String(hello.name).slice(0, 100) });
   }
+  const me = getData().device.user as ID,
+    linkWith = (user: ID) =>
+      r.links.find(l => l.user === user)?.id ?? getData().people.find(p => p.user === user)?.link,
+    pubsOf = (user: ID) =>
+      user === me ? myPubs() : (pubs.get(linkWith(user)!) ?? links.get(linkWith(user)!)?.pubs ?? []),
+    found: News['spaces'] = new Map(),
+    behind = new Set<ID>();
   for (const s of r.spaces) {
-    if (spaces.has(s.id) || !s.link) continue;
-    const key = links.get(s.link)?.key,
-      box = key && (await openBox(key, `${s.id}/key`, s.box).catch(() => null));
-    if (typeof box?.key === 'string')
-      spaces.set(s.id, { id: s.id, key: box.key, users: s.users, group: s.grp ? String(box.group) : undefined });
+    let mine = spaces.get(s.id);
+    if ((!mine || epochOf(mine) < s.epoch) && s.via) {
+      const box = await openFrom(pubsOf(s.via), `${s.id}/key/${me}`, s.box);
+      if (typeof box?.key === 'string' && epochOf(box) >= (mine ? epochOf(mine) : 0))
+        mine = {
+          ...(mine ?? { id: s.id, key: box.key, users: s.users, group: s.grp ? String(box.group) : undefined }),
+          keys: box.keys,
+        };
+    }
+    const open: Record<ID, string | undefined> = {};
+    if (mine) for (const u of s.users) open[u] = await openPub(mine.key, s.id, u, s.pubs[u]);
+    if (mine && epochOf(mine) < s.epoch && s.nvia) {
+      const from = [open[s.nvia], ...pubsOf(s.nvia)].filter(p => !!p) as string[],
+        box = await openFrom(from, `${s.id}/keys/${me}`, s.nbox);
+      if (epochOf(box ?? {}) > epochOf(mine)) mine = { ...mine, keys: box.keys };
+    }
+    if (mine) spaces.set(s.id, mine);
+    if (!mine || epochOf(mine) < s.epoch) behind.add(s.id);
+    found.set(s.id, { ...s, open });
   }
+  // What I cannot read yet stays unread, and is asked for again.
+  for (const s of behind)
+    if (start[s] && !back.has(s)) cursors[s] = start[s];
+    else delete cursors[s];
+  for (let i = far.length; i--;) if (behind.has(far[i].s)) far.splice(i, 1);
   const news = await Promise.all(
     far.map(async f => ({ f, m: spaces.has(f.s) ? await readFar(spaces.get(f.s)!, f) : null })),
   );
@@ -94,9 +211,11 @@ async function fetchNews(): Promise<boolean> {
 
   return change(w => {
     const start = w.ops.size;
-    for (const j of joined) connect(w, w.get('links', j.id)!, j.user, j.name);
+    for (const j of joined) connect(w, w.get('links', j.id)!, j.user, j.name, pubs.get(j.id));
     for (const l of w.all('links')) {
-      const there = r.links.some(x => x.id === l.id);
+      const there = r.links.some(x => x.id === l.id),
+        known = pubs.get(l.id);
+      if (there && !l.secret && known && known.join() !== (l.pubs ?? []).join()) w.put('links', { ...l, pubs: known });
       if (there || (l.secret && r.invites.includes(l.id))) continue;
       // Not there any more: cancelled, run out, or the friend stopped sharing.
       w.remove('links', l.id);
@@ -109,8 +228,11 @@ async function fetchNews(): Promise<boolean> {
     for (const s of spaces.values()) {
       const there = r.spaces.find(x => x.id === s.id);
       if (!there) w.remove('spaces', s.id);
-      else if (!w.get('spaces', s.id) || there.users.join() !== s.users.join())
-        w.put('spaces', { ...s, users: there.users });
+      else {
+        const now = w.get('spaces', s.id);
+        if (!now || there.users.join() !== now.users.join() || epochOf(now) < epochOf(s))
+          w.put('spaces', { ...now, ...s, users: there.users });
+      }
     }
     for (const s of back) {
       for (const m of w.all('mirror')) if (m.s === s) w.put('mirror', { ...m, r: 0, redo: true });
@@ -132,7 +254,7 @@ async function fetchNews(): Promise<boolean> {
     const real = [...w.ops.values()].slice(start).some(o => o.t !== 'mirror');
     if (JSON.stringify(w.get('device', 'cursors')?.value) !== JSON.stringify(cursors))
       w.put('device', { id: 'cursors', value: cursors });
-    return real;
+    return { touched: real, links: r.links, spaces: found, behind };
   }, 'sync');
 }
 /** Server name → record, for rows that cannot be read. */
@@ -145,24 +267,31 @@ async function hiddenNames(spaces: Space[]) {
   return out;
 }
 
-async function carryOut(plan: Plan): Promise<typeof DONE | void> {
-  if (!plan.push.length && !plan.make.length && !plan.add.length && !plan.drop.length) return DONE;
+/** Says whether there was anything to do. */
+async function carryOut(plan: Plan, { behind }: News): Promise<boolean> {
+  let did = false;
   const d = getData(),
     me = d.device.user as ID,
     linkTo = (user: ID) => records('links').find(l => l.id === d.people.find(p => p.user === user)?.link);
-  const boxFor = async (s: ID, key: string, group: ID | undefined, user: ID) => {
-    const l = linkTo(user);
-    return l && { link: l.id, box: await lockBox(l.key, `${s}/key`, { key, group }) };
+  const boxFor = async (s: Space, user: ID) => {
+    const l = linkTo(user),
+      pub = user === me ? await myPub() : l?.pubs?.[0];
+    return (
+      pub && {
+        link: l?.id,
+        box: await lockFor(pub, `${s.id}/key/${user}`, { key: s.key, keys: s.keys ?? [], group: s.group }),
+        pub: await lockPub(s.key, s.id, user, pub),
+      }
+    );
   };
   for (const m of plan.make) {
     const space: Space = { id: uid(), key: newKey(), users: m.users, group: m.group },
-      others = (
-        await Promise.all(m.users.filter(u => u !== me).map(u => boxFor(space.id, space.key, m.group, u)))
-      ).filter(x => !!x);
+      others = (await Promise.all(m.users.filter(u => u !== me).map(u => boxFor(space, u)))).filter(x => !!x);
     if (!others.length) continue;
+    did = true;
     // Saved here first. If the reply is lost, the next round finds it on the server, or drops it and starts again.
     await change(w => w.put('spaces', space), 'sync');
-    await api('POST', '/spaces', { id: space.id, box: await lockBox(space.key, 'own', {}), others, group: !!m.group });
+    await api('POST', '/spaces', { id: space.id, ...((await boxFor(space, me)) as object), others, group: !!m.group });
     if (m.group)
       await change(w => {
         const g = w.get('groups', m.group!);
@@ -171,11 +300,15 @@ async function carryOut(plan: Plan): Promise<typeof DONE | void> {
   }
   for (const a of plan.add) {
     const s = records('spaces').find(x => x.id === a.s),
-      box = s && (await boxFor(s.id, s.key, s.group, a.user));
-    if (box) await api('POST', '/spaces/members', { s: a.s, ...box });
+      box = s && !behind.has(s.id) && (await boxFor(s, a.user));
+    if (!box) continue;
+    did = true;
+    await api('POST', '/spaces/members', { s: a.s, e: epochOf(s), ...box });
   }
   for (const a of plan.drop)
     await api('DELETE', `/spaces/members?s=${a.s}&user=${encodeURIComponent(a.user)}`).catch(gone);
+  // They still have the key. The next round makes a new one first, and then sends the rest.
+  if (plan.drop.length) return true;
   for (const left = [...plan.push]; left.length;) {
     // One space, one kind at a time, so that the order of the plan is kept.
     const batch: Out[] = [],
@@ -186,16 +319,19 @@ async function carryOut(plan: Plan): Promise<typeof DONE | void> {
     let size = 0;
     while (left[0]?.s === first.s && batch.length < 300 && size < 1_000_000) {
       const o = left.shift()!;
-      if (!space) continue;
+      if (!space || behind.has(space.id)) continue;
       const row = await sealOut(space, o, me, at);
       size += row.v.length;
       batch.push(o);
       rows.push(row);
     }
-    if (!rows.length) continue;
-    const r = await api<{ r: number; accepted: string[] }>('POST', '/spaces/push', { s: first.s, push: rows }).catch(
-      gone,
-    );
+    if (!rows.length || !space) continue;
+    did = true;
+    const r = await api<{ r: number; accepted: string[] }>('POST', '/spaces/push', {
+      s: first.s,
+      e: epochOf(space),
+      push: rows,
+    }).catch(gone);
     if (r)
       await change(
         w =>
@@ -208,9 +344,10 @@ async function carryOut(plan: Plan): Promise<typeof DONE | void> {
         'sync',
       );
   }
+  return did;
 }
 /** No longer shared with me. The next look at the server sorts it out. */
-const gone = (e: unknown) => {
+const gone = (e: unknown): undefined => {
   if (!(e instanceof ServerError && e.status === 404)) throw e;
 };
 
@@ -232,7 +369,7 @@ export async function invite(person: ID, email: string, myName: string): Promise
     secret = newKey(),
     id = await inviteId(secret),
     key = newKey();
-  const box = await lockBox(secret, `${id}/invite`, { key, name: myName, user });
+  const box = await lockBox(secret, `${id}/invite`, { key, name: myName, user, pub: await myPub() });
   const { until } = await api<{ until: number }>('POST', '/invites', { id, box, email: email.trim() });
   await change(w => {
     w.put('links', { id, person, key, secret, email: email.trim(), until });
@@ -249,20 +386,22 @@ export interface Invitation {
   key: string;
   name: string;
   user: ID;
+  pub: string;
 }
 export async function readInvite(secret: string): Promise<Invitation> {
   await own();
   const id = await inviteId(secret),
     { box } = await api<{ box: string }>('GET', `/invites?id=${id}`),
     i = await openBox(secret, `${id}/invite`, box).catch(() => null);
-  if (typeof i?.key !== 'string' || typeof i.user !== 'string') throw new Error('This invitation is damaged.');
-  return { id, key: i.key, user: i.user, name: String(i.name ?? '').slice(0, 100) || 'Your friend' };
+  if (typeof i?.key !== 'string' || typeof i.user !== 'string' || typeof i.pub !== 'string')
+    throw new Error('This invitation is damaged.');
+  return { id, key: i.key, user: i.user, pub: i.pub, name: String(i.name ?? '').slice(0, 100) || 'Your friend' };
 }
 /** `person`: who they are in my list already, if they are. */
 export async function acceptInvite(i: Invitation, person: ID | undefined, myName: string) {
   const user = await own(),
-    link = { id: i.id, person: person ?? uid(), key: i.key },
-    hello = await lockBox(i.key, `${i.id}/hello`, { name: myName, user });
+    link = { id: i.id, person: person ?? uid(), key: i.key, pubs: [i.pub] },
+    hello = await lockBox(i.key, `${i.id}/hello`, { name: myName, user, pub: await myPub() });
   // Saved first: if the answer gets lost on the way, the next sync finishes it.
   await change(w => {
     w.update('settings', 'main', { name: myName });

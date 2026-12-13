@@ -29,9 +29,21 @@ export type Content = BillContent | GroupContent;
 /** A set of people who see the same bills, with its own key. `group` is set when it belongs to a group. */
 export interface Space {
   id: ID;
+  /** The first key. It also makes the names records have on the server, so those never change. */
   key: string;
+  /** Newer keys, oldest first. Everything new is locked with the last one. */
+  keys?: string[];
   users: ID[];
   group?: ID;
+  /** A lost device knows these keys, so I have to make a new one. */
+  renew?: boolean;
+}
+/** My own pair of keys. After a lost device there is a new one; the old ones only open what was already sent. */
+export interface Self {
+  id: ID;
+  at: number;
+  pub: string;
+  priv: string;
 }
 /** A friend who accepted an invitation, or one still open (`secret` is what its link holds). */
 export interface Link {
@@ -41,6 +53,8 @@ export interface Link {
   secret?: string;
   email?: string;
   until?: number;
+  /** The friend's public key, newest first. */
+  pubs?: string[];
   /** An invitation I am accepting, until the server has confirmed it. */
   from?: { user: ID; name: string };
 }

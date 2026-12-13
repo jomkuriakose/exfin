@@ -3,7 +3,19 @@
  * to the server. What friends send arrives as Mirrors; `reconcile` puts them into your records, and `outgoing`
  * lists what they still have to be told.
  */
-import { b64, hiddenName, open, openKeys, random, seal, unb64, type Bytes, type Keys } from '../crypto/box';
+import {
+  b64,
+  hiddenName,
+  newPair,
+  open,
+  openKeys,
+  pairSecret,
+  random,
+  seal,
+  unb64,
+  type Bytes,
+  type Keys,
+} from '../crypto/box';
 import {
   billIn,
   billOut,
@@ -27,6 +39,7 @@ import {
   type GroupContent,
   type Link,
   type Mirror,
+  type Self,
   type Space,
   type Version,
 } from '../lib/sharing';
@@ -49,6 +62,56 @@ export const lockBox = async (key: string, label: string, value: unknown) =>
   b64(await seal((await keysOf(key)).data, pad(JSON.stringify(value)), label));
 export const openBox = async (key: string, label: string, box: string) =>
   decode(await open((await keysOf(key)).data, unb64(box), label));
+/** My newest key pair first. */
+const selves = () => records('self').sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1));
+export const newSelf = async (): Promise<Self> => ({ id: crypto.randomUUID(), at: Date.now(), ...(await newPair()) });
+/** My public key. Made when it is first needed. */
+export async function myPub(): Promise<string> {
+  if (!records('self').length) {
+    const s = await newSelf();
+    await change(w => void (w.all('self').length || w.put('self', s)));
+  }
+  return selves()[0].pub;
+}
+const pairs = new Map<string, Promise<string>>();
+const between = (me: Self, pub: string) => {
+  const name = `${me.id}/${pub}`;
+  let k = pairs.get(name);
+  if (!k) pairs.set(name, (k = pairSecret(me.priv, pub).then(b64)));
+  return k;
+};
+/** Only the owner of `pub` can open it, and it can only have come from me. */
+export const lockFor = async (pub: string, label: string, value: unknown) =>
+  lockBox(await between(selves()[0], pub), label, value);
+/** `pubs`: what the sender's public key is, or was. */
+export async function openFrom(pubs: string[], label: string, box: string | null) {
+  if (box)
+    for (const me of selves())
+      for (const pub of pubs) {
+        const v = await between(me, pub)
+          .then(k => openBox(k, label, box))
+          .catch(() => null);
+        if (v) return v;
+      }
+  return null;
+}
+export const myPubs = () => selves().map(s => s.pub);
+/** A public key locked with a key the others have, so that the server cannot put another in its place. */
+const readPubs = new Map<string, string>();
+export async function openPub(key: string, where: string, user: ID, box: string | null | undefined) {
+  if (!box) return;
+  const name = `${where}/${user}/${box}`;
+  let pub = readPubs.get(name);
+  if (!pub) {
+    const v = await openBox(key, `${where}/pub/${user}`, box).catch(() => null);
+    if (typeof v?.pub !== 'string') return;
+    readPubs.set(name, (pub = v.pub as string));
+  }
+  return pub;
+}
+export const lockPub = (key: string, where: string, user: ID, pub: string) =>
+  lockBox(key, `${where}/pub/${user}`, { pub });
+
 /** The name an invitation has on the server. It is made from the secret, and the secret cannot be worked out from it. */
 export const inviteId = async (secret: string) =>
   (await hiddenName((await keysOf(secret)).index, 'exfin/invite')).replace(/\+/g, '-').replace(/\//g, '_');
@@ -75,8 +138,13 @@ export interface Far {
 /** Opens and checks what came from a friend's device. Null: not right, so it is not used. */
 export async function readFar(s: Space, far: Far): Promise<Mirror | null> {
   try {
-    const keys = await keysOf(s.key),
-      e = decode(await open(keys.data, unb64(far.v), `${s.id}/${far.k}`)) as Envelope;
+    const box = unb64(far.v),
+      label = `${s.id}/${far.k}`;
+    let inside: Bytes | undefined;
+    for (const key of [s.key, ...(s.keys ?? [])].reverse())
+      if ((inside = await open((await keysOf(key)).data, box, label).catch(() => undefined))) break;
+    if (!inside) return null;
+    const e = decode(inside) as Envelope;
     const good = (c: unknown) => (e.t === 'bill' ? goodBill(c, realDate) : e.t === 'group' && goodGroup(c));
     if (
       !goodId(e.id) ||
@@ -371,7 +439,7 @@ export function outgoing(w: Writer): Plan {
   return plan;
 }
 export async function sealOut(s: Space, o: Out, me: ID, at: number): Promise<{ k: string; b: number; v: string }> {
-  const keys = await keysOf(s.key),
+  const keys = await keysOf(s.keys?.at(-1) ?? s.key),
     k = await recordName(s, o.t, o.x),
     e: Envelope = { t: o.t, id: o.x, n: o.n, by: me, at, gone: o.gone, c: o.c, names: o.names, h: o.h };
   return { k, b: o.b, v: b64(await seal(keys.data, pad(JSON.stringify(e)), `${s.id}/${k}`)) };
@@ -418,7 +486,7 @@ function mergePeople(w: Writer, from: ID, to: ID) {
   w.remove('people', from);
 }
 /** Someone is now connected: their bills with me are shared from here on. */
-export function connect(w: Writer, link: Link, user: ID, goesBy: string) {
+export function connect(w: Writer, link: Link, user: ID, goesBy: string, pubs = link.pubs) {
   const { me, people } = circle(w),
     before = idOut(me, people);
   // Bills others can see already have to show the new account in place of the old name.
@@ -438,11 +506,11 @@ export function connect(w: Writer, link: Link, user: ID, goesBy: string) {
   }
   const p = w.get('people', link.person) ?? { id: link.person, name: goesBy };
   w.put('people', { ...p, user, link: link.id, goesBy, archived: false });
-  w.put('links', { id: link.id, person: link.person, key: link.key });
+  w.put('links', { id: link.id, person: link.person, key: link.key, pubs });
 }
 /** This account's connections are gone, or it is another account now. The bills stay, as your own copies. */
 export function forgetSharing(w: Writer) {
-  for (const t of ['links', 'spaces', 'gone', 'mirror'] as const) w.clear(t);
+  for (const t of ['links', 'spaces', 'gone', 'mirror', 'self'] as const) w.clear(t);
   w.edit('people', p => {
     delete p.user;
     delete p.link;
