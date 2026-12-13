@@ -8,11 +8,13 @@
  * for anything else, so encrypting inside one would lose data. That is why `change` takes a plain function.
  */
 import { useSyncExternalStore } from 'react';
-import type { Attachment, Data, Settings } from '../lib/types';
+import type { Attachment, Data, Settings, Tx } from '../lib/types';
+import type { Link, Mirror, Space } from '../lib/sharing';
+import { track } from './track';
 import { hiddenName, open, seal, text, type Bytes } from '../crypto/box';
 import { currentKeys, destroy, isOpen, vault, type FileRow, type Row } from './vault';
 
-/** In backups. `device` is for this device only: the Google connection and backup times. */
+/** In backups. */
 export const TABLES = [
   'accounts',
   'transactions',
@@ -26,6 +28,18 @@ export const TABLES = [
   'attachments',
   'settings',
 ] as const;
+/** Also kept in step between your own devices, but not in backups: friends, shared keys, and bills being deleted. */
+export const SYNCED: readonly Table[] = [...TABLES, 'links', 'spaces', 'gone'];
+/** For this device only: the Google connection and backup times, and the server's copy of shared bills. */
+const HERE = ['device', 'mirror'];
+export const isLocal = (t: Table) => HERE.includes(t);
+/** A shared bill deleted here, until everyone has been told. */
+export interface Gone {
+  id: string;
+  s: string;
+  r: number;
+  tx: Tx;
+}
 export interface DeviceRow {
   id: string;
   value: unknown;
@@ -43,9 +57,13 @@ export interface Records {
   attachments: Attachment;
   settings: Settings;
   device: DeviceRow;
+  links: Link;
+  spaces: Space;
+  gone: Gone;
+  mirror: Mirror;
 }
 export type Table = keyof Records;
-const ALL: Table[] = [...TABLES, 'device'];
+const ALL: Table[] = [...SYNCED, 'device', 'mirror'];
 export const uid = () => crypto.randomUUID();
 export const DEFAULT_SETTINGS: Settings = {
   id: 'main',
@@ -62,6 +80,8 @@ export const DEFAULT_SETTINGS: Settings = {
 export interface Snapshot extends Data {
   ready: boolean;
   device: Record<string, any>;
+  links: Link[];
+  spaces: Space[];
   /** Records that could not be decrypted. */
   unreadable: number;
 }
@@ -76,7 +96,8 @@ let maps = empty(),
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 const SORT: { [T in Table]?: (a: Records[T], b: Records[T]) => number } = {
   accounts: (a, b) => a.order - b.order,
-  transactions: (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.createdAt - a.createdAt),
+  transactions: (a, b) =>
+    a.date < b.date ? 1 : a.date > b.date ? -1 : b.createdAt - a.createdAt || (a.id < b.id ? -1 : 1),
   people: byName,
   groups: byName,
   tags: byName,
@@ -91,7 +112,8 @@ function build(changed: Iterable<Table> = ALL, old?: Snapshot): Snapshot {
       next.settings = { ...DEFAULT_SETTINGS, ...rows[0] };
       next.ready = rows.length > 0;
     } else if (t === 'device') next.device = Object.fromEntries(rows.map((r: DeviceRow) => [r.id, r.value]));
-    else if (t !== 'attachments') (next as any)[t] = SORT[t] ? rows.sort(SORT[t] as any) : rows;
+    else if (!['attachments', 'mirror', 'gone'].includes(t))
+      (next as any)[t] = SORT[t] ? rows.sort(SORT[t] as any) : rows;
   }
   return next;
 }
@@ -200,6 +222,10 @@ type Op = { t: Table; id: string; rec: unknown | null };
 export class Writer {
   readonly ops = new Map<string, Op>();
   readonly files = new Map<string, Bytes | null>();
+  /** The record as it was before this change. */
+  before<T extends Table>(t: T, id: string): Records[T] | undefined {
+    return maps[t].get(id);
+  }
   get<T extends Table>(t: T, id: string): Records[T] | undefined {
     const op = this.ops.get(`${t}/${id}`);
     return op ? ((op.rec as Records[T]) ?? undefined) : maps[t].get(id);
@@ -242,33 +268,39 @@ export class Writer {
 /**
  * Makes a change. `work` sees the latest data, including other tabs' changes, and nothing can come in between.
  * It must not wait for anything: read files and passwords before calling this.
+ *
+ * how: 'restore' does not tell friends about it. 'sync' also gives way to anything you change by hand elsewhere.
  */
-export function change<R>(work: (w: Writer) => R extends Promise<unknown> ? never : R): Promise<R> {
+export function change<R>(
+  work: (w: Writer) => R extends Promise<unknown> ? never : R,
+  how?: 'restore' | 'sync',
+): Promise<R> {
   return exclusive(async () => {
     await catchUp();
     const w = new Writer(),
       result = work(w);
     if ((result as unknown) instanceof Promise) throw new Error('A change must not wait for anything.');
-    await commit(w);
+    if (!how) track(w);
+    await commit(w, how === 'sync');
     return result;
   });
 }
-async function commit(w: Writer) {
+async function commit(w: Writer, quiet: boolean) {
   if (!w.ops.size && !w.files.size) return;
   // Something new to back up.
-  if ([...w.ops.values()].some(o => o.t !== 'device')) w.put('device', { id: 'changedAt', value: Date.now() });
+  if ([...w.ops.values()].some(o => !isLocal(o.t))) w.put('device', { id: 'changedAt', value: Date.now() });
   const { data, index } = currentKeys(),
     ops = [...w.ops.values()].filter(o => o.rec || maps[o.t].has(o.id));
   const rows = await Promise.all(
     ops.map(async o => {
       const k = await hiddenName(index, `${o.t}/${o.id}`),
-        at = Math.max(Date.now(), (times.get(k) ?? 0) + 1), // later than what it replaces, even if a clock is wrong
+        at = Math.max(quiet ? 1 : Date.now(), (times.get(k) ?? 0) + 1), // later than what it replaces, even if a clock is wrong
         content: Content = o.rec ? { t: o.t, at, d: o.rec } : { t: o.t, at, gone: 1, id: o.id };
       return {
         k,
         r: 0,
         at,
-        d: (o.t === 'device' ? 0 : 1) as 0 | 1,
+        d: (isLocal(o.t) ? 0 : 1) as 0 | 1,
         v: await seal(data, pad(JSON.stringify(content)), k),
       };
     }),

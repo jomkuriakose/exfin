@@ -2,11 +2,9 @@
 
 A finance and shared-expense tracker that runs in the browser and installs on Android, iPhone and desktop. It tracks accounts, spending, budgets, investments and bills split with friends.
 
-**How it works today:** your data lives on your device. Signing in with Google is optional: it keeps your own devices in step through a small server that stores only encrypted data. Backups go to your own Google Drive, or to a file.
+**How it works today:** your data lives on your device. Signing in with Google is optional. It keeps your own devices in step, and lets you share bills with friends who can see and edit them. Both go through a small server that stores only encrypted data. Backups go to your own Google Drive, or to a file.
 
 **Encryption:** everything ExFin saves on the device is encrypted, and so is every backup. Two steps are yours: open **Security**, write down your 12 recovery words, and turn on app lock. If you lose the words and the device, nobody can recover your data. The [review](docs/SECURITY-AND-STRUCTURE-REVIEW.md) lists every known weakness.
-
-**Planned, not built:** bills that friends can see and edit. See the [plan](docs/PLAN-LOGIN-AND-SHARING.md).
 
 | Contents | |
 |---|---|
@@ -27,6 +25,7 @@ Other documents: [feature list and design decisions](docs/FEATURES-AND-ARCHITECT
 | **Accounts** | Bank, savings, cash, wallet, card, loan, investment, house, vehicle, other. Any currency. Archive, correct a balance | `pages/accounts.tsx` |
 | **Transactions** | Expense, income, refund, transfer, investment, shared bill, loan, settlement. Tags, notes, links, receipts, status, search, filters, bulk changes, undo | `pages/transactions.tsx`, `ui/TxForm.tsx` |
 | **Shared bills** | Split equally, by amount, percent, shares, adjustment or item. Several payers, groups, fewest payments to settle up, send a reminder as text | `ui/SplitEditor.tsx`, `lib/split.ts`, `pages/shared.tsx` |
+| **Sharing with friends** | Invite someone by email. You both see and edit the bills you are both in. Earlier versions, deleted bills brought back, leave or stop at any time | `ui/Friends.tsx`, `src/sync/share.ts`, `data/shared.ts` |
 | **Budgets** | Weekly, monthly or yearly; spending or income; roll over what is left; include sub-tags | `pages/budgets.tsx`, `lib/planning.ts` |
 | **Insights** | Breakdown by tag, biggest changes, 12-month trend, net worth, where assets are | `pages/insights.tsx`, `ui/charts.tsx` |
 | **Repeating** | Daily to yearly, on a calendar, added automatically or when you confirm | `pages/recurring.tsx`, `lib/dates.ts` |
@@ -77,6 +76,8 @@ src/
     actions.ts        Changes that touch several records: repeating entries, tags, receipts
     check.ts          Checks on every restored record
     outbox.ts         What has to be sent, and settling conflicts between devices
+    track.ts          Notes what friends have to hear about, whichever screen changed it
+    shared.ts         Bills shared with friends: keys, sending, merging, earlier versions
     migrate.ts        Moves data from version 1.0, which was not encrypted
   backup/
     file.ts           Backup file format, restore, undo
@@ -85,17 +86,22 @@ src/
     api.ts            Requests to the server
     engine.ts         When to send and fetch
     account.ts        Creating, joining and leaving an account
+    share.ts          Invitations, and exchanging bills with friends
   lib/                Calculations only
     types.ts          Shape of every record
     ledger.ts         Balances, debts, net worth
     split.ts          Splitting a bill; fewest payments
+    sharing.ts        Which part of a bill is shared, with whom, and how two changes are merged
     planning.ts       Budgets, forecast, insights, retirement, alerts
     money.ts dates.ts Currencies, amounts, calendar periods
     rules.ts          Matching and applying rules
     importers.ts      Bank statement formats, CSV export
   pages/              One file per screen
   ui/                 Shared parts: forms, split editor, charts, dialogs, Back button, lock and crash screens
-server/app.ts         The server: Google sign-in, devices, encrypted records
+server/               The server
+  app.ts              Google sign-in, devices, encrypted records
+  sharing.ts          Invitations, connections and shared bills
+  common.ts           Parts both use
 functions/api/        Connects server/ to Cloudflare Pages
 migrations/           The server's database tables
 public/               Icons, app manifest, security rules (_headers)
@@ -111,6 +117,8 @@ A test enforces three rules: only `data/` touches the database, `lib/` and `cryp
 ### Data
 
 There are eleven kinds of record: `accounts`, `transactions`, `people`, `groups`, `tags`, `budgets`, `recurring`, `rules`, `holdings`, `attachments` and `settings`. All go into backups. A twelfth, `device`, holds things for this device only, such as the Google connection.
+
+With sharing there are three more, kept in step between your own devices but not in backups: `links` (friends you are connected to), `spaces` (the keys of what you share) and `gone` (deleted bills on their way out). `mirror` holds the latest version of each shared bill, on this device only.
 
 They are stored together in one database, `exfin-vault`, each record encrypted separately under a scrambled name. Reading the database shows only how many records there are, roughly how big they are, and the order they were saved in.
 
@@ -156,7 +164,29 @@ Signing in and unlocking are separate. **Google shows who you are; the 12 words 
 - A record that is altered, swapped, rolled back or invented by the server is refused, and the device puts its own version back.
 - Receipts are fetched the first time they are opened on another device.
 
-The server stores: a scrambled Google ID, when the account and its devices were added and last used, the account key locked with the words, and encrypted records and receipts. It does not store your email address. Anyone holding a copy can count records, see their rough size and when devices were active, and nothing else.
+The server stores: a scrambled Google ID, when the account and its devices were added and last used, the account key locked with the words, and encrypted records and receipts. It stores your email address only in a scrambled form, so that an invitation can find you. Anyone holding a copy can count records, see their rough size, when devices were active and which accounts share with each other, and nothing else.
+
+### Sharing bills with friends
+
+1. You both need to be signed in. Open **Shared > the person > Invite**, type the email they use with Google, and send them the link yourself, for example by WhatsApp. ExFin sends no email.
+2. They open the link and sign in with that address. The link works once, for that address only, for 7 days.
+3. From then on you both have the bills you are both in, and everything in groups you share, earlier ones too. Either of you can edit or delete them. On an iPhone with ExFin installed, paste the link under **Shared > Enter an invitation**.
+
+| Friends see | Only you see |
+|---|---|
+| Type, date, description, amount, currency, who paid, who owes, how it was split | Your account, tags, status, note, link and receipt |
+| The group's name and members | Everything that is not a shared bill |
+
+- **Both change a bill at once:** changes to different parts are both kept. If both changed the money, the one saved first stands, and the other person sees it on Home with a **Use mine** button.
+- **A friend adds a bill you paid:** Home asks which account it was.
+- **A friend changes a bill you had reconciled:** Home tells you.
+- **Mistakes:** open a bill to see who changed it last and restore any of its last 10 versions. **Shared > Deleted shared bills** brings one back for 30 days.
+- **People without ExFin** can still be in a shared group, by name.
+- **Stop sharing, or leave a group:** both sides keep their copies, which no longer follow each other. A friend who stops cannot be made to forget what they have seen.
+- **If you had both typed in the same bills before connecting,** they count twice. Delete one of each.
+- **Restoring a backup** never undoes what friends changed since.
+
+How it is protected: each group, and each set of people who share bills, has its own random key. Keys travel locked with the connection's key, which came in the link. The secret part of the link comes after `#`, which browsers never send to a server, and the app removes it from the address at once. Each version carries its author inside the encryption, and the server adds who really sent it; if the two differ, it is refused. Everything from a friend is checked field by field before it is used.
 
 ### Backup file
 
@@ -188,8 +218,8 @@ Open http://localhost:5199. To try the real build, including offline use, run `n
 
 ### Tests
 
-- `npm test` checks the calculations, imports, encryption, locks, moving old data, and backup.
-- `npm run local` runs ExFin with its server at http://localhost:5197, with a stand-in for Google, so you can try login without any setup. Type any address to be that person.
+- `npm test` checks the calculations, imports, encryption, locks, moving old data, backup, sync and sharing. One test lets three friends on four devices make random changes, often offline, and compares their balances. `ROUNDS=400 npm test` makes it longer.
+- `npm run local` runs ExFin with its server at http://localhost:5197, with a stand-in for Google, so you can try login and sharing without any setup. Type any address to be that person; use a second browser, or a private window, to be a friend.
 - `npm run check` runs formatting, type checks and those tests. Run it before every commit. `npm run format` fixes formatting.
 - `npm run test:e2e` drives the whole app in your installed Chrome at desktop, Android and iPhone sizes, with stand-ins for Google sign-in and Google Drive, and ExFin's server on Cloudflare's local runtime.
 - To add Safari's engine (about 300 MB on disk), run `npx playwright install webkit` once, then `E2E_WEBKIT=1 npm run test:e2e`.
@@ -203,7 +233,7 @@ Open http://localhost:5199. To try the real build, including offline use, run `n
   npm run build && ADB=~/Library/Android/sdk/platform-tools/adb E2E_ANDROID=1 npx playwright test --project=android-device --workers=1
   ```
 
-  These tests erase what ExFin has stored at `localhost:5198` in that phone's Chrome. A new emulator also needs `adb shell am set-debug-app --persistent com.android.chrome` once.
+  These tests erase what ExFin has stored at `localhost:5197` and `localhost:5198` in that phone's Chrome. A new emulator also needs `adb shell am set-debug-app --persistent com.android.chrome` once.
 
 ## Put it on your phone
 
@@ -287,7 +317,7 @@ Google requires every app that uses Drive to have its own free ID. Open **Backup
 
 ## What backup does and doesn't do
 
-- A backup holds everything: accounts, transactions, shared bills, budgets, rules, settings and receipts. The Google connection and app lock stay on the device.
+- A backup holds everything: accounts, transactions, shared bills, budgets, rules, settings and receipts. Connections with friends are not in it: they come back when you sign in. The Google connection and app lock stay on the device.
 - Restoring **replaces** what is on the device. One restore can be undone.
 - It is a safety copy. To keep two phones in step, sign in on both. If you are signed in, restoring changes your other devices too.
 - Automatic backups run only while ExFin is open. Google access lasts about an hour, so ExFin may show a banner asking you to tap when a backup is due.
@@ -303,6 +333,9 @@ Google requires every app that uses Drive to have its own free ID. Open **Backup
 | Every backup is encrypted. Google cannot read it | Anyone who has your 12 words *and* a backup |
 | With app lock on, the data needs your passphrase, fingerprint or face, or the 12 words | Someone using the device while ExFin is open, or malware on it |
 | ExFin's server holds only encrypted data, and only if you sign in | CSV exports are readable files |
+| Friends get only the bills you share. The server cannot read them or pretend to be a friend | A friend can enter a wrong amount, copy what they see, or show it to others. The earlier versions show who changed what |
+| An invitation works once, for one email address | Someone who has the link *and* can sign in as that address |
+| Someone who leaves or is removed gets nothing more from the server | The key stays the same, so with a stolen copy of the server's data as well, they could read later changes in that group |
 | A stolen Google login gives no data without the 12 words | It can delete the server's copy. Your devices and backups keep theirs |
 | You can sign out a lost device from another one | That device keeps the data it already has. If it is still signed in to Google, it can sign back in: remove it in your Google account too |
 | No third-party scripts; strict browser security rules | Someone who takes over the website and changes the app's code |
@@ -320,7 +353,8 @@ Full list, with priorities: [review](docs/SECURITY-AND-STRUCTURE-REVIEW.md).
 1. ~~Groundwork: git, one data layer, one file per screen.~~ Done.
 2. ~~Encryption on the device and of every backup.~~ Done.
 3. ~~Google login, and sync between your own devices.~~ Built and tested on this computer. It needs the setup in [Turn on login](#turn-on-login), and has not been tried with real Google sign-in.
-4. Bills shared with friends, who can edit them too.
+4. ~~Bills shared with friends, who can edit them too.~~ Built and tested on this computer, with stand-ins for Google.
+5. Before inviting people: an outside security review, a privacy notice, and a new key when someone is removed or a device is lost.
 
 Design, costs and decisions: [plan](docs/PLAN-LOGIN-AND-SHARING.md).
 

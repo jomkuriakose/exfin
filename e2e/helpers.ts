@@ -330,6 +330,7 @@ export const PAGES = [
   'backup',
   'security',
   'account',
+  'join',
   'settings',
   'more',
 ];

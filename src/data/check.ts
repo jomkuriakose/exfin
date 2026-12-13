@@ -97,6 +97,7 @@ const PLAN = [
 ];
 const SETTING: Record<string, (v: unknown) => boolean> = {
   id: v => v === 'main',
+  name: str,
   baseCurrency: currency,
   rates: v => obj(v) && Object.entries(v).every(([c, n]) => currency(c) && num(n) && n >= 0),
   weekStart: v => int(v) && v >= 0 && v <= 6,

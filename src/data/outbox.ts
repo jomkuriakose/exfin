@@ -10,9 +10,11 @@ import {
   catchUp,
   contentOf,
   exclusive,
+  isLocal,
   pad,
   readFile,
   records,
+  SYNCED,
   tableOf,
   TABLES,
   tellReplaced,
@@ -61,7 +63,7 @@ export async function turnOnSync(user: string, again = false) {
       await vault.rows.toCollection().modify(r => {
         const t = tableOf(r.k);
         r.b = 0;
-        r.d = t && t !== 'device' ? 1 : 0;
+        r.d = t && !isLocal(t) ? 1 : 0;
       });
       await vault.files.toCollection().modify(f => {
         f.d = files.has(f.k) ? 1 : 0;
@@ -110,7 +112,7 @@ export async function settle(sent: Map<string, number>, reply: Reply) {
         if (here && (here.b ?? 0) >= far.r) return; // already have it
         const v = unb64(far.v),
           theirs = await read(far.k, v);
-        const valid = theirs && theirs.t !== 'device' && (TABLES as readonly string[]).includes(theirs.t);
+        const valid = theirs && SYNCED.includes(theirs.t);
         if (here) {
           const ours = await read(far.k, here.v);
           // Ours goes back up if theirs is older, or unreadable and so not from one of your devices.
@@ -181,7 +183,7 @@ export async function moveToAccount(user: string, keys: Keys, locks: Locks, keep
     rows.push({ k, r: 1, b: 0, d: t === 'device' ? 0 : 1, v: await seal(keys.data, pad(JSON.stringify(content)), k) });
   };
   // Time 0: if the account already has the same record, for example from the same backup, the account's one stays.
-  for (const t of TABLES) if (keep && t !== 'settings') await Promise.all(records(t).map(r => add(t, r, 0)));
+  for (const t of TABLES) if (keep && t !== 'settings') await Promise.all(records(t).map(r => add(t, unshared(r), 0)));
   await Promise.all(
     records('device')
       .filter(r => !DROP.includes(r.id))
@@ -190,6 +192,7 @@ export async function moveToAccount(user: string, keys: Keys, locks: Locks, keep
   for (const [id, value] of [
     ['wordsSaved', Date.now()],
     ['account', user],
+    ['user', user],
     ['sentLock', b64(locks.words!.box)],
   ] as const)
     await add('device', { id, value } as DeviceRow, Date.now());
@@ -214,5 +217,10 @@ export async function moveToAccount(user: string, keys: Keys, locks: Locks, keep
   );
   tellReplaced();
 }
+/** Connections belong to the account they were made in. */
+const unshared = <T extends object>(r: T): T => {
+  const { share: _, user: __, link: ___, clash: ____, ...rest } = r as Record<string, unknown>;
+  return rest as T;
+};
 /** About the old key, or the data that was here. */
-const DROP = ['undo', 'wordsSaved', 'account', 'expired', 'sentLock', 'loose'];
+const DROP = ['undo', 'wordsSaved', 'account', 'user', 'cursors', 'expired', 'sentLock', 'loose'];

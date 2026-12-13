@@ -177,6 +177,12 @@ async function decodeNew(u: Bytes, typed?: string): Promise<{ doc: BackupDoc; wo
   return { doc: await unpack(data), words };
 }
 
+/** Shared bills are brought up to date from friends afterwards: a restore never undoes what they did. */
+const settled = (r: any) => {
+  if (!r.share) return r;
+  const { clash: _, ...rest } = r;
+  return { ...rest, share: { s: r.share.s, r: r.share.r } };
+};
 /** Replaces everything in one step, so a failure leaves the current data untouched. `undo` keeps a copy first. */
 export async function restore(doc: BackupDoc, undo = false) {
   validate(doc);
@@ -185,7 +191,7 @@ export async function restore(doc: BackupDoc, undo = false) {
     for (const a of w.all('attachments')) w.removeFile(receipt(a.id));
     for (const t of TABLES) {
       w.clear(t);
-      if (t !== 'attachments') w.put(t, ...doc.tables[t]);
+      if (t !== 'attachments') w.put(t, ...doc.tables[t].map(settled));
     }
     for (const { data, ...a } of doc.tables.attachments) {
       w.put('attachments', a);
@@ -195,7 +201,7 @@ export async function restore(doc: BackupDoc, undo = false) {
       w.putFile('undo', before);
       w.put('device', { id: 'undo', value: Date.now() });
     }
-  });
+  }, 'restore');
 }
 export async function undoRestore() {
   const before = await readFile('undo');

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Tx } from './lib/types';
 import { CURRENCIES } from './lib/money';
 import { cleanReceipts, postDue } from './data/actions';
-import { change, DEFAULT_SETTINGS, local, refresh, uid, useStore } from './data/store';
+import { change, DEFAULT_SETTINGS, getData, local, refresh, uid, useStore } from './data/store';
 import * as drive from './backup/drive';
 import { NeedWords } from './backup/file';
 import { DataCtx, fail, Field, go, Icon, Page, toast, Toasts, useRoute, IOS } from './ui/common';
@@ -11,6 +11,8 @@ import { BulkForm, TxForm, type TxPreset } from './ui/TxForm';
 import { startSync } from './sync/engine';
 import { signInWithGoogle, whoAmI } from './sync/api';
 import { AccountPage, Fetching } from './pages/account';
+import { JoinPage } from './ui/Friends';
+import { secretIn } from './sync/share';
 import { Accounts } from './pages/accounts';
 import { BackupPage } from './pages/backup';
 import { Budgets } from './pages/budgets';
@@ -145,6 +147,14 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
     };
   }, []);
   useEffect(startSync, []);
+  // An invitation link: keep what it holds, and take it out of the address and the browser's history.
+  useEffect(() => {
+    const secret = page === 'join' && id && secretIn(id);
+    if (page === 'join' && id)
+      void (secret ? local.set('invite', secret) : Promise.resolve())
+        .catch(fail)
+        .then(() => location.replace(`${location.pathname}#/join`));
+  }, [page, id]);
   const theme = data.settings.theme;
   useEffect(() => {
     if (!theme || theme === 'auto') delete document.documentElement.dataset.theme;
@@ -186,6 +196,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
     backup: <BackupPage />,
     security: <SecurityPage />,
     account: <AccountPage />,
+    join: <JoinPage />,
     settings: (
       <SettingsPage
         install={
@@ -266,6 +277,12 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
             <div className="banner">
               <span>Save your recovery words so ExFin can back up your data.</span>
               <button onClick={() => go('security')}>Set up</button>
+            </div>
+          )}
+          {data.device.invite && page !== 'join' && page !== 'account' && (
+            <div className="banner">
+              <span>You have an invitation to share bills.</span>
+              <button onClick={() => go('join')}>Open</button>
             </div>
           )}
           {data.device.expired && page !== 'account' && (
@@ -368,7 +385,8 @@ function Welcome() {
   })();
   const [cur, setCur] = useState(guess),
     [tags, setTags] = useState(true);
-  const [login, setLogin] = useState(false);
+  const [login, setLogin] = useState(false),
+    invited = !!useStore().device.invite;
   useEffect(
     () =>
       void whoAmI().then(
@@ -388,7 +406,7 @@ function Welcome() {
             for (const k of kids) w.put('tags', { id: uid(), name: k, parentId: id });
           }
       });
-      go(to);
+      go(to === 'home' && getData().device.invite ? 'join' : to);
     } catch (e) {
       fail(e);
     }
@@ -400,6 +418,9 @@ function Welcome() {
       <p>
         Track your accounts, budgets and shared bills. Everything is encrypted on this device, and so is every backup.
       </p>
+      {invited && (
+        <p role="status">A friend invited you to share bills. Set up ExFin first; the invitation waits for you.</p>
+      )}
       {IOS && !matchMedia('(display-mode: standalone)').matches && (
         <p>
           <b>On iPhone and iPad, install ExFin first.</b> Open the menu beside the address, tap Share, then Add to Home

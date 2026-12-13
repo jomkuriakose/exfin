@@ -1,0 +1,278 @@
+/**
+ * Bills shared between people. The server knows who is connected to whom and which of them share a space,
+ * and passes encrypted records between them. It cannot read a name, an amount or a key.
+ *
+ * Every request about a space goes through `inSpace`, and about a connection through `myLink`.
+ */
+import { coded, PAGE, Refused, whole, type Database, type Statement } from './common';
+
+const WEEK = 7 * 864e5,
+  MAX_INVITES = 20,
+  MAX_LINKS = 200,
+  MAX_SPACES = 500,
+  MAX_FROM_ONE = 100, // spaces one friend can put me in
+  MAX_MEMBERS = 20,
+  MAX_SHARED = 50_000,
+  MAX_BILL = 150_000;
+
+export interface Who {
+  user: string;
+  /** Keyed hash of the address Google confirmed at sign-in. */
+  email: string | null;
+}
+const name = (v: unknown): string => {
+  if (typeof v !== 'string' || !/^[\w-]{16,64}$/.test(v)) throw new Refused(400, 'Not understood.');
+  return v;
+};
+const count = async (db: Database, sql: string, ...v: unknown[]) =>
+  (await db
+    .prepare(`SELECT count(*) AS n FROM ${sql}`)
+    .bind(...v)
+    .first<{ n: number }>())!.n;
+async function inSpace(db: Database, user: string, space: unknown): Promise<string> {
+  const s = name(space),
+    ok = await db.prepare('SELECT 1 AS ok FROM members WHERE space = ? AND user = ?').bind(s, user).first();
+  if (!ok) throw new Refused(404, 'This is no longer shared with you.');
+  return s;
+}
+/**
+ * Counts for everyone, not only the one who asks, and for each friend apart:
+ * a hostile friend must not be able to use up all my room.
+ */
+async function roomFor(db: Database, me: string, others: string[], links: string[]) {
+  const [all, mine] = await db.batch([
+    db
+      .prepare(
+        `SELECT count(*) AS n FROM members WHERE user IN (SELECT value FROM json_each(?))
+         GROUP BY user ORDER BY n DESC LIMIT 1`,
+      )
+      .bind(JSON.stringify([me, ...others])),
+    db
+      .prepare(
+        `SELECT count(*) AS n FROM members
+         WHERE user IN (SELECT value FROM json_each(?)) AND link IN (SELECT value FROM json_each(?))
+         GROUP BY user, link ORDER BY n DESC LIMIT 1`,
+      )
+      .bind(JSON.stringify(others), JSON.stringify(links)),
+  ]);
+  const most = (x: typeof all) => (x.results[0] as { n: number } | undefined)?.n ?? 0;
+  if (most(all) >= MAX_SPACES || most(mine) >= MAX_FROM_ONE)
+    throw new Refused(507, 'One of you shares with too many different groups of people.');
+}
+/** The other person in a connection of mine. */
+async function myLink(db: Database, user: string, link: unknown): Promise<string> {
+  const l = await db
+    .prepare('SELECT a, b FROM links WHERE id = ?1 AND (a = ?2 OR b = ?2)')
+    .bind(name(link), user)
+    .first<{ a: string; b: string }>();
+  if (!l) throw new Refused(404, 'You are not connected to this person.');
+  return l.a === user ? l.b : l.a;
+}
+/** Spaces nobody is in any more. */
+export const emptySpaces = (db: Database) =>
+  db.prepare('DELETE FROM spaces WHERE id NOT IN (SELECT space FROM members)');
+
+type Body = Record<string, unknown>;
+/** Null when the request is not about sharing. */
+export async function sharing(
+  at: string,
+  q: URLSearchParams,
+  body: () => Promise<Body>,
+  me: Who,
+  db: Database,
+  hashEmail: (address: string) => Promise<string>,
+): Promise<object | null> {
+  const now = Date.now();
+  if (at === 'POST /invites') {
+    const b = await body();
+    if (typeof b.email !== 'string' || b.email.length > 320 || !/^\S+@\S+\.\S+$/.test(b.email.trim()))
+      throw new Refused(400, 'Enter a full email address.');
+    const email = await hashEmail(b.email);
+    if (email === me.email) throw new Refused(400, 'That is your own address. Enter your friend’s.');
+    await db.prepare('DELETE FROM invites WHERE until < ?').bind(now).run();
+    if ((await count(db, 'invites WHERE user = ?', me.user)) >= MAX_INVITES)
+      throw new Refused(429, 'You have too many open invitations. Cancel one first.');
+    const until = now + WEEK;
+    await db
+      .prepare('INSERT INTO invites (id, user, email, box, until) VALUES (?, ?, ?, ?, ?)')
+      .bind(name(b.id), me.user, email, coded(b.box, 4000), until)
+      .run();
+    return { until };
+  }
+  if (at === 'GET /invites' || at === 'POST /invites/accept') {
+    const b = at === 'GET /invites' ? null : await body(),
+      i = await db
+        .prepare('SELECT id, user, email, box FROM invites WHERE id = ? AND until > ?')
+        .bind(name(b ? b.id : q.get('id')), now)
+        .first<{ id: string; user: string; email: string; box: string }>();
+    if (!i) throw new Refused(404, 'This invitation was already used, cancelled or is over a week old.');
+    if (i.user === me.user) throw new Refused(409, 'This is your own invitation. Send it to your friend.');
+    if (i.email !== me.email)
+      throw new Refused(409, 'This invitation is for another email address. Sign in to ExFin with that one.');
+    if (!b) return { box: i.box };
+    for (const u of [me.user, i.user])
+      if ((await count(db, 'links WHERE a = ?1 OR b = ?1', u)) >= MAX_LINKS)
+        throw new Refused(507, 'One of you is connected to too many people.');
+    const twice = await db
+      .prepare('SELECT 1 AS ok FROM links WHERE (a = ?1 AND b = ?2) OR (a = ?2 AND b = ?1)')
+      .bind(me.user, i.user)
+      .first();
+    if (twice) throw new Refused(409, 'You two already share bills.');
+    // Using the invitation up and making the connection happen together, so it works once. The box goes too:
+    // an old chat message plus a stolen database must not open anything.
+    const [made] = await db.batch([
+      db
+        .prepare('INSERT INTO links (id, a, b, hello) SELECT id, user, ?, ? FROM invites WHERE id = ? RETURNING id')
+        .bind(me.user, coded(b.hello, 4000), i.id),
+      db.prepare('DELETE FROM invites WHERE id = ?').bind(i.id),
+    ]);
+    if (!made.results.length) throw new Refused(404, 'This invitation was already used.');
+    return { user: i.user };
+  }
+  if (at === 'DELETE /invites') {
+    await db
+      .prepare('DELETE FROM invites WHERE id = ? AND user = ?')
+      .bind(name(q.get('id')), me.user)
+      .run();
+    return {};
+  }
+  if (at === 'DELETE /links') {
+    const id = name(q.get('id')),
+      other = await myLink(db, me.user, id);
+    const both = `SELECT m.space FROM members m JOIN members o ON o.space = m.space JOIN spaces s ON s.id = m.space
+                  WHERE m.user = ?1 AND o.user = ?2 AND s.grp = 0`;
+    await db.batch([
+      db.prepare('DELETE FROM links WHERE id = ?').bind(id),
+      // Just the two of us: all of it goes. With others in it: the other person leaves.
+      db
+        .prepare(
+          `DELETE FROM spaces WHERE id IN (${both}) AND (SELECT count(*) FROM members WHERE space = spaces.id) = 2`,
+        )
+        .bind(me.user, other),
+      db.prepare(`DELETE FROM members WHERE user = ?2 AND space IN (${both})`).bind(me.user, other),
+    ]);
+    return {};
+  }
+  if (at === 'POST /spaces') {
+    const b = await body(),
+      id = name(b.id),
+      own = coded(b.box, 2000),
+      others = Array.isArray(b.others) ? (b.others as Body[]) : [];
+    if (!others.length || others.length >= MAX_MEMBERS) throw new Refused(400, 'Not understood.');
+    const add: Statement[] = [],
+      users: string[] = [],
+      links: string[] = [];
+    for (const o of others) {
+      const user = await myLink(db, me.user, o?.link);
+      users.push(user);
+      links.push(name(o.link));
+      add.push(
+        db
+          .prepare('INSERT INTO members (space, user, link, box) VALUES (?, ?, ?, ?)')
+          .bind(id, user, name(o.link), coded(o.box, 2000)),
+      );
+    }
+    await roomFor(db, me.user, users, links);
+    await db.batch([
+      db.prepare('INSERT INTO spaces (id, grp) VALUES (?, ?)').bind(id, b.group ? 1 : 0),
+      db.prepare('INSERT INTO members (space, user, box) VALUES (?, ?, ?)').bind(id, me.user, own),
+      ...add,
+    ]);
+    return {};
+  }
+  if (at === 'POST /spaces/members') {
+    const b = await body(),
+      s = await inSpace(db, me.user, b.s),
+      user = await myLink(db, me.user, b.link);
+    if ((await count(db, 'members WHERE space = ?', s)) >= MAX_MEMBERS) throw new Refused(507, 'This group is full.');
+    await roomFor(db, me.user, [user], [name(b.link)]);
+    await db
+      .prepare('INSERT INTO members (space, user, link, box) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING')
+      .bind(s, user, name(b.link), coded(b.box, 2000))
+      .run();
+    return {};
+  }
+  if (at === 'DELETE /spaces/members') {
+    const s = await inSpace(db, me.user, q.get('s'));
+    await db.batch([
+      db.prepare('DELETE FROM members WHERE space = ? AND user = ?').bind(s, name(q.get('user'))),
+      emptySpaces(db),
+    ]);
+    return {};
+  }
+  if (at === 'POST /spaces/push') {
+    const b = await body(),
+      s = await inSpace(db, me.user, b.s),
+      rows = (Array.isArray(b.push) ? (b.push as Body[]) : []).map(p => ({
+        k: coded(p?.k, 40),
+        b: whole(p?.b),
+        v: coded(p?.v, MAX_BILL),
+      }));
+    if (!rows.length || rows.length > 500) throw new Refused(400, 'Not understood.');
+    if (rows.some(r => !r.b) && (await count(db, 'shared WHERE space = ?', s)) + rows.length > MAX_SHARED)
+      throw new Refused(507, 'This is full. Start a new group.');
+    const out = await db.batch([
+      db.prepare('UPDATE spaces SET rev = rev + 1 WHERE id = ?').bind(s),
+      // Membership is checked again here, in the same step as the writing.
+      db
+        .prepare(
+          `INSERT INTO shared (space, k, r, base, by, v)
+           SELECT ?1, value->>'k', (SELECT rev FROM spaces WHERE id = ?1), value->>'b', ?3, value->>'v'
+           FROM json_each(?2) WHERE EXISTS (SELECT 1 FROM members WHERE space = ?1 AND user = ?3)
+           ON CONFLICT (space, k) DO UPDATE SET r = excluded.r, base = excluded.base, by = excluded.by, v = excluded.v
+           WHERE shared.r = excluded.base`,
+        )
+        .bind(s, JSON.stringify(rows), me.user),
+      db.prepare('SELECT k, r FROM shared WHERE space = ?1 AND r = (SELECT rev FROM spaces WHERE id = ?1)').bind(s),
+    ]);
+    const done = out[2].results as { k: string; r: number }[];
+    return { r: done[0]?.r ?? 0, accepted: done.map(d => d.k) };
+  }
+  if (at === 'POST /shared') {
+    // Everything about me, and what is new in each space since the place the device has read up to.
+    const b = await body(),
+      after = Array.isArray(b.after) ? (b.after as unknown[][]) : null;
+    if (!after || after.length > MAX_SPACES * 2) throw new Refused(400, 'Not understood.');
+    const from = after.map(x => {
+      if (!Array.isArray(x) || typeof x[2] !== 'string' || x[2].length > 40) throw new Refused(400, 'Not understood.');
+      return { s: name(x[0]), r: whole(x[1]), k: x[2] };
+    });
+    const [links, open, spaces, members, rows] = (
+      await db.batch([
+        db
+          .prepare(
+            'SELECT id, CASE WHEN a = ?1 THEN b ELSE a END AS user, CASE WHEN a = ?1 THEN hello END AS hello FROM links WHERE a = ?1 OR b = ?1',
+          )
+          .bind(me.user),
+        db.prepare('SELECT id FROM invites WHERE user = ? AND until > ?').bind(me.user, now),
+        db
+          .prepare(
+            'SELECT s.id, s.rev, s.grp, m.link, m.box FROM members m JOIN spaces s ON s.id = m.space WHERE m.user = ?',
+          )
+          .bind(me.user),
+        db
+          .prepare(
+            'SELECT o.space, o.user FROM members m JOIN members o ON o.space = m.space WHERE m.user = ? ORDER BY o.user',
+          )
+          .bind(me.user),
+        db
+          .prepare(
+            `SELECT x.space AS s, x.k, x.r, x.by, x.v
+             FROM members m
+             LEFT JOIN (SELECT value->>'s' AS s, value->>'r' AS r, value->>'k' AS k FROM json_each(?2)) c ON c.s = m.space
+             JOIN shared x ON x.space = m.space AND (x.r, x.k) > (coalesce(c.r, 0), coalesce(c.k, ''))
+             WHERE m.user = ?1 ORDER BY x.space, x.r, x.k LIMIT ?3`,
+          )
+          .bind(me.user, JSON.stringify(from), PAGE + 1),
+      ])
+    ).map(x => x.results as any[]);
+    return {
+      links,
+      invites: open.map(i => i.id),
+      spaces: spaces.map(s => ({ ...s, users: members.filter(m => m.space === s.id).map(m => m.user) })),
+      rows: rows.slice(0, PAGE),
+      more: rows.length > PAGE,
+    };
+  }
+  return null;
+}

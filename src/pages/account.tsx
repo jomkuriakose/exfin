@@ -264,7 +264,7 @@ function DeleteAccount({ onClose, done }: { onClose: () => void; done: () => voi
   ) : (
     <Confirm
       title="Delete your account?"
-      text="This deletes the encrypted copy on ExFin’s server and signs out every device. It can’t be undone. Data already on your devices stays there, and so do your backups."
+      text="This deletes the encrypted copy on ExFin’s server and signs out every device. It can’t be undone. Data already on your devices stays there, and so do your backups. Friends you share bills with keep their copies."
       label="Delete account"
       onClose={onClose}
       onYes={async () => {
@@ -291,6 +291,12 @@ function SignedIn() {
   useEffect(() => void load(), [s.at]);
   return (
     <Page title="Account">
+      {d.device.invite && (
+        <div className="banner">
+          <span>You have an invitation to share bills.</span>
+          <button onClick={() => go('join')}>Open</button>
+        </div>
+      )}
       <Card title="Signed in">
         <p>{d.device.email ? `Google account: ${d.device.email}` : 'Signed in with Google.'}</p>
         <p role="status">

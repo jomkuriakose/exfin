@@ -4,7 +4,9 @@ import { convert, CURRENCIES, fmt, rescale } from '../lib/money';
 import { FREQ_LABEL, today } from '../lib/dates';
 import { applyRules } from '../lib/rules';
 import { receipt } from '../data/actions';
-import { change, put, readFile, records, remove, uid } from '../data/store';
+import { billOut, idOut } from '../lib/sharing';
+import { SharedNote } from './Friends';
+import { change, getData, put, readFile, records, remove, uid } from '../data/store';
 import { recurringTx } from '../lib/planning';
 import {
   AccountSelect,
@@ -119,6 +121,14 @@ export function TxForm({
   const [to, setToPerson] = useState<ID | undefined>(
     src?.shared && src.type !== 'shared' ? Object.keys(src.shared.shares)[0] : preset.to,
   );
+  // What the form started from, in case a friend changes the bill while it is open.
+  const [share] = useState(
+    () =>
+      tx?.share?.s &&
+      tx.shared && { ...tx.share, was: tx.share.was ?? billOut(tx, idOut(getData().device.user, d.people)) },
+  );
+  /** Choosing an account in another currency would change the bill for everyone. */
+  const sameMoney = share ? (id: ID) => d.accounts.find(a => a.id === id)?.currency === tx!.currency : undefined;
   const [tried, setTried] = useState(false),
     [more, setMore] = useState(!!(memo || url || attachmentId || status !== 'cleared')),
     [busy, setBusy] = useState(false);
@@ -260,7 +270,13 @@ export function TxForm({
           return;
         }
         if (tx) {
-          w.put('transactions', { ...body, id: tx.id, date, createdAt: tx.createdAt });
+          w.put('transactions', {
+            ...body,
+            id: tx.id,
+            date,
+            createdAt: tx.createdAt,
+            ...(share && { share }),
+          });
           return;
         }
         if (!freq) {
@@ -305,6 +321,7 @@ export function TxForm({
         }}
         noValidate
       >
+        {tx?.share?.s && <SharedNote tx={tx} onClose={onClose} />}
         <Seg label="Type" value={type} options={MAIN} onChange={pickType} />
         <div className="row wrap">
           {EXTRA.map(([v, l]) => (
@@ -381,7 +398,7 @@ export function TxForm({
                     : 'From account'
                 }
               >
-                <AccountSelect value={accountId} onChange={setAccount} none="No account" />
+                <AccountSelect value={accountId} onChange={setAccount} none="No account" filter={sameMoney} />
               </Field>
             )
           )}

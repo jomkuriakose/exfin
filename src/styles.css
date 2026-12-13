@@ -1297,3 +1297,30 @@ form.stack {
   display: grid;
   gap: 1rem;
 }
+
+.note {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--wash);
+}
+.note > p {
+  margin: 0 0 8px;
+}
+.note > .row {
+  margin-bottom: 12px;
+}
+.note > p:last-child {
+  margin-bottom: 0;
+}
+.note summary {
+  min-height: 40px;
+  display: list-item;
+  align-content: center;
+  cursor: pointer;
+}
+.note [role='alert'] {
+  margin-left: -14px;
+  padding-left: 11px;
+  border-left: 3px solid var(--warn);
+  color: var(--ink);
+}

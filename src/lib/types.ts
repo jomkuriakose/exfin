@@ -32,6 +32,15 @@ export interface Shared {
   items?: SplitItem[];
   groupId?: ID;
 }
+/**
+ * Set on what is shared with friends. s: the space it is in ('' once it is no longer shared). r: the server's
+ * version it is based on. was: the shared part as it was before a change here that has not been sent yet.
+ */
+export interface Share {
+  s: ID;
+  r: number;
+  was?: unknown;
+}
 export interface Tx {
   id: ID;
   type: TxType;
@@ -53,18 +62,28 @@ export interface Tx {
   recurringId?: ID;
   importKey?: string;
   createdAt: number;
+  share?: Share;
+  /** Something a friend did needs a look: choose an account, or a reconciled amount changed. */
+  check?: 'account' | 'changed';
+  /** My version of the amounts, when a friend's was saved first. */
+  clash?: unknown;
 }
 export interface Person {
   id: ID;
   name: string;
   contact?: string;
   archived?: boolean;
+  /** Their ExFin account, and the connection to it. `goesBy` is the name they chose. */
+  user?: ID;
+  link?: ID;
+  goesBy?: string;
 }
 export interface Group {
   id: ID;
   name: string;
   memberIds: ID[];
   archived?: boolean;
+  share?: Share;
 }
 export interface Tag {
   id: ID;
@@ -145,6 +164,8 @@ export interface Plan {
 }
 export interface Settings {
   id: 'main';
+  /** What friends you share bills with see. */
+  name?: string;
   baseCurrency: string;
   rates: Record<string, number>;
   weekStart: number;

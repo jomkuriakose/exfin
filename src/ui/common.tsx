@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import {
   createContext,
   useContext,
@@ -409,7 +410,8 @@ export function TagPicker({
   now.current = { value, onChange };
   const pick = (id: ID) => {
     const { value, onChange } = now.current;
-    onChange(single ? [id] : [...value.filter(x => x !== id), id]);
+    // Redrawn at once: a key pressed before that would put back the form without this tag.
+    flushSync(() => onChange(single ? [id] : [...value.filter(x => x !== id), id]));
     setQ('');
     setOpen(false);
   };
@@ -525,14 +527,14 @@ function link(blob: Blob, name: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 600_000); // iPhones ask before saving, so leave time to answer
 }
-export async function shareText(title: string, text: string) {
+export async function shareText(title: string, text: string, copied = 'Summary copied.') {
   try {
     if (navigator.share) await navigator.share({ title, text });
     else {
       await navigator.clipboard.writeText(text);
-      toast('Summary copied.');
+      toast(copied);
     }
   } catch (e) {
-    if ((e as Error).name !== 'AbortError') toast('Could not share the summary.', { bad: true });
+    if ((e as Error).name !== 'AbortError') toast('Could not share this.', { bad: true });
   }
 }

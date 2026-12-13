@@ -12,7 +12,8 @@ import {
   turnOnSync,
   type SealedLock,
 } from '../data/outbox';
-import { change } from '../data/store';
+import { forgetSharing } from '../data/shared';
+import { change, local } from '../data/store';
 import { keysFromWords, lockState } from '../data/vault';
 import { api, ServerError, type Me } from './api';
 import { syncNow } from './engine';
@@ -44,8 +45,11 @@ export function deviceName(ua = navigator.userAgent) {
   return `${app} on ${os}`;
 }
 async function signedIn(me: Me, lock?: SealedLock) {
+  const before = await local.get('user');
+  if (before && before !== me.user) await change(forgetSharing, 'restore');
   await turnOnSync(me.user!);
   await change(w => {
+    w.put('device', { id: 'user', value: me.user });
     w.put('device', { id: 'account', value: me.user });
     w.remove('device', 'expired');
     if (me.email) w.put('device', { id: 'email', value: me.email });
@@ -112,7 +116,10 @@ export async function signOut() {
 }
 export async function deleteAccount() {
   await api('DELETE', '/account');
-  await change(w => void w.remove('device', 'account', 'email', 'sentLock'));
+  await change(w => {
+    w.remove('device', 'account', 'email', 'sentLock');
+    forgetSharing(w);
+  }, 'restore');
   await syncNow();
 }
 /** Changes that exist only on this device. */

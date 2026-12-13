@@ -2,16 +2,10 @@
  * ExFin's server: Google sign-in, the list of signed-in devices, and a store of encrypted records.
  * It never receives a key, a recovery word, an amount or a name. Nothing from a request is ever logged.
  */
-export interface Statement {
-  bind(...v: unknown[]): Statement;
-  first<T>(): Promise<T | null>;
-  all<T>(): Promise<{ results: T[] }>;
-  run(): Promise<unknown>;
-}
-export interface Database {
-  prepare(sql: string): Statement;
-  batch(s: Statement[]): Promise<{ results: any[] }[]>;
-}
+import { coded, PAGE, Refused, whole, type Database, type Statement } from './common';
+import { emptySpaces, sharing } from './sharing';
+export type { Database, Statement };
+
 export interface Env {
   DB?: Database;
   GOOGLE_CLIENT_ID?: string;
@@ -28,6 +22,7 @@ interface Session {
   joined: number;
   created: number;
   seen: number;
+  email: string | null;
 }
 
 const DAY = 864e5,
@@ -36,17 +31,8 @@ const DAY = 864e5,
   MAX_BODY = 2_000_000,
   MAX_RECORD = 350_000,
   MAX_RECORDS = 100_000,
-  MAX_FILES = 300_000_000,
-  PAGE = 300;
+  MAX_FILES = 300_000_000;
 
-class Refused extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
 const utf8 = new TextEncoder();
 const b64url = (u: Uint8Array) =>
   btoa(String.fromCharCode(...u))
@@ -81,6 +67,16 @@ const redirect = (to: string, cookies: string[] = []) => {
   return new Response(null, { status: 302, headers: h });
 };
 
+/** Gmail ignores dots and anything after a plus, so the address a friend types may differ from Google's. */
+const emailHash = (env: Env, address: string) => {
+  let [box, host] = address
+    .trim()
+    .toLowerCase()
+    .split(/@(?=[^@]*$)/);
+  if (host === 'googlemail.com') host = 'gmail.com';
+  if (host === 'gmail.com') box = box.replace(/\+.*/, '').replace(/\./g, '');
+  return keyedHash(env.AUTH_SECRET!, `email/${box}@${host}`);
+};
 const isLocal = (u: URL) => u.hostname === 'localhost' || u.hostname === '127.0.0.1';
 /** Browsers accept a `__Host-` cookie only over HTTPS, which this computer's own address does not have. */
 const cookieName = (u: URL, n: string) => (u.protocol === 'https:' ? `__Host-exfin-${n}` : `exfin-${n}`);
@@ -107,16 +103,6 @@ async function body(req: Request): Promise<Record<string, unknown>> {
   }
   throw new Refused(400, 'Not understood.');
 }
-/** Base64 of at most `max` characters. */
-const coded = (v: unknown, max: number): string => {
-  if (typeof v !== 'string' || !v || v.length > max || !/^[A-Za-z0-9+/]+={0,2}$/.test(v))
-    throw new Refused(400, 'Not understood.');
-  return v;
-};
-const whole = (v: unknown, max = Number.MAX_SAFE_INTEGER): number => {
-  if (!Number.isSafeInteger(v) || (v as number) < 0 || (v as number) > max) throw new Refused(400, 'Not understood.');
-  return v as number;
-};
 const lockOf = (v: unknown): string => {
   const l = (v ?? {}) as Record<string, unknown>;
   return JSON.stringify({ salt: coded(l.salt, 64), box: coded(l.box, 200), seal: coded(l.seal, 400) });
@@ -193,7 +179,13 @@ export async function handle(req: Request, env: Env): Promise<Response> {
       await db.batch(
         ['files', 'records', 'sessions']
           .map(t => db.prepare(`DELETE FROM ${t} WHERE user = ?`).bind(me.user))
-          .concat(db.prepare('DELETE FROM users WHERE id = ?').bind(me.user)),
+          .concat(
+            db.prepare('DELETE FROM invites WHERE user = ?').bind(me.user),
+            db.prepare('DELETE FROM links WHERE a = ?1 OR b = ?1').bind(me.user),
+            db.prepare('DELETE FROM members WHERE user = ?').bind(me.user),
+            emptySpaces(db),
+            db.prepare('DELETE FROM users WHERE id = ?').bind(me.user),
+          ),
       );
       return json({}, 200, [cookie(url, 'session', '', 0)]);
     }
@@ -220,6 +212,15 @@ export async function handle(req: Request, env: Env): Promise<Response> {
       return json({});
     }
     if (at === 'POST /sync') return json(await sync(db, me.user, await body(req)));
+    const shared = await sharing(
+      at,
+      url.searchParams,
+      () => body(req),
+      me,
+      db,
+      a => emailHash(env, a),
+    );
+    if (shared) return json(shared);
     if (path === '/file') return await file(req, url, db, me.user);
     throw new Refused(404, 'Not found.');
   } catch (e) {
@@ -305,14 +306,19 @@ async function finishSignIn(req: Request, url: URL, env: Env, db: Database) {
       .run();
     user = (await db.prepare('SELECT id FROM users WHERE google = ?').bind(hash).first<{ id: string }>())!;
   }
+  // Only as a scrambled hash, to tell whether an invitation from a friend is for this person.
+  const confirmed =
+    typeof who.email === 'string' && (who.email_verified === true || who.email_verified === 'true')
+      ? await emailHash(env, who.email)
+      : null;
   // Signing in again on the same device replaces its earlier session.
   const old = readCookie(req, url, 'session'),
     token = random();
   await db.batch([
     db.prepare('DELETE FROM sessions WHERE hash = ? OR seen < ?').bind(old ? await sha256(old) : '', now - SESSION),
     db
-      .prepare('INSERT INTO sessions (id, hash, user, created, seen) VALUES (?, ?, ?, ?, ?)')
-      .bind(crypto.randomUUID(), await sha256(token), user.id, now, now),
+      .prepare('INSERT INTO sessions (id, hash, user, created, seen, email) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(crypto.randomUUID(), await sha256(token), user.id, now, now, confirmed),
   ]);
   // The address is not stored here. The device picks it up once, and keeps it encrypted.
   const email = typeof who.email === 'string' ? encodeURIComponent(who.email.slice(0, 320)) : '';
@@ -327,7 +333,7 @@ async function session(req: Request, url: URL, db: Database): Promise<Session | 
   if (!token) return null;
   const now = Date.now(),
     s = await db
-      .prepare('SELECT id, user, joined, created, seen FROM sessions WHERE hash = ?')
+      .prepare('SELECT id, user, joined, created, seen, email FROM sessions WHERE hash = ?')
       .bind(await sha256(token))
       .first<Session>();
   if (!s || s.seen < now - SESSION) return null;

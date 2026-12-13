@@ -300,7 +300,8 @@ function RestoreSheet({ blob, label, onClose }: { blob: Blob; label: string; onC
           <p>
             This replaces what is on this device now ({count(d.transactions.length, 'transaction')},{' '}
             {count(d.accounts.length, 'account')}). You can undo it from the Backup page.
-            {synced && ' You are signed in, so your other devices change too.'}
+            {synced &&
+              ' You are signed in, so your other devices change too. Bills shared with friends are brought up to date afterwards.'}
           </p>
           <div className="actions">
             <button

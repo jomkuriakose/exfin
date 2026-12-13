@@ -17,6 +17,7 @@ import {
 import { change, local, lookElsewhere, subscribe } from '../data/store';
 import { wordsLock } from '../data/vault';
 import { api, Offline, ServerError } from './api';
+import { shareBills } from './share';
 
 export interface SyncState {
   /** off: not signed in on this device. out: signed in before, and has to sign in again. */
@@ -82,6 +83,10 @@ async function once() {
   }
 }
 async function exchange() {
+  await ownRecords();
+  if (await shareBills()) await ownRecords();
+}
+async function ownRecords() {
   for (;;) {
     const { after, push, sent } = await nextBatch(),
       r = await api<Answer>('POST', '/sync', { after, push });

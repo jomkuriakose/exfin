@@ -9,7 +9,7 @@ import { handle, type Database, type Env, type Statement } from '../server/app';
 export const ORIGIN = 'https://exfin.test';
 export function makeServer() {
   const sql = new DatabaseSync(':memory:');
-  sql.exec(readFileSync('migrations/0001_accounts.sql', 'utf8'));
+  for (const f of ['0001_accounts', '0002_sharing']) sql.exec(readFileSync(`migrations/${f}.sql`, 'utf8'));
   const prepare = (q: string, args: any[] = []): Statement & { now(): any[] } => ({
     bind: (...a) => prepare(q, a),
     now: () => sql.prepare(q).all(...args),
@@ -74,6 +74,7 @@ export class Browser {
           nonce: out.searchParams.get('nonce'),
           sub,
           email,
+          email_verified: true,
           ...claims,
         };
       return Response.json({ id_token: `x.${btoa(JSON.stringify(who))}.x` });
@@ -99,6 +100,8 @@ export async function makeDevice(server: Server) {
       account: await import('../src/sync/account'),
       api: await import('../src/sync/api'),
       file: await import('../src/backup/file'),
+      share: await import('../src/sync/share'),
+      shared: await import('../src/data/shared'),
     };
     await m.vault.start();
     await m.store.load();
@@ -113,10 +116,15 @@ export async function makeDevice(server: Server) {
     },
     use() {
       vi.stubGlobal('fetch', (u: string, i?: RequestInit) => browser.fetch(u, i));
+      vi.stubGlobal('location', new URL(`${ORIGIN}/`));
     },
     async sync() {
       dev.use();
       await dev.app.engine.syncNow();
+    },
+    as(email: string) {
+      server.google = { sub: email, email, claims: {} };
+      return dev;
     },
     async signIn() {
       expect(await browser.signIn()).toBe('/#/account');

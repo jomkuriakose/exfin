@@ -41,7 +41,7 @@ before leaving the device. The 12 recovery words open them anywhere.
 
 ### What this costs you
 - **Sync needs signing in.** Without an account, move between devices with backup, then restore.
-- **Friends do not see your ledger.** You track balances and send a summary by share sheet.
+- **Friends see only shared bills, and only if you invite them.** With others you track balances and send a summary by share sheet.
 - **Automatic backup runs when the app is open.** Google access lasts about an hour at a time
   without a server, so a due backup may need one tap. WhatsApp avoids this by being a native app.
 

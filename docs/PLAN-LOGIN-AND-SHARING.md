@@ -1,6 +1,6 @@
 # Plan: login, encryption and shared bills
 
-Status (13 Dec 2026): **phases 0 to 2 are built**: encryption on the device and in backups, recovery words, app lock, Google login, and sync between your own devices. **Shared bills (phase 3) are not built.** You chose Google only, so there is no email sign-in and no domain name is needed. Known weaknesses in this plan and in today's app are in [SECURITY-AND-STRUCTURE-REVIEW.md](SECURITY-AND-STRUCTURE-REVIEW.md).
+Status (13 Dec 2026): **phases 0 to 3 are built**: encryption on the device and in backups, recovery words, app lock, Google login, sync between your own devices, and bills shared with friends. Phase 4 is open. Where the result differs from this plan, see the two lists of differences in section 9; the [README](../README.md#sharing-bills-with-friends) describes what exists. You chose Google only, so there is no email sign-in and no domain name is needed. Known weaknesses in this plan and in today's app are in [SECURITY-AND-STRUCTURE-REVIEW.md](SECURITY-AND-STRUCTURE-REVIEW.md).
 
 ## 1. What you asked for, and the answer
 
@@ -248,7 +248,18 @@ Phases 0 and 1 improve the app even if you stop there, and need no server or pay
 | Deleting an account waits 7 days | Immediate, after a sign-in in the last 10 minutes | Every device keeps its own full copy, so a thief with the Google login cannot destroy the data |
 | Hashed email stored | Not stored at all | Not needed until friends are invited (phase 3) |
 | QR code for a new device | 12 words only | Can be added later |
-| New account key after losing a device | The device is signed out, the key stays | It fetches nothing more, unless its browser is still signed in to Google and it signs back in. A key change would close that, and is worth adding before phase 3 |
+| New account key after losing a device | The device is signed out, the key stays | It fetches nothing more, unless its browser is still signed in to Google and it signs back in. A key change would close that. Not done in phase 3 either |
+
+### What was built differently in phase 3
+
+| Plan | Built | Why |
+|---|---|---|
+| Public keys, signatures, and a safety code to compare | One random key per connection, carried by the invitation link, and the author written inside the encryption and confirmed by the server | Far less code to get wrong, and nothing for people to compare. Neither the server alone nor a friend alone can fake an author; **the two together could** |
+| New key when someone leaves or is removed | The server stops serving them; the key stays | Simpler. A former member who also gets a copy of the server's database could read later changes in that group. Worth adding in phase 4 |
+| Choose "share all" or "only new ones" | Always all bills you are both in, listed before you invite | Balances match only if both have all of them |
+| Shared notes and receipts, if you choose | Always private | Can be added later |
+| Bills that fail the checks are set aside and reported | Ignored, and the device keeps its own version. Not reported | Nothing is damaged, but you are not told |
+| Email changes and typing in the same bill twice | The app warns when accepting; it does not find duplicates | Guessing which bills are the same could delete a real one |
 
 ## 10. Decisions for you
 

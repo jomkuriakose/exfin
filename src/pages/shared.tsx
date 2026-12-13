@@ -22,6 +22,9 @@ import { PersonPicker } from '../ui/SplitEditor';
 import { put, update, remove, uid } from '../data/store';
 import { ensurePerson } from '../data/actions';
 import { TxList, useAct } from '../ui/TxList';
+import { Connection, Deleted } from '../ui/Friends';
+import { leaveGroup } from '../sync/share';
+import { syncNow } from '../sync/engine';
 
 const Bal = ({ by }: { by: Record<string, number> }) => {
   const e = Object.entries(by).filter(([, v]) => v);
@@ -54,6 +57,7 @@ export function SharedPage() {
       title="Shared"
       actions={
         <>
+          <button onClick={() => go('join')}>Enter an invitation</button>
           <button onClick={() => setPerson('new')}>Add person</button>
           <button onClick={() => setGroup('new')}>Add group</button>
           <button className="primary" onClick={() => act.add({ type: 'shared' })}>
@@ -65,7 +69,7 @@ export function SharedPage() {
       {!d.people.length && (
         <Card>
           <Empty
-            text="Split rent, trips or dinners with anyone. They don’t need an account: add a name, and ExFin keeps track of who owes what."
+            text="Split rent, trips or dinners with anyone. They don’t need an account: add a name, and ExFin keeps track of who owes what. You can invite them later, so they see the bills too."
             action={
               <button className="primary" onClick={() => act.add({ type: 'shared' })}>
                 Split a bill
@@ -104,7 +108,10 @@ export function SharedPage() {
               .map(x => (
                 <li key={x.id}>
                   <button onClick={() => go(`shared/${x.id}`)}>
-                    <span>{x.name}</span>
+                    <span>
+                      {x.name}
+                      {x.link && <small>Shares with you</small>}
+                    </span>
                     <Bal by={bal[x.id] ?? {}} />
                   </button>
                 </li>
@@ -128,6 +135,7 @@ export function SharedPage() {
           </ul>
         </details>
       )}
+      <Deleted />
       {group && <GroupForm g={group === 'new' ? undefined : group} onClose={() => setGroup(null)} />}
       {person && <PersonForm onClose={() => setPerson(null)} />}
     </Page>
@@ -153,6 +161,9 @@ function GroupDetail({ g }: { g: Group }) {
     act = useAct(),
     [edit, setEdit] = useState(false),
     [del, setDel] = useState(false),
+    [leave, setLeave] = useState(false),
+    open = !!g.share?.s,
+    seen = d.people.filter(p => p.link && g.memberIds.includes(p.id)),
     nets = groupNets(d.transactions, g.id);
   const txs = d.transactions.filter(t => t.shared?.groupId === g.id),
     plans = Object.entries(nets).flatMap(([c, n]) => simplify(n).map(s => ({ ...s, c })));
@@ -174,7 +185,8 @@ function GroupDetail({ g }: { g: Group }) {
             <Icon n="share" size={16} /> Share summary
           </button>
           <button onClick={() => setEdit(true)}>Edit</button>
-          {used ? (
+          {open && <button onClick={() => setLeave(true)}>Leave</button>}
+          {used || open ? (
             <button onClick={() => update('groups', g.id, { archived: !g.archived }).catch(fail)}>
               {g.archived ? 'Restore' : 'Archive'}
             </button>
@@ -189,6 +201,12 @@ function GroupDetail({ g }: { g: Group }) {
       <button className="link back" onClick={() => go('shared')}>
         <Icon n="left" size={16} /> Shared
       </button>
+      {open && (
+        <p className="muted">
+          Shared in ExFin{seen.length > 0 && ` with ${seen.map(p => p.name).join(', ')}`}. Everyone in it who uses ExFin
+          can edit the group and its bills.
+        </p>
+      )}
       <Card
         title="Who pays whom"
         aside={
@@ -259,6 +277,18 @@ function GroupDetail({ g }: { g: Group }) {
       ) : (
         <Empty text="No bills in this group yet." />
       )}
+      {leave && (
+        <Confirm
+          title={`Leave ${g.name}?`}
+          text="You keep a copy of the bills as they are now. Changes no longer reach you, and yours no longer reach the others."
+          label="Leave group"
+          onClose={() => setLeave(false)}
+          onYes={async () => {
+            await leaveGroup(g.share!.s);
+            await syncNow();
+          }}
+        />
+      )}
       {edit && <GroupForm g={g} onClose={() => setEdit(false)} />}
       {del && (
         <Confirm
@@ -306,7 +336,7 @@ function PersonDetail({ p, by }: { p: Person; by: Record<string, number> }) {
             <Icon n="share" size={16} /> {open.some(([, v]) => v > 0) ? 'Send reminder' : 'Share summary'}
           </button>
           <button onClick={() => setEdit(true)}>Edit</button>
-          {unused ? (
+          {unused && !p.link ? (
             <button className="danger" onClick={() => remove('people', p.id).then(() => go('shared'), fail)}>
               Delete
             </button>
@@ -363,6 +393,7 @@ function PersonDetail({ p, by }: { p: Person; by: Record<string, number> }) {
           <p className="muted">You’re settled up.</p>
         )}
       </Card>
+      <Connection p={p} />
       {txs.length > 0 && (
         <Card title="Activity">
           <TxList txs={txs} />
@@ -450,6 +481,12 @@ function GroupForm({ g, onClose }: { g?: Group; onClose: () => void }) {
           </div>
           <PersonPicker exclude={[ME, ...ids]} label="Add a person" onPick={i => setIds([...ids, i])} />
         </div>
+        {ids.some(i => !g?.memberIds.includes(i) && d.people.find(p => p.id === i)?.link) && (
+          <p className="note">People who share with you will see every bill in this group, earlier ones too.</p>
+        )}
+        {g?.memberIds.some(i => !ids.includes(i) && d.people.find(p => p.id === i)?.user) && (
+          <p className="note">Anyone you remove keeps the bills they have already seen, but gets no later changes.</p>
+        )}
         <div className="actions">
           <button className="primary" disabled={!name.trim() || !ids.length}>
             {g ? 'Save group' : 'Add group'}

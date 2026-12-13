@@ -7,6 +7,7 @@ import { Card, Empty, go, Icon, Money, Page, useData } from '../ui/common';
 import { Bars, LineChart, Meter } from '../ui/charts';
 import { TYPE_LABEL } from '../ui/TxForm';
 import { TxList, useAct } from '../ui/TxList';
+import { ToCheck } from '../ui/Friends';
 
 export function Home() {
   const d = useData(),
@@ -75,6 +76,7 @@ export function Home() {
           </ul>
         </Card>
       )}
+      <ToCheck edit={act.edit} />
       <Card
         title="Net worth"
         aside={

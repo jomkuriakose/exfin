@@ -2,7 +2,7 @@
 
 Reviewed 13 Dec 2026: today's code, how it is organised, and the [login and sharing plan](PLAN-LOGIN-AND-SHARING.md). This was done by the same author as the code, so it does not replace an independent review before other people use ExFin.
 
-**Updated the same day:** every flaw in section 1 is fixed, each with a test. Of the structure findings, C1, C2, C5, C7, C9 and C12 are done and C8 is partly done. Google login and sync are now built; the weak points of the plan (B) apply to them. B8 is closed for a device that holds the newer version: it refuses older records and puts its own back. B10 does not apply without email sign-in. Sharing is not built. File names below are from the time of the review; the [README](../README.md#folders) shows today's layout.
+**Updated the same day:** every flaw in section 1 is fixed, each with a test. Of the structure findings, C1, C2, C5, C7, C9 and C12 are done and C8 is partly done. Google login and sync are now built; the weak points of the plan (B) apply to them. B8 is closed for a device that holds the newer version: it refuses older records and puts its own back. B10 does not apply without email sign-in. Sharing is built too: C3, C4 and C6 are done, and the last column of section 2 says what remains. File names below are from the time of the review; the [README](../README.md#folders) shows today's layout.
 
 **Limits that remain after encryption:**
 - With app lock off, the key is on the same device as the data. That protects a copied database file only if the browser's own key storage is not copied with it.
@@ -40,19 +40,19 @@ The table describes each flaw as it was found. "Tested" means shown by running t
 |---|---|---|---|
 | B1 | Whoever controls the website can change the app's code and collect keys | Protected deploy accounts, reviewed releases, no outside scripts, outside check of published files | **Real. Only a store-installed app removes it.** The app and the server are published together, so treat a full Cloudflare account takeover as this case |
 | B2 | Losing all devices and the 12 words loses the data | Plain warning, and a check that the words were written down | Real, by design |
-| B3 | The server could hand out false keys and listen in on a new connection | Secret in the invite link that never reaches the server; safety code to compare. The invitation carries the space's key, locked with that secret, so joining is instant; the key is replaced as soon as the inviter's app next opens | Someone who sees the link *and* controls the server, or the friend's mailbox, before it is used |
-| B4 | The server sees who shares with whom, when and how much data | Hashed emails, rounded sizes, random IDs | Connections and timing remain visible |
+| B3 | The server could hand out false keys and listen in on a new connection | **Built without public keys,** so there are none to fake. The link's secret never reaches the server and opens a key for that connection; all other keys travel locked with it. The invitation is deleted once used | Someone who sees the link *and* controls the server, or the friend's mailbox, before it is used |
+| B4 | The server sees who shares with whom, when and how much data | Hashed emails, rounded sizes, random IDs | Connections, timing and the typed address of an invited friend, for a moment, remain visible |
 | B5 | Emails could be recovered from their hashes if the hash key is stolen too | The key is kept outside the database | A full server takeover can also collect emails as people sign in |
-| B6 | A friend sends harmful or false bills | Strict checks, signatures, history, restore | They can still enter a *believable* wrong amount. History shows who did |
-| B7 | A removed member keeps old keys | New key for everything later | They keep what they had already seen |
+| B6 | A friend sends harmful or false bills | Strict checks, author confirmed by the server, last 10 versions, restore | They can still enter a *believable* wrong amount. History shows who did. A friend who also controls the server could fake the author. One friend can put you in at most 100 shared spaces, so they cannot use up your room (found and fixed while testing) |
+| B7 | A removed member keeps old keys | **Partly built.** The server refuses them at once, but the key is not changed | They keep what they had already seen. With a stolen copy of the server's data they could also read later changes |
 | B8 | The server shows old data as if it were new, or hides a change | The device remembers the latest change number and warns | A device set up from scratch cannot tell |
-| B9 | Someone opens an account with a friend's email first | The invite works only for someone who has proved they own that email | Someone who controls the friend's mailbox *and* has the link |
+| B9 | Someone opens an account with a friend's email first | Built: the invitation works only for an address Google has confirmed | Someone who controls the friend's mailbox *and* has the link |
 | B10 | Email codes are guessed, or used to flood someone's inbox | 5 attempts, 10 minutes, limits per address and network | Determined flooding may need a CAPTCHA |
 | B11 | Google sign-in takes over an email account | Recognised by Google's permanent ID; automatic joining only where Google is authoritative | Low |
 | B12 | A stolen login deletes everything | Fresh sign-in, 7-day wait, separate Drive backup | Low |
-| B13 | Restoring an old backup overwrites friends' changes | Restore covers personal data only | Low |
+| B13 | Restoring an old backup overwrites friends' changes | Built: a restore leaves shared bills as friends have them, with a test | Low |
 | B14 | Local encryption without app lock protects little | App lock recommended at setup, and the app says what skipping it means | The person's choice |
-| B15 | An extra key wrongly given to a space member exposes private notes or accounts | Private and shared parts are separate records with separate keys from the start | Must be tested on every release |
+| B15 | An extra key wrongly given to a space member exposes private notes or accounts | Built: only listed fields are copied into what is sent, with its own key. A test looks for private text in it | Must be tested on every release |
 | B16 | Bugs in our own encryption code | Built-in browser cryptography, one small module, published test values, outside review | Reason for phase 4 |
 | B17 | Holding other people's accounts brings legal duties (privacy notice, deletion, breach notices; for example India's DPDP Act) | Account deletion, export and little stored data | Get advice before opening to the public |
 
@@ -61,7 +61,7 @@ The table describes each flaw as it was found. "Tested" means shown by running t
 ### What works well
 - Calculations (`ledger`, `split`, `planning`, `money`, `dates`) are separate from screens and storage, and well tested.
 - Few dependencies: four packages reach the user.
-- 110 unit tests, plus whole-app tests on desktop, Android and Safari's engine.
+- 130 unit tests, plus whole-app tests on desktop, Android and Safari's engine, some with two people at once.
 
 ### What to improve
 
@@ -69,10 +69,10 @@ The table describes each flaw as it was found. "Tested" means shown by running t
 |---|---|---|---|
 | C1 | **Done.** **The project is not in git** | No history, no way back from a bad edit, and no reviewed releases, which B1 depends on | Create a repository first. |
 | C2 | **Done.** Screens save data directly: 48 places across 6 files | Encryption and sync would have to be added in all of them, and one missed place is a leak | One data layer (`src/data`) that every screen uses. **This must come before encryption** |
-| C3 | You are stored as `me` in every bill | Meaningless on a friend's device | Permanent member IDs, turned into `me` on reading |
-| C4 | Private and shared parts of a bill are one record | Sharing would leak account links, tags and notes | Two record types |
+| C3 | **Fixed.** You are stored as `me` in every bill | Meaningless on a friend's device | Permanent member IDs, turned into `me` on reading |
+| C4 | **Fixed.** Private and shared parts of a bill are one record | Sharing would leak account links, tags and notes | Two record types |
 | C5 | **Fixed.** "Who owes whom" depends on whose device works it out | Friends could see amounts one paisa apart, or different suggested payments | One calculation, ties broken by ID (`pairDebts` in `src/lib/ledger.ts`). It gives friends equal results only once C3 is done, because everyone is still `me` on their own device |
-| C6 | People are matched by name | Two friends called Ravi become one | Match by ID; ask when a name is already used |
+| C6 | **Fixed** for friends with an account; others are still told apart by record. People are matched by name | Two friends called Ravi become one | Match by ID; ask when a name is already used |
 | C7 | **Done.** Every change reloads all tables | Fine now with 10,000 transactions; too slow once each record must be decrypted | Keep data in memory, update what changed |
 | C8 | **Partly done:** each record has a change number, and deletions leave a marker. Records have no version or change time, and deletions leave no trace | Sync cannot work without them | Add in phase 0 |
 | C9 | **Done.** Files are short but very dense: 121 lines in the screens are over 300 characters. `core.tsx` holds home, transactions, accounts *and* sharing | Hard to read, review and compare changes | Formatter plus one file per screen |

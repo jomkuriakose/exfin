@@ -38,6 +38,7 @@ createServer(async (req, res) => {
       aud: 'local',
       exp: Date.now() / 1000 + 300,
       sub: who.email,
+      email_verified: true,
       ...who,
     };
     res.setHeader('Content-Type', 'application/json');
