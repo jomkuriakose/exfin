@@ -1,14 +1,29 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import type { Tx } from './lib/types';
 import { CURRENCIES } from './lib/money';
-import { db, cleanReceipts, DEFAULT_SETTINGS, loadData, local, postDue, uid } from './lib/db';
-import * as drive from './lib/drive';
+import { cleanReceipts, postDue } from './data/actions';
+import { change, DEFAULT_SETTINGS, local, refresh, uid, useStore } from './data/store';
+import * as drive from './backup/drive';
+import { NeedWords } from './backup/file';
 import { DataCtx, fail, Field, go, Icon, Page, toast, Toasts, useRoute, IOS } from './ui/common';
+import { ActCtx } from './ui/TxList';
 import { BulkForm, TxForm, type TxPreset } from './ui/TxForm';
-import { Accounts, ActCtx, Home, SharedPage, Transactions } from './pages/core';
-import { Budgets, Forecast, Insights, Investments, RecurringPage, Retirement } from './pages/plan';
-import { BackupPage, ImportPage, Rules, SettingsPage, Tags } from './pages/manage';
+import { Accounts } from './pages/accounts';
+import { BackupPage } from './pages/backup';
+import { Budgets } from './pages/budgets';
+import { Forecast } from './pages/forecast';
+import { Home } from './pages/home';
+import { ImportPage } from './pages/import';
+import { Insights } from './pages/insights';
+import { Investments } from './pages/investments';
+import { RecurringPage } from './pages/recurring';
+import { Retirement } from './pages/retirement';
+import { Rules } from './pages/rules';
+import { SecurityPage } from './pages/security';
+import { SettingsPage } from './pages/settings';
+import { SharedPage } from './pages/shared';
+import { Tags } from './pages/tags';
+import { Transactions } from './pages/transactions';
 
 /** Pages with their own button in the phone's bottom bar. More lists all the others. */
 const TABS = ['home', 'transactions', 'shared'];
@@ -27,6 +42,7 @@ const NAV: [string, string, string][] = [
   ['tags', 'Tags', 'tag'],
   ['import', 'Import and export', 'file'],
   ['backup', 'Backup', 'cloud'],
+  ['security', 'Security', 'lock'],
   ['settings', 'Settings', 'gear'],
 ];
 
@@ -40,9 +56,10 @@ const workerUrl = (): string => {
 };
 
 export default function App({ signIn }: { signIn: { next?: string; error?: string } | null }) {
-  const data = useLiveQuery(loadData),
+  const data = useStore(),
     { page, id, query } = useRoute();
   const [form, setForm] = useState<{ tx?: Tx; preset?: TxPreset } | null>(null),
+    words = !!data.device.wordsSaved,
     [bulk, setBulk] = useState(false),
     [due, setDue] = useState(false);
   const [install, setInstall] = useState<any>(null),
@@ -104,14 +121,13 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
           setDue(false);
         } catch (e) {
           setDue(true);
-          if (!(e instanceof drive.SignInNeeded)) fail(e);
+          if (!(e instanceof drive.SignInNeeded || e instanceof NeedWords)) fail(e);
         }
       } else setDue(true);
     };
     const onShow = () => {
       if (document.visibilityState === 'visible') {
-        void check();
-        void postDue().catch(fail);
+        void refresh().then(postDue).then(check).catch(fail);
       }
     };
     const t = setTimeout(check, signIn?.next ? 15_000 : 3000),
@@ -124,7 +140,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
       document.removeEventListener('visibilitychange', onShow);
     };
   }, []);
-  const theme = data?.settings.theme;
+  const theme = data.settings.theme;
   useEffect(() => {
     if (!theme || theme === 'auto') delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = theme;
@@ -132,7 +148,6 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
   useEffect(() => {
     scrollTo(0, 0);
   }, [page, id]);
-  if (!data) return null;
   if (!data.ready)
     return (
       <>
@@ -156,6 +171,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
     tags: <Tags />,
     import: <ImportPage />,
     backup: <BackupPage />,
+    security: <SecurityPage />,
     settings: (
       <SettingsPage
         install={
@@ -223,7 +239,22 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
               </button>
             </div>
           )}
-          {due && page !== 'backup' && (
+          {data.unreadable > 0 && (
+            <div className="banner">
+              <span>
+                {data.unreadable === 1 ? '1 saved record' : `${data.unreadable} saved records`} can’t be read, so totals
+                may be wrong. Restore your latest backup.
+              </span>
+              <button onClick={() => go('backup')}>Backup</button>
+            </div>
+          )}
+          {!words && data.transactions.length > 0 && page !== 'security' && page !== 'backup' && (
+            <div className="banner">
+              <span>Save your recovery words so ExFin can back up your data.</span>
+              <button onClick={() => go('security')}>Set up</button>
+            </div>
+          )}
+          {due && words && page !== 'backup' && (
             <div className="banner">
               <span>Your Google Drive backup is due.</span>
               <button
@@ -316,13 +347,13 @@ function Welcome() {
     [tags, setTags] = useState(true);
   const start = async (to: string) => {
     try {
-      await db.transaction('rw', db.settings, db.tags, async () => {
-        await db.settings.put({ ...DEFAULT_SETTINGS, baseCurrency: cur });
+      await change(w => {
+        w.put('settings', { ...DEFAULT_SETTINGS, baseCurrency: cur });
         if (tags && to !== 'backup')
           for (const [name, kids] of STARTER) {
             const id = uid();
-            await db.tags.add({ id, name });
-            for (const k of kids) await db.tags.add({ id: uid(), name: k, parentId: id });
+            w.put('tags', { id, name });
+            for (const k of kids) w.put('tags', { id: uid(), name: k, parentId: id });
           }
       });
       go(to);
@@ -335,8 +366,8 @@ function Welcome() {
       <img src="./icon.svg" alt="" width="64" height="64" />
       <h1>ExFin</h1>
       <p>
-        Track your accounts, budgets and shared bills. Everything stays on this device, with backups to your own Google
-        Drive.
+        Track your accounts, budgets and shared bills. Everything is encrypted and stays on this device, with encrypted
+        backups to your own Google Drive.
       </p>
       {IOS && !matchMedia('(display-mode: standalone)').matches && (
         <p>

@@ -1,6 +1,19 @@
 import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { addAccount, backupFile, daysAgo, dlg, download, expect, open, restore, sample, start, test } from './helpers';
+import {
+  getWords,
+  takeWords,
+  addAccount,
+  backupFile,
+  dlg,
+  download,
+  expect,
+  open,
+  restore,
+  sample,
+  start,
+  test,
+} from './helpers';
 
 const stmt = (name: string, text: string | Buffer) => ({
   name,
@@ -50,47 +63,48 @@ test('imports CSV, OFX and QIF once, and exports', async ({ page }) => {
     await expect(page.getByText('No transactions found')).toBeVisible();
   }
 });
-test('file backup with passphrase moves to another device', async ({ page, browser }) => {
+test('an encrypted backup moves to another device with the words', async ({ page, browser }) => {
   await start(page);
   await restore(page, sample(50));
-  await page.getByRole('button', { name: 'Add passphrase' }).click();
-  const d = dlg(page);
-  await d.getByLabel('Passphrase', { exact: false }).first().fill('correct horse');
-  await d.getByLabel('Type it again').fill('correct horse');
-  await d.getByRole('button', { name: 'Save passphrase' }).click();
-  await expect(d).toBeHidden();
-  const { path } = await download(page, page.getByRole('button', { name: 'Download backup' }));
-  expect(readFileSync(path).includes(Buffer.from('Dinner'))).toBe(false);
+  // The first backup asks for the words, then goes ahead by itself.
+  let words = '';
+  const { path } = await download(page, {
+    click: async () => {
+      await page.getByRole('button', { name: 'Download backup' }).click();
+      words = await takeWords(page);
+    },
+  });
+  const raw = readFileSync(path);
+  expect(raw.subarray(0, 6).toString()).toBe('EXFIN2');
+  expect(raw.includes(Buffer.from('Dinner'))).toBe(false);
   const other = await (await browser.newContext({ locale: 'en-GB' })).newPage();
   await other.goto('/');
   await other.getByRole('button', { name: 'Restore a backup' }).click();
   await other.getByLabel('Restore from file').setInputFiles(path);
-  await dlg(other).getByLabel('Passphrase').fill('nope');
+  await dlg(other)
+    .getByLabel('Recovery words')
+    .fill('abandon '.repeat(11) + 'about');
   await dlg(other).getByRole('button', { name: 'Open backup' }).click();
-  await expect(dlg(other).getByText('doesn’t open this backup')).toBeVisible();
-  await dlg(other).getByLabel('Passphrase').fill('correct horse');
+  await expect(dlg(other).getByText('don’t open this backup')).toBeVisible();
+  await dlg(other).getByLabel('Recovery words').fill(words);
   await dlg(other).getByRole('button', { name: 'Open backup' }).click();
   await dlg(other).getByRole('button', { name: 'Replace and restore' }).click();
   await expect(dlg(other)).toBeHidden();
   await open(other, 'transactions');
   await expect(other.locator('main')).toContainText('51 transactions');
+  // The same words go on working there.
+  await open(other, 'security');
+  await expect(other.getByText(/You have 12 recovery words/)).toBeVisible();
   await other.context().close();
 });
-test('warns about an unprotected backup when you use a passphrase, and about damaged items', async ({ page }) => {
+test('warns about an old backup that is not encrypted, and about damaged items', async ({ page }) => {
   await start(page);
-  await page.evaluate(() => {
-    location.hash = '/backup';
-  });
-  await page.getByRole('button', { name: 'Add passphrase' }).click();
-  const d = dlg(page);
-  await d.getByLabel('Passphrase', { exact: false }).first().fill('correct horse');
-  await d.getByLabel('Type it again').fill('correct horse');
-  await d.getByRole('button', { name: 'Save passphrase' }).click();
-  await expect(d).toBeHidden();
-  const doc = sample(5);
+  await open(page, 'backup');
+  const doc = sample(5),
+    d = dlg(page);
   (doc.tables.transactions as any).push({ id: 'broken' });
   await page.getByLabel('Restore from file').setInputFiles(backupFile(doc));
-  await expect(d.getByText('This backup is not protected')).toBeVisible();
+  await expect(d.getByText('is not encrypted')).toBeVisible();
   await expect(d.getByText('1 damaged item in this backup')).toBeVisible();
   await d.getByRole('button', { name: 'Replace and restore' }).click();
   await expect(d).toBeHidden();
@@ -191,6 +205,7 @@ test.describe('Google Drive', () => {
     const files = await fakeGoogle(page);
     await start(page);
     await restore(page, sample(20));
+    await getWords(page);
     await connect(page);
     await expect(page.getByText('Connected as test@example.com')).toBeVisible();
     expect(page.url()).not.toContain('tok');
@@ -217,30 +232,25 @@ test.describe('Google Drive', () => {
     await page.getByRole('button', { name: 'Disconnect' }).click();
     await expect(page.getByRole('button', { name: 'Connect Google Drive' })).toBeVisible();
   });
-  test('Google Drive: old unprotected backups can be deleted; erasing disconnects', async ({ page }) => {
+  test('Google Drive: old unencrypted backups can be deleted; erasing disconnects', async ({ page }) => {
     const files = await fakeGoogle(page);
+    for (const id of ['old1', 'old2']) {
+      const body = backupFile(sample(3)).buffer;
+      files.push({ id, name: id, size: String(body.length), createdTime: '2026-01-01T00:00:00Z', body });
+    }
     await start(page);
     await restore(page, sample(20));
+    await getWords(page);
     await connect(page);
-    const backUp = async (n: number) => {
-      await page.getByRole('button', { name: 'Back up now' }).click();
-      await expect.poll(() => files.length).toBe(n);
-      await expect(page.getByRole('button', { name: 'Back up now' })).toBeEnabled();
-    };
-    await backUp(1);
-    await backUp(2);
-    await expect(page.getByText(/, not protected/)).toHaveCount(2);
-    await expect(page.getByRole('button', { name: 'Delete unprotected' })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Add passphrase' }).click();
-    await dlg(page).getByLabel('Passphrase', { exact: false }).first().fill('correct horse');
-    await dlg(page).getByLabel('Type it again').fill('correct horse');
-    await dlg(page).getByRole('button', { name: 'Save passphrase' }).click();
-    await expect(dlg(page)).toBeHidden();
-    await backUp(3);
-    await page.getByRole('button', { name: 'Delete unprotected' }).click();
+    await expect(page.getByText(/, not encrypted/)).toHaveCount(2);
+    await expect(page.getByRole('button', { name: 'Delete unencrypted' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Back up now' }).click();
+    await expect.poll(() => files.length).toBe(3);
+    await page.getByRole('button', { name: 'Delete unencrypted' }).click();
     await dlg(page).getByRole('button', { name: 'Delete 2' }).click();
-    await expect.poll(() => files.map(f => f.id)).toEqual(['f3']);
-    await expect(page.getByText(/, not protected/)).toHaveCount(0);
+    await expect.poll(() => files.map(f => f.id)).toEqual(['f1']);
+    expect(files[0].body.subarray(0, 6).toString()).toBe('EXFIN2');
+    await expect(page.getByText(/, not encrypted/)).toHaveCount(0);
     await page.route('https://oauth2.googleapis.com/**', r =>
       r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' } }),
     );
@@ -249,13 +259,31 @@ test.describe('Google Drive', () => {
     await dlg(page).getByRole('button', { name: 'Erase everything' }).click();
     await page.getByRole('button', { name: 'Restore a backup' }).click();
     await expect(page.getByRole('button', { name: 'Set up Google Drive' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Add passphrase' })).toBeVisible();
+    await open(page, 'security');
+    await expect(page.getByRole('button', { name: 'Get my recovery words' })).toBeVisible();
     expect(files).toHaveLength(1);
+  });
+  test('Google Drive: signing in while app lock is on waits for the passphrase', async ({ page }) => {
+    await fakeGoogle(page);
+    await start(page);
+    await getWords(page);
+    await page.getByRole('button', { name: 'Turn on app lock' }).click();
+    await dlg(page).getByLabel('New passphrase').fill('correct horse');
+    await dlg(page).getByLabel('Type it again').fill('correct horse');
+    await dlg(page).getByRole('button', { name: 'Turn on' }).click();
+    await expect(dlg(page)).toBeHidden();
+    await connect(page);
+    await expect(page.getByRole('heading', { name: 'ExFin is locked' })).toBeVisible();
+    expect(page.url()).not.toContain('tok');
+    await page.getByLabel('Passphrase').fill('correct horse');
+    await page.getByRole('button', { name: 'Unlock' }).click();
+    await expect(page.getByText('Connected as test@example.com')).toBeVisible();
   });
   test('Google Drive: refusal, full Drive, no connection', async ({ page }) => {
     const o = { deny: true, fail: false };
     await fakeGoogle(page, o);
     await start(page);
+    await getWords(page);
     await connect(page);
     await expect(page.getByText('Google access was not granted.')).toBeVisible();
     o.deny = false;

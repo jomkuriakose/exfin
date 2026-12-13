@@ -1,44 +1,147 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { db, local, postOccurrence } from '../src/lib/db';
-import { decode, deriveKey, encode, NeedPassphrase, restore, snapshot } from '../src/lib/backup';
-import { backupDue, backupNow, download, finishSignIn, list, SignInNeeded } from '../src/lib/drive';
+import { change, getData, local, put, records, remove } from '../src/data/store';
+import { postOccurrence, receipt } from '../src/data/actions';
+import {
+  decode,
+  dropUndo,
+  encode,
+  encodeNow,
+  isProtected,
+  Locked,
+  NeedWords,
+  restore,
+  saveWords,
+  snapshot,
+  undoRestore,
+} from '../src/backup/file';
+import { backupDue, backupNow, download, finishSignIn, list, SignInNeeded } from '../src/backup/drive';
+import { newSecret, toWords } from '../src/crypto/words';
+import { fresh, giveWords } from './vault';
 import { data, tx } from './helpers';
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
-async function seed() {
-  const d = data();
-  await db.accounts.bulkPut(d.accounts);
-  await db.tags.bulkPut(d.tags);
-  await db.settings.put(d.settings);
-  await db.transactions.put(tx({ id: 'one', amount: 4321, description: 'Naïve café ☕' }));
-  await db.attachments.put({
-    id: 'f',
-    name: 'r.png',
-    mime: 'image/png',
-    blob: new Blob([new Uint8Array([1, 2, 250])], { type: 'image/png' }),
-  });
-}
+let words: string;
 beforeEach(async () => {
-  await Promise.all(db.tables.map(t => t.clear()));
-  await seed();
+  await fresh();
+  const d = data();
+  await change(w => {
+    w.put('accounts', ...d.accounts);
+    w.put('tags', ...d.tags);
+    w.put('transactions', tx({ id: 'one', amount: 4321, description: 'Naïve café ☕' }));
+    w.put('attachments', { id: 'f', name: 'r.png', mime: 'image/png' });
+    w.putFile(receipt('f'), new Uint8Array([1, 2, 250]));
+  });
+  words = await giveWords();
 });
 afterEach(() => vi.unstubAllGlobals());
 
 it('round-trips everything, attachments included', async () => {
-  const file = await encode(await snapshot());
-  await db.transactions.clear();
-  await db.accounts.clear();
-  await db.attachments.clear();
-  await restore(await decode(file));
-  expect(await db.transactions.get('one')).toMatchObject({ amount: 4321, description: 'Naïve café ☕' });
-  expect(await db.accounts.count()).toBe(2);
-  expect((await snapshot()).tables.attachments[0].data).toBe(btoa('\x01\x02\xfa'));
+  const file = await encodeNow();
+  await change(w => {
+    for (const t of ['transactions', 'accounts', 'attachments'] as const) w.clear(t);
+    w.removeFile(receipt('f'));
+  });
+  await restore((await decode(file)).doc);
+  expect(getData().transactions).toMatchObject([{ id: 'one', amount: 4321, description: 'Naïve café ☕' }]);
+  expect(getData().accounts).toHaveLength(2);
+  expect((await snapshot()).tables.attachments).toEqual([
+    { id: 'f', name: 'r.png', mime: 'image/png', data: btoa('\x01\x02\xfa') },
+  ]);
 });
-it('encrypts, and refuses a wrong or missing passphrase', async () => {
-  const file = await encode(await snapshot(), await deriveKey('correct horse'));
-  await expect(decode(file)).rejects.toBeInstanceOf(NeedPassphrase);
-  await expect(decode(file, 'wrong')).rejects.toBeInstanceOf(NeedPassphrase);
-  expect((await decode(file, 'correct horse')).tables.transactions).toHaveLength(1);
+it('on another device, only the words it was made with open it', async () => {
+  const file = await encodeNow();
+  await fresh();
+  await expect(decode(file)).rejects.toMatchObject({ what: 'words', message: '' });
+  await expect(decode(file, (await toWords(newSecret())).join(' '))).rejects.toBeInstanceOf(Locked);
+  await expect(decode(file, 'one two three')).rejects.toThrow('12 words');
+  const opened = await decode(file, words.toUpperCase().replace(/ /g, '\n'));
+  expect(opened.doc.tables.transactions).toHaveLength(1);
+  // The new device can go on with the same words, and both files stay readable.
+  await restore(opened.doc);
+  await saveWords(opened.words!);
+  const second = await encodeNow();
+  await fresh();
+  expect((await decode(second, words)).doc.tables.transactions).toHaveLength(1);
+  expect((await decode(file, words)).doc.tables.transactions).toHaveLength(1);
+});
+it('after making new words, each backup opens with the words of its time', async () => {
+  const before = await encodeNow(),
+    now = await giveWords(),
+    after = await encodeNow();
+  await fresh();
+  expect((await decode(before, words)).doc.tables.transactions).toHaveLength(1);
+  expect((await decode(after, now)).doc.tables.transactions).toHaveLength(1);
+  await expect(decode(before, now)).rejects.toBeInstanceOf(Locked);
+  await expect(decode(after, words)).rejects.toBeInstanceOf(Locked);
+});
+it('never makes a backup that is not encrypted', async () => {
+  const file = await encodeNow(),
+    raw = Buffer.from(await file.arrayBuffer()).toString('latin1');
+  expect(raw.startsWith('EXFIN2')).toBe(true);
+  for (const s of ['Checking', 'transactions', '4321', ...words.split(' ').filter(w => w.length > 5)])
+    expect(raw).not.toContain(s);
+  expect(await isProtected(file)).toBe(true);
+  await fresh();
+  await expect(encodeNow()).rejects.toBeInstanceOf(NeedWords);
+});
+it('notices any change to the file, anywhere', async () => {
+  const bytes = new Uint8Array(await (await encodeNow()).arrayBuffer());
+  for (let i = 0; i < bytes.length; i += Math.ceil(bytes.length / 60)) {
+    const bad = bytes.slice();
+    bad[i] ^= 1;
+    await expect(decode(new Blob([bad])), `byte ${i}`).rejects.toThrow();
+    await expect(decode(new Blob([bad]), words), `byte ${i}`).rejects.toThrow();
+  }
+});
+it('still opens backups from version 1, plain or with a passphrase', async () => {
+  // Written out here as version 1 did, not with the app's own code.
+  const body = new Uint8Array(
+      await new Response(
+        new Blob([JSON.stringify(await snapshot())]).stream().pipeThrough(new CompressionStream('gzip')),
+      ).arrayBuffer(),
+    ),
+    magic = new TextEncoder().encode('EXFIN1'),
+    salt = crypto.getRandomValues(new Uint8Array(16)),
+    iv = crypto.getRandomValues(new Uint8Array(12)),
+    raw = await crypto.subtle.importKey('raw', new TextEncoder().encode('correct horse'), 'PBKDF2', false, [
+      'deriveKey',
+    ]),
+    key = await crypto.subtle.deriveKey(
+      { name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 600_000 },
+      raw,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt'],
+    ),
+    plain = new Blob([magic, new Uint8Array([0]), body]),
+    locked = new Blob([
+      magic,
+      new Uint8Array([1]),
+      salt,
+      iv,
+      await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: magic }, key, body),
+    ]);
+  expect((await decode(plain)).doc.tables.transactions).toHaveLength(1);
+  expect(await isProtected(plain)).toBe(false);
+  expect(await isProtected(locked)).toBe(true);
+  await expect(decode(locked)).rejects.toMatchObject({ what: 'passphrase' });
+  await expect(decode(locked, 'wrong')).rejects.toMatchObject({ what: 'passphrase' });
+  expect((await decode(locked, 'correct horse')).doc.tables.transactions).toHaveLength(1);
+});
+it('a restore can be undone, receipts included', async () => {
+  const doc = await snapshot();
+  doc.tables.transactions = [tx({ id: 'two' })];
+  doc.tables.attachments = [];
+  await restore(doc, true);
+  expect(getData().transactions.map(t => t.id)).toEqual(['two']);
+  expect(getData().device.undo).toBeTruthy();
+  await undoRestore();
+  expect(getData().transactions.map(t => t.id)).toEqual(['one']);
+  expect((await snapshot()).tables.attachments[0].data).toBe(btoa('\x01\x02\xfa'));
+  expect(getData().device.undo).toBeUndefined();
+  await restore(doc, true);
+  await dropUndo();
+  await expect(undoRestore()).rejects.toThrow('no longer here');
 });
 it('a damaged or foreign file never touches current data', async () => {
   const file = await encode(await snapshot());
@@ -47,7 +150,7 @@ it('a damaged or foreign file never touches current data', async () => {
   const bad = await snapshot();
   delete (bad.tables as any).budgets;
   await expect(restore(bad)).rejects.toThrow('incomplete');
-  expect(await db.transactions.count()).toBe(1);
+  expect(getData().transactions).toHaveLength(1);
 });
 it('device-only values stay out of backups', async () => {
   await local.set('token', { value: 'secret-token', expires: 1 });
@@ -101,9 +204,9 @@ it('uploads to the app folder, restores from it, and keeps the newest seven', as
   for (let i = 0; i < 9; i++) await backupNow();
   expect(files).toHaveLength(7);
   expect(files[0].id).toBe('f8');
-  await db.transactions.clear();
-  await restore(await decode(await download((await list())[0].id)));
-  expect(await db.transactions.count()).toBe(1);
+  await remove('transactions', 'one');
+  await restore((await decode(await download((await list())[0].id))).doc);
+  expect(getData().transactions).toHaveLength(1);
 });
 it('a failed upload deletes nothing and is not recorded as a backup', async () => {
   await connect();
@@ -139,13 +242,7 @@ it('knows when a backup is due', async () => {
   expect(await backupDue()).toBe(false);
 });
 it('posts a repeating transaction once', async () => {
-  await db.recurring.put({ id: 'r', template: tx({}), freq: 'month', startDate: '2026-01-01', autoAdd: true });
+  await put('recurring', { id: 'r', template: tx({}), freq: 'month', startDate: '2026-01-01', autoAdd: true });
   await Promise.all([postOccurrence('r', '2026-01-01', true), postOccurrence('r', '2026-01-01', true)]);
-  expect(
-    await db.transactions
-      .where('date')
-      .equals('2026-01-01')
-      .filter(t => t.recurringId === 'r')
-      .count(),
-  ).toBe(1);
+  expect(records('transactions').filter(t => t.recurringId === 'r' && t.date === '2026-01-01')).toHaveLength(1);
 });

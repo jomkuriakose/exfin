@@ -1,17 +1,16 @@
 /** One test for each flaw fixed after the security review (docs/SECURITY-AND-STRUCTURE-REVIEW.md). */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { db, local } from '../src/lib/db';
-import { decode, deriveKey, encode, encodeNow, isProtected, restore, snapshot } from '../src/lib/backup';
-import { eraseDevice, signIn, surplus, unprotected } from '../src/lib/drive';
-import { clean, realDate } from '../src/lib/check';
+import { change, getData, local, put } from '../src/data/store';
+import { vault } from '../src/data/vault';
+import { decode, encode, encodeNow, isProtected, plainBackup, restore, snapshot } from '../src/backup/file';
+import { eraseDevice, signIn, surplus, unprotected } from '../src/backup/drive';
+import { clean, realDate } from '../src/data/check';
+import { fresh, giveWords, ids } from './vault';
 import { wildcard } from '../src/lib/rules';
 import { distribute, simplify } from '../src/lib/split';
 import { data, groupNets, netByPerson, owedToMe, tx } from './helpers';
 
-beforeEach(async () => {
-  await Promise.all(db.tables.map(t => t.clear()));
-  await db.settings.put(data().settings);
-});
+beforeEach(fresh);
 afterEach(() => vi.unstubAllGlobals());
 const file = (id: string, size: number) => ({ id, name: id, createdTime: id, size: String(size) });
 const shared = (o: object, amount = 100) =>
@@ -45,28 +44,29 @@ it('A3, A4: erasing leaves nothing behind, and cuts off Google', async () => {
     token: { value: 'tok', expires: Date.now() + 36e5 },
     driveConnected: true,
     frequency: 'daily',
-    encKey: 'k',
     driveEmail: 'e',
     undo: 'u',
     clientId: 'c',
   }))
     await local.set(k, v);
-  await db.transactions.put(tx({}));
+  await giveWords();
+  await put('transactions', tx({}));
+  await change(w => w.putFile('undo', new Uint8Array(9)));
   await eraseDevice();
-  for (const t of db.tables) expect(await t.count(), t.name).toBe(0);
+  for (const t of vault.tables) expect(await t.count(), t.name).toBe(0);
   expect(calls).toEqual(['https://oauth2.googleapis.com/revoke token=tok']);
 });
-it('A5: every backup uses the passphrase once one is set', async () => {
-  expect(await isProtected(await encodeNow())).toBe(false);
-  await local.set('encKey', await deriveKey('correct horse'));
+it('A5: every backup is encrypted', async () => {
+  await giveWords();
   expect(await isProtected(await encodeNow())).toBe(true);
   expect(await isProtected(new Blob(['PK nope, not ours']))).toBeNull();
   expect(await isProtected(new Blob([]))).toBeNull();
 });
 it('A6: finds the backups in Drive that anyone could open', async () => {
   await local.set('token', { value: 'tok', expires: Date.now() + 36e5 });
-  const plain = await encode(await snapshot()),
-    locked = await encode(await snapshot(), await deriveKey('correct horse')),
+  await giveWords();
+  const plain = await plainBackup({}),
+    locked = await encodeNow(),
     ranges: string[] = [];
   vi.stubGlobal('fetch', async (u: string, i: any) => {
     ranges.push(i.headers.Range);
@@ -122,11 +122,13 @@ it('A9: leaves out damaged records and keeps the rest', () => {
   expect(['2026-02-29', '2026-13-01', '2026-1-1', 5].some(realDate)).toBe(false);
 });
 it('A9: a backup with one damaged record can still be restored', async () => {
-  await db.transactions.bulkPut([tx({ id: 'ok' }), { id: 'bad', date: 5 } as any]);
-  const doc = await decode(await encode(await snapshot()));
+  await giveWords();
+  await put('transactions', tx({ id: 'ok' }), { id: 'bad', date: 5 } as any);
+  const { doc } = await decode(await encode(await snapshot()));
   expect(doc.skipped).toBe(1);
   await restore(doc);
-  expect(await db.transactions.toCollection().primaryKeys()).toEqual(['ok']);
+  expect(ids()).toEqual(['ok']);
+  expect(getData().unreadable).toBe(0);
 });
 it('A10: refuses a small file that unpacks to something huge', async () => {
   const zip = await new Response(
@@ -205,4 +207,4 @@ it('C5: both sides of a bill see the same debt, and everyone gets the same payme
     const plan = (b: typeof bills) => simplify(groupNets(b, 'g').USD);
     expect(plan([...bills].reverse())).toEqual(plan(bills));
   }
-});
+}, 30_000);

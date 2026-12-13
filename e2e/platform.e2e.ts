@@ -1,8 +1,11 @@
 import type { Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {
+  getWords,
+  oldVersion,
   addAccount,
   backupFile,
+  daysAgo,
   dlg,
   download,
   expect,
@@ -201,28 +204,18 @@ test('large history: 10,000 transactions', async ({ page }) => {
   for (const v of Object.values(t)) expect(v).toBeLessThan(1500);
 });
 test('a crash offers a retry and a backup', async ({ page }) => {
-  await start(page);
-  await restore(page, sample(5));
-  // Damage a stored record directly, as a failing disk or an old bug might.
-  await page.evaluate(
-    () =>
-      new Promise<void>(r => {
-        const o = indexedDB.open('exfin');
-        o.onsuccess = () => {
-          const t = o.result.transaction('transactions', 'readwrite');
-          t.objectStore('transactions').put({ id: 'bad', date: 5 });
-          t.oncomplete = () => {
-            o.result.close();
-            r();
-          };
-        };
-      }),
-  );
-  await page.reload();
+  // A damaged record, as an old bug might have left it.
+  const { tables } = sample(5);
+  await oldVersion(page, {
+    ...tables,
+    transactions: [...tables.transactions, { id: 'bad', type: 'shared', date: daysAgo(0) }],
+  });
+  await page.goto('/');
   await expect(page.getByText('Something went wrong')).toBeVisible();
   expect((await download(page, page.getByRole('button', { name: 'Download backup' }))).name).toMatch(
     /\.exfin$|\.exfin \(\d+\)$|\(\d+\)\.exfin$/,
   );
+  await expect(page.locator('.words li')).toHaveCount(12);
 });
 test('offers a new version and switches to it without losing data @alone', async ({ page }) => {
   // Run apart from the rest (see package.json), because it edits the served build. A changed sw.js is what a new release looks like to the browser.
@@ -382,6 +375,7 @@ test('iPhone app: a backup goes to the share sheet, and cancelling says so', asy
   await asIphone(page, true);
   await start(page);
   await restore(page, sample());
+  await getWords(page);
   await open(page, 'backup');
   await page.getByRole('button', { name: 'Download backup' }).click();
   await expect

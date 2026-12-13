@@ -12,7 +12,7 @@ import type { Data, ID } from '../lib/types';
 import { ME } from '../lib/types';
 import { digits, fmt, parseAmount, toInput } from '../lib/money';
 import { tagPath } from '../lib/ledger';
-import { db, uid } from '../lib/db';
+import { ensureTag, normalTag as normal } from '../data/actions';
 import { dialogOpened, go } from './history';
 
 export const DataCtx = createContext<Data>(null!);
@@ -60,6 +60,7 @@ const P: Record<string, string> = {
   search: 'M11 18a7 7 0 100-14 7 7 0 000 14M21 21l-5-5',
   alert: 'M12 3l10 18H2zM12 10v5M12 18h.01',
   check: 'M4 12l6 6L20 6',
+  lock: 'M6 11h12v10H6zM8.5 11V7.500a3.500 3.500 0 017 0V11M12 15v2',
   share: 'M12 15V3M8 7l4-4 4 4M5 12v9h14v-9',
 };
 export const Icon = ({ n, size = 20 }: { n: string; size?: number }) => (
@@ -303,6 +304,17 @@ export function Field({
     </label>
   );
 }
+export const Stepper = ({ label, onStep }: { label: string; onStep: (n: number) => void }) => (
+  <div className="stepper">
+    <button className="icon" aria-label="Previous" onClick={() => onStep(-1)}>
+      <Icon n="left" />
+    </button>
+    <span aria-live="polite">{label}</span>
+    <button className="icon" aria-label="Next" onClick={() => onStep(1)}>
+      <Icon n="right" />
+    </button>
+  </div>
+);
 export const Seg = <T extends string>({
   value,
   options,
@@ -464,38 +476,6 @@ export function TagPicker({
       </div>
     </div>
   );
-}
-const normal = (s: string) =>
-  s
-    .split('/')
-    .map(x => x.trim())
-    .filter(Boolean)
-    .join(' / ');
-/** Finds or creates a tag from a path such as "Food / Lunch". */
-export async function ensureTag(path: string): Promise<ID> {
-  let parentId: ID | undefined;
-  for (const name of normal(path).split(' / ')) {
-    const all = await db.tags.toArray(),
-      hit = all.find(t => t.name.toLowerCase() === name.toLowerCase() && t.parentId === parentId);
-    if (hit) parentId = hit.id;
-    else {
-      const id = uid();
-      await db.tags.add({ id, name, parentId });
-      parentId = id;
-    }
-  }
-  return parentId!;
-}
-export async function ensurePerson(name: string): Promise<ID> {
-  const n = name.trim(),
-    hit = (await db.people.toArray()).find(p => p.name.toLowerCase() === n.toLowerCase());
-  if (hit) {
-    if (hit.archived) await db.people.update(hit.id, { archived: false });
-    return hit.id;
-  }
-  const id = uid();
-  await db.people.add({ id, name: n });
-  return id;
 }
 export const AccountSelect = ({
   value,

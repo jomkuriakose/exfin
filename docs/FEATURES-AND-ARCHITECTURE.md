@@ -19,7 +19,7 @@
 | Retirement planner | Yes | |
 | Alerts | In-app only | Email/push alerts need a server |
 | Upload statements | CSV, OFX/QFX, QIF | Excel: save as CSV first |
-| Automatic backups | Google Drive | Restore, history, optional encryption |
+| Automatic backups | Google Drive | Restore, history, always encrypted |
 | Multiple currencies | Yes | Exchange rates typed in by hand |
 | Bank sync | No | Needs a paid bank-data provider and a server |
 | Access control, developer API | No | Needs a server |
@@ -30,14 +30,14 @@
 **Frontend: installable web app (PWA), React + TypeScript + Vite.** One codebase for Android,
 iPhone and desktop; installs from the browser; no app stores.
 
-**Backend: none.** Data lives in IndexedDB on the device (via Dexie). Nothing requested needs a
+**Backend: none.** Data lives on the device, encrypted, in IndexedDB (via Dexie). Nothing requested needs a
 server, and leaving it out means no hosting bill, full offline use, and no third party holding
 financial records. The build output is static files that any HTTPS host can serve.
 
 **Backup: the browser talks directly to Google Drive.** Files go into Drive's hidden
 app-data folder using the narrow `drive.appdata` permission, so ExFin cannot see any other Drive
-file. This is the same place WhatsApp-style backups live. Files are gzipped and can be encrypted
-with a passphrase (PBKDF2 + AES-GCM) before leaving the device.
+file. This is the same place WhatsApp-style backups live. Files are compressed and always encrypted
+before leaving the device. The 12 recovery words open them anywhere.
 
 ### What this costs you
 - **Backup is not sync.** Two devices do not merge. Move between them with backup, then restore.

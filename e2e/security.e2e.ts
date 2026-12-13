@@ -1,0 +1,156 @@
+import {
+  addAccount,
+  dlg,
+  expect,
+  getWords,
+  newTx,
+  oldVersion,
+  onDisk,
+  open,
+  sample,
+  saveTx,
+  start,
+  test,
+} from './helpers';
+import type { Page } from '@playwright/test';
+
+const PASS = 'correct horse';
+async function lockOn(page: Page) {
+  const words = await getWords(page);
+  await page.getByRole('button', { name: 'Turn on app lock' }).click();
+  await dlg(page).getByLabel('New passphrase').fill(PASS);
+  await dlg(page).getByLabel('Type it again').fill(PASS);
+  await dlg(page).getByRole('button', { name: 'Turn on' }).click();
+  await expect(dlg(page)).toBeHidden();
+  return words;
+}
+const locked = (page: Page) => page.getByRole('heading', { name: 'ExFin is locked' });
+
+test('moves data from version 1.0 and leaves nothing readable', async ({ page }) => {
+  await oldVersion(page, sample(40).tables);
+  expect(await onDisk(page)).toContain('Dinner');
+  await page.goto('/');
+  await open(page, 'transactions');
+  await expect(page.locator('main')).toContainText('41 transactions');
+  await expect(page.getByText(/Save your recovery words/)).toBeVisible();
+  const check = async () => {
+    const disk = await onDisk(page);
+    expect(disk.length).toBeGreaterThan(5000);
+    for (const s of ['Dinner', 'Shop', 'Priya', 'Current', 'transactions', 'frequency'])
+      expect(disk, s).not.toContain(s);
+  };
+  await check();
+  await page.reload();
+  await open(page, 'transactions');
+  await expect(page.locator('main')).toContainText('41 transactions');
+  await check();
+});
+test('app lock: wrong passphrase, right one, forgotten one', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Secret bank', '42');
+  await open(page, 'security');
+  await expect(page.getByRole('button', { name: 'Turn on app lock' })).toBeDisabled();
+  const words = await lockOn(page);
+  await page.goto('/#/accounts');
+  await page.reload();
+  await expect(locked(page)).toBeVisible();
+  await expect(page.getByText('Secret bank')).toHaveCount(0);
+  await page.getByLabel('Passphrase').fill('wrong one');
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await expect(page.getByText('not the right passphrase')).toBeVisible();
+  await page.getByLabel('Passphrase').fill(PASS);
+  await page.getByLabel('Passphrase').press('Enter');
+  await expect(page.getByText('Secret bank').first()).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'I forgot my passphrase' }).click();
+  await page.getByLabel('Your 12 recovery words').fill(words);
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await page.getByLabel('New passphrase').fill('battery staple');
+  await page.getByLabel('Type it again').fill('battery staple');
+  await page.getByRole('button', { name: 'Save and open' }).click();
+  await expect(page.getByText('Secret bank').first()).toBeVisible();
+  await page.reload();
+  await page.getByLabel('Passphrase').fill('battery staple');
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await open(page, 'security');
+  await page.getByRole('button', { name: 'Turn off', exact: true }).click();
+  await dlg(page).getByLabel('Your passphrase').fill('battery staple');
+  await dlg(page).getByRole('button', { name: 'Turn off', exact: true }).click();
+  await expect(page.getByText('App lock is off. Your data')).toBeVisible();
+  await page.goto('/#/accounts');
+  await page.reload();
+  await expect(page.getByText('Secret bank').first()).toBeVisible();
+});
+test('app lock: locks by itself after time in the background', async ({ page }) => {
+  await start(page);
+  await lockOn(page);
+  await page.getByLabel(/Lock after/).selectOption('1');
+  await expect(page.getByLabel(/Lock after/)).toHaveValue('1');
+  // Stands in for switching away: a test browser always reports its page as visible.
+  const away = (minutes: number) =>
+    page.evaluate(async minutes => {
+      const real = Date.now,
+        set = (v: string) => {
+          Object.defineProperty(document, 'visibilityState', { value: v, configurable: true });
+          document.dispatchEvent(new Event('visibilitychange'));
+        };
+      set('hidden');
+      await new Promise(r => setTimeout(r, 100));
+      Date.now = () => real() + minutes * 60_000;
+      set('visible');
+      await new Promise(r => setTimeout(r, 100));
+      Date.now = real;
+    }, minutes);
+  await away(0.5);
+  await expect(page.getByRole('heading', { name: 'Security', exact: true })).toBeVisible();
+  await away(1.1).catch(() => {}); // the page starts over
+  await expect(locked(page)).toBeVisible();
+});
+test('app lock: fingerprint', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'Needs a simulated fingerprint reader, which only this browser offers.');
+  const c = await page.context().newCDPSession(page);
+  await c.send('WebAuthn.enable');
+  await c.send('WebAuthn.addVirtualAuthenticator', {
+    options: {
+      protocol: 'ctap2',
+      ctap2Version: 'ctap2_1',
+      transport: 'internal',
+      hasResidentKey: true,
+      hasUserVerification: true,
+      hasPrf: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+  await start(page);
+  await lockOn(page);
+  await page.getByRole('button', { name: 'Add fingerprint or face' }).click();
+  await dlg(page).getByLabel('Your passphrase').fill('wrong one');
+  await dlg(page).getByRole('button', { name: 'Continue' }).click();
+  await expect(dlg(page).getByText('not the right passphrase')).toBeVisible();
+  await dlg(page).getByLabel('Your passphrase').fill(PASS);
+  await dlg(page).getByRole('button', { name: 'Continue' }).click();
+  await expect(dlg(page)).toBeHidden();
+  await page.reload();
+  await page.getByRole('button', { name: 'Use fingerprint or face' }).click();
+  await expect(page.getByRole('heading', { name: 'Security', exact: true })).toBeVisible();
+});
+test('two tabs stay in step, and erasing one clears the other', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Bank', '100');
+  const other = await page.context().newPage();
+  await other.goto('/#/accounts');
+  await expect(other.locator('main')).toContainText('£100.00');
+  await page.bringToFront();
+  await newTx(page);
+  await dlg(page).getByLabel('Amount').fill('30');
+  await dlg(page).getByLabel('Description').fill('Lunch');
+  await saveTx(page);
+  await expect(other.locator('main')).toContainText('£70.00');
+  await open(page, 'settings');
+  await page.getByRole('button', { name: 'Erase this device' }).click();
+  await dlg(page).getByRole('button', { name: 'Erase everything' }).click();
+  await expect(page.getByRole('button', { name: 'Start' })).toBeVisible();
+  await expect(other.getByRole('button', { name: 'Start' })).toBeVisible();
+  await other.close();
+});

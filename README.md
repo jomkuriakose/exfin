@@ -4,9 +4,9 @@ A finance and shared-expense tracker that runs in the browser and installs on An
 
 **How it works today:** your data lives on your device. There is no ExFin server and no login. Backups go to your own Google Drive, or to a file.
 
-**Before you rely on it:** data on the device is not encrypted by ExFin, and backups are encrypted only if you set a passphrase on the Backup page. Set one. The [review](docs/SECURITY-AND-STRUCTURE-REVIEW.md) lists every known weakness.
+**Encryption:** everything ExFin saves on the device is encrypted, and so is every backup. Two steps are yours: open **Security**, write down your 12 recovery words, and turn on app lock. If you lose the words and the device, nobody can recover your data. The [review](docs/SECURITY-AND-STRUCTURE-REVIEW.md) lists every known weakness.
 
-**Planned, not built:** login by email or Google, encryption everywhere, and bills that friends can see and edit. See the [plan](docs/PLAN-LOGIN-AND-SHARING.md).
+**Planned, not built:** login by email or Google, keeping your own devices in step, and bills that friends can see and edit. See the [plan](docs/PLAN-LOGIN-AND-SHARING.md).
 
 | Contents | |
 |---|---|
@@ -22,35 +22,37 @@ Other documents: [feature list and design decisions](docs/FEATURES-AND-ARCHITECT
 
 | Feature | What it does | Where |
 |---|---|---|
-| **Home** | Net worth, this month's spending and income, money owed, budgets, what is coming up, alerts | `pages/core.tsx` `Home` |
-| **Accounts** | Bank, savings, cash, wallet, card, loan, investment, house, vehicle, other. Any currency. Archive, correct a balance | `pages/core.tsx` `Accounts` |
-| **Transactions** | Expense, income, refund, transfer, investment, shared bill, loan, settlement. Tags, notes, links, receipts, status, search, filters, bulk changes, undo | `pages/core.tsx` `Transactions`, `ui/TxForm.tsx` |
-| **Shared bills** | Split equally, by amount, percent, shares, adjustment or item. Several payers, groups, fewest payments to settle up, send a reminder as text | `ui/SplitEditor.tsx`, `lib/split.ts`, `pages/core.tsx` `SharedPage` |
-| **Budgets** | Weekly, monthly or yearly; spending or income; roll over what is left; include sub-tags | `pages/plan.tsx` `Budgets`, `lib/planning.ts` |
-| **Insights** | Breakdown by tag, biggest changes, 12-month trend, net worth, where assets are | `pages/plan.tsx` `Insights`, `ui/charts.tsx` |
-| **Repeating** | Daily to yearly, on a calendar, added automatically or when you confirm | `pages/plan.tsx` `RecurringPage`, `lib/dates.ts` |
-| **Forecast** | Expected balance from repeating entries and budgets, with low-balance warnings | `pages/plan.tsx` `Forecast`, `lib/planning.ts` |
-| **Investments** | Holdings, gain or loss, allocation. You type the prices | `pages/plan.tsx` `Investments` |
-| **Retirement** | Projects savings in today's money | `pages/plan.tsx` `Retirement` |
-| **Rules** | When a transaction matches, tag it, rename it or make it a transfer | `pages/manage.tsx` `Rules`, `lib/rules.ts` |
-| **Tags** | Nested, such as Food / Groceries | `pages/manage.tsx` `Tags` |
-| **Import and export** | CSV, OFX, QFX and QIF in, without adding the same row twice. CSV out | `pages/manage.tsx` `ImportPage`, `lib/importers.ts` |
-| **Backup** | Google Drive (newest seven kept) or a file; optional passphrase; undo a restore | `pages/manage.tsx` `BackupPage`, `lib/backup.ts`, `lib/drive.ts` |
-| **Settings** | Currency and rates, week and month start, alerts, light or dark, erase | `pages/manage.tsx` `SettingsPage` |
+| **Home** | Net worth, this month's spending and income, money owed, budgets, what is coming up, alerts | `pages/home.tsx` |
+| **Accounts** | Bank, savings, cash, wallet, card, loan, investment, house, vehicle, other. Any currency. Archive, correct a balance | `pages/accounts.tsx` |
+| **Transactions** | Expense, income, refund, transfer, investment, shared bill, loan, settlement. Tags, notes, links, receipts, status, search, filters, bulk changes, undo | `pages/transactions.tsx`, `ui/TxForm.tsx` |
+| **Shared bills** | Split equally, by amount, percent, shares, adjustment or item. Several payers, groups, fewest payments to settle up, send a reminder as text | `ui/SplitEditor.tsx`, `lib/split.ts`, `pages/shared.tsx` |
+| **Budgets** | Weekly, monthly or yearly; spending or income; roll over what is left; include sub-tags | `pages/budgets.tsx`, `lib/planning.ts` |
+| **Insights** | Breakdown by tag, biggest changes, 12-month trend, net worth, where assets are | `pages/insights.tsx`, `ui/charts.tsx` |
+| **Repeating** | Daily to yearly, on a calendar, added automatically or when you confirm | `pages/recurring.tsx`, `lib/dates.ts` |
+| **Forecast** | Expected balance from repeating entries and budgets, with low-balance warnings | `pages/forecast.tsx`, `lib/planning.ts` |
+| **Investments** | Holdings, gain or loss, allocation. You type the prices | `pages/investments.tsx` |
+| **Retirement** | Projects savings in today's money | `pages/retirement.tsx` |
+| **Rules** | When a transaction matches, tag it, rename it or make it a transfer | `pages/rules.tsx`, `lib/rules.ts` |
+| **Tags** | Nested, such as Food / Groceries | `pages/tags.tsx` |
+| **Import and export** | CSV, OFX, QFX and QIF in, without adding the same row twice. CSV out | `pages/import.tsx`, `lib/importers.ts` |
+| **Backup** | Google Drive (newest seven kept) or a file; always encrypted; undo a restore | `pages/backup.tsx`, `backup/file.ts`, `backup/drive.ts` |
+| **Security** | 12 recovery words; app lock with a passphrase, and fingerprint or face where the browser supports it; locks by itself | `pages/security.tsx`, `ui/Lock.tsx`, `data/vault.ts` |
+| **Settings** | Currency and rates, week and month start, alerts, light or dark, erase | `pages/settings.tsx` |
 
 Not included: bank connections, email or push alerts, live share prices and exchange rates. Each needs a server or a paid data service.
 
 ## How it is built
 
-A static web app (PWA) in React 19 and TypeScript, built with Vite. Data is stored in the browser's IndexedDB through Dexie. React, React DOM, Dexie and its React helper are the only packages that reach the user.
+A static web app (PWA) in React 19 and TypeScript, built with Vite. Data is stored in the browser's IndexedDB through Dexie. React, React DOM and Dexie are the only packages that reach the user.
 
 ```mermaid
 flowchart LR
-  S[Screens: pages, ui] -->|save| DB[(IndexedDB on the device)]
-  DB -->|every change reloads| D[All data in memory]
+  S[Screens: pages, ui] -->|change| D[All data in memory: data/store]
+  D -->|encrypt, then save| DB[(Encrypted database on the device)]
+  DB -->|decrypt once, when ExFin opens| D
   D --> C[Calculations: lib]
   C --> S
-  DB --> B[Backup file: compressed, optionally encrypted]
+  D --> B[Backup file: compressed, encrypted]
   B --> G[Your Google Drive]
   B --> F[A file]
 ```
@@ -61,22 +63,31 @@ flowchart LR
 index.html            Page shell
 src/
   main.tsx            Start-up; takes the Google sign-in reply out of the address first
+  Root.tsx            Opens the encrypted storage, lock screen, locks again after time away
   App.tsx             Navigation, welcome screen, automatic backup, update notice
   styles.css          All styling, light and dark
-  lib/                No screens in here
+  crypto/             All encryption. Imports nothing from the rest of the app
+    box.ts            Keys, encrypt, decrypt
+    words.ts          The 12 recovery words (standard list in wordlist.ts)
+  data/               The only code that reads or saves data
+    vault.ts          The encrypted database, and what can unlock its key
+    store.ts          Data in memory, saving changes, keeping open tabs in step
+    actions.ts        Changes that touch several records: repeating entries, tags, receipts
+    check.ts          Checks on every restored record
+    migrate.ts        Moves data from version 1.0, which was not encrypted
+  backup/
+    file.ts           Backup file format, restore, undo
+    drive.ts          Google sign-in for Drive, upload, list, rotate
+  lib/                Calculations only
     types.ts          Shape of every record
-    db.ts             Storage, repeating entries, receipt clean-up
     ledger.ts         Balances, debts, net worth
     split.ts          Splitting a bill; fewest payments
     planning.ts       Budgets, forecast, insights, retirement, alerts
     money.ts dates.ts Currencies, amounts, calendar periods
     rules.ts          Matching and applying rules
     importers.ts      Bank statement formats, CSV export
-    backup.ts         Backup file format, encryption
-    check.ts          Checks on every restored record
-    drive.ts          Google sign-in for Drive, upload, list, rotate
-  ui/                 Shared parts: forms, split editor, charts, dialogs, Back button, crash screen
-  pages/              core.tsx (daily use), plan.tsx (planning), manage.tsx (rules, import, backup, settings)
+  pages/              One file per screen
+  ui/                 Shared parts: forms, split editor, charts, dialogs, Back button, lock and crash screens
 public/               Icons, app manifest, security rules (_headers)
 tests/                Unit tests
 e2e/                  Whole-app tests in real browsers
@@ -85,13 +96,35 @@ vite.config.ts        Build; also generates the offline service worker
 wrangler.toml         Cloudflare Pages settings
 ```
 
+A test enforces three rules: only `data/` touches the database, `lib/` and `crypto/` import no screens or storage, and only `crypto/` uses the browser's encryption functions.
+
 ### Data
 
-Each kind of record has its own table in a database named `exfin`: `accounts`, `transactions`, `people`, `groups`, `tags`, `budgets`, `recurring`, `rules`, `holdings`, `attachments` and `settings`. These go into backups. A twelfth, `local`, holds things for this device only: the Google connection, the backup key and the undo copy.
+There are eleven kinds of record: `accounts`, `transactions`, `people`, `groups`, `tags`, `budgets`, `recurring`, `rules`, `holdings`, `attachments` and `settings`. All go into backups. A twelfth, `device`, holds things for this device only, such as the Google connection.
+
+They are stored together in one database, `exfin-vault`, each record encrypted separately under a scrambled name. Reading the database shows only how many records there are, roughly how big they are, and the order they were saved in.
 
 - **Amounts are whole numbers** in the currency's smallest unit (₹12.50 is `1250`), so rounding never loses money.
 - **A shared bill** is a transaction with `payers` (who paid what) and `shares` (who owes what). You are always `me`.
 - **IDs** are random, except for repeating entries, whose ID comes from the series and date. Two open tabs therefore cannot add the same one twice.
+
+To save something, call `change(w => …)` from `data/store.ts`. Everything inside is saved together or not at all. The function must not wait for anything, because a browser database transaction ends while it waits; `change` refuses one that does.
+
+### Encryption
+
+```mermaid
+flowchart TD
+  D[Key stored on this device, app lock off] -->|unlocks| K[Account key: 256 random bits]
+  P[Passphrase, or fingerprint or face, app lock on] -->|unlocks| K
+  W[12 recovery words] -->|unlocks| K
+  K --> R[Key for records and receipts]
+  K --> N[Key that scrambles names]
+  K --> B[A new key for each backup]
+```
+
+- Encryption is AES-256-GCM, using only what the browser provides. Each record has its own random nonce and is tied to its name, so records cannot be altered or swapped unnoticed.
+- The passphrase is slowed down with PBKDF2-SHA-256, 600,000 rounds.
+- The 12 words are 128 random bits in the standard BIP-39 form.
 
 ### Calculation rules
 
@@ -103,7 +136,15 @@ Each kind of record has its own table in a database named `exfin`: `accounts`, `
 
 ### Backup file
 
-`EXFIN1`, one byte for plain or encrypted, then for encrypted files a 16-byte salt and 12-byte nonce, then compressed JSON. Encryption is AES-256-GCM with a key made from the passphrase by PBKDF2-SHA-256, 600,000 rounds. A restore checks every record, leaves out damaged ones and tells you how many, then replaces everything in one step. If it fails, your data stays as it was.
+`EXFIN2`, then a short header, then compressed and encrypted data. The header carries the account key locked with the recovery words, so **the file and the 12 words are enough** on any device. On the device that made it, a backup opens without the words. Changing any byte makes it fail to open.
+
+Files from version 1.0 (`EXFIN1`, plain or with a passphrase) can still be restored. Plain ones show a warning first.
+
+A restore checks every record, leaves out damaged ones and tells you how many, then replaces everything in one step. If it fails, your data stays as it was.
+
+### Moving from version 1.0
+
+This happens by itself the first time the new version opens. ExFin encrypts a copy, reads it back, compares every record and receipt, and only then deletes the old readable copy. If anything differs, the old data stays and ExFin says so. The old backup passphrase is not carried over: new backups use the 12 words.
 
 ### Offline use and updates
 
@@ -123,7 +164,8 @@ Open http://localhost:5199. To try the real build, including offline use, run `n
 
 ### Tests
 
-- `npm test` checks the calculations, imports and backup.
+- `npm test` checks the calculations, imports, encryption, locks, moving old data, and backup.
+- `npm run check` runs formatting, type checks and those tests. Run it before every commit. `npm run format` fixes formatting.
 - `npm run test:e2e` drives the whole app in your installed Chrome at desktop, Android and iPhone sizes, with a stand-in for Google Drive.
 - To add Safari's engine (about 300 MB on disk), run `npx playwright install webkit` once, then `E2E_WEBKIT=1 npm run test:e2e`.
 - To use real Chrome on Android, start the emulator (about 6.5 GB on disk), wait for its home screen, then run the tests:
@@ -178,36 +220,42 @@ Google requires every app that uses Drive to have its own free ID. Open **Backup
 - ExFin asks only for its own hidden folder in your Drive. It cannot see your other files, and you won't see the backups in the normal file list.
 - The client ID is not a secret. Never paste the client *secret*; ExFin doesn't need it.
 - The newest seven backups are kept. If your backups suddenly become much smaller, the largest older one is kept too.
-- After you set a passphrase and make a new backup, the Backup page offers to delete older unprotected ones.
+- If Drive still holds unencrypted backups from version 1.0, the Backup page marks them and offers to delete them once an encrypted one exists.
 
 ## What backup does and doesn't do
 
-- A backup holds everything: accounts, transactions, shared bills, budgets, rules, settings and receipts. The Google connection and passphrase stay on the device.
+- A backup holds everything: accounts, transactions, shared bills, budgets, rules, settings and receipts. The Google connection and app lock stay on the device.
 - Restoring **replaces** what is on the device. One restore can be undone.
 - It is backup, not sync. Two phones do not merge their changes. To move devices, back up on one and restore on the other.
 - Automatic backups run only while ExFin is open. Google access lasts about an hour, so ExFin may show a banner asking you to tap when a backup is due.
-- If you set a passphrase and lose it, nobody can open those backups.
+- The first backup asks you to save your 12 recovery words. Without them, nobody can open a backup on another device.
+- If you make new words, earlier backups still open with the earlier ones. If someone has seen those, make a new backup and delete the earlier backups.
 - Clearing the browser's site data deletes ExFin's data on that device. Keep backups.
 
 ## Security today
 
-| Protected | Not protected yet |
+| Protected | Not protected |
 |---|---|
-| No server holds your data | Data on the device is not encrypted |
-| No third-party scripts; strict browser security rules | Backups are plain unless you set a passphrase |
-| Google access limited to ExFin's own hidden folder | Anyone who can open your unlocked device can open ExFin |
-| Passphrase backups use strong encryption | The Google access token (valid about an hour) is stored as it is |
-| Restored files are checked record by record | |
-| **Erase everything** also disconnects Google Drive | |
+| Data, receipts and the Google access token are encrypted on the device | With app lock **off**, the key is on the same device, so anyone who can open your device can open ExFin |
+| Every backup is encrypted. Google cannot read it | Anyone who has your 12 words *and* a backup |
+| With app lock on, the data needs your passphrase, fingerprint or face, or the 12 words | Someone using the device while ExFin is open, or malware on it |
+| No server holds your data | CSV exports are readable files |
+| No third-party scripts; strict browser security rules | Someone who takes over the website and changes the app's code |
+| Google access limited to ExFin's own hidden folder | The number and rough size of records |
+| Restored files are checked record by record | Traces of old, deleted files may stay on a disk until it reuses the space |
+
+Choose a passphrase of several words. Someone with a copy of the device's storage could try guesses for as long as they like.
+
+This has not had an outside security review. Have one before other people rely on it.
 
 Full list, with priorities: [review](docs/SECURITY-AND-STRUCTURE-REVIEW.md).
 
 ## What's next
 
-1. Put the project in git and finish the groundwork listed in the [review](docs/SECURITY-AND-STRUCTURE-REVIEW.md).
-2. Encrypt data on the device and all backups.
-3. Add login by email or Google, and sync between your own devices.
-4. Share bills with friends, who can edit them too.
+1. ~~Groundwork: git, one data layer, one file per screen.~~ Done.
+2. ~~Encryption on the device and of every backup.~~ Done.
+3. Login by email or Google, and sync between your own devices. Needs a server, and a domain name for email codes.
+4. Bills shared with friends, who can edit them too.
 
 Design, costs and decisions: [plan](docs/PLAN-LOGIN-AND-SHARING.md).
 

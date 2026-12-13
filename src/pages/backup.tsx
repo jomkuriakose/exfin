@@ -1,0 +1,453 @@
+import { useEffect, useState } from 'react';
+import { stamp } from '../lib/dates';
+import * as drive from '../backup/drive';
+import {
+  decode,
+  dropUndo,
+  encodeNow,
+  isProtected,
+  Locked,
+  restore,
+  saveWords,
+  undoRestore,
+  type BackupDoc,
+} from '../backup/file';
+import type { Bytes } from '../crypto/box';
+import { local, useStore } from '../data/store';
+import { lockState } from '../data/vault';
+import { Card, Confirm, count, download, fail, Field, Page, Sheet, toast, useData } from '../ui/common';
+import { WordsSheet } from '../ui/Words';
+
+const size = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1000))} KB` : `${(n / 1e6).toFixed(1)} MB`);
+const when = (t: number | string) =>
+  new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+export function BackupPage() {
+  const l = useStore().device,
+    cid = drive.clientIdNow(l),
+    hasToken = !!l.token && l.token.expires > Date.now() + 60_000;
+  const [files, setFiles] = useState<drive.DriveFile[] | null>(null),
+    [busy, setBusy] = useState(''),
+    [open, setOpen] = useState<{ blob: Blob; label: string } | null>(null),
+    [then, setThen] = useState<(() => void) | null>(null),
+    [plain, setPlain] = useState<string[]>([]),
+    [drop, setDrop] = useState(false),
+    [setup, setSetup] = useState(false);
+  const last = l.lastBackup as { at: number; size: number } | undefined;
+  /** Backups need recovery words, so ask for them first if there are none. */
+  const withWords = (f: () => void) => (l.wordsSaved ? f() : setThen(() => f));
+  const task = async (name: string, f: () => Promise<unknown>) => {
+    setBusy(name);
+    try {
+      await f();
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy('');
+    }
+  };
+  const refresh = async () => {
+    const all = await drive.list();
+    setFiles(all);
+    setPlain(await drive.unprotected(all));
+  };
+  useEffect(() => {
+    if (hasToken) refresh().catch(() => setFiles(null));
+    else setFiles(null);
+  }, [hasToken, last?.at]);
+  return (
+    <Page title="Backup">
+      <Card title="Google Drive">
+        {!cid ? (
+          <>
+            <p>
+              Connect your own Google Drive to keep backups there. It needs a one-time setup: a free Google client ID.
+            </p>
+            <button className="primary" onClick={() => setSetup(true)}>
+              Set up Google Drive
+            </button>
+          </>
+        ) : !l.driveConnected ? (
+          <>
+            <p>Backups go to a private ExFin folder in your Drive. ExFin can’t see any of your other files.</p>
+            <div className="row wrap">
+              <button className="primary" onClick={() => drive.signIn('connect').catch(fail)}>
+                Connect Google Drive
+              </button>
+              <button onClick={() => setSetup(true)}>Change client ID</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p>
+              {l.driveEmail ? `Connected as ${l.driveEmail}. ` : 'Connected. '}
+              {last ? `Last backup ${when(last.at)}, ${size(last.size)}.` : 'No backup yet.'}
+            </p>
+            <div className="row wrap">
+              <button
+                className="primary"
+                disabled={!!busy}
+                onClick={() =>
+                  withWords(() =>
+                    hasToken
+                      ? void task('backup', async () => {
+                          await drive.backupNow();
+                          toast('Backed up to Google Drive.');
+                        })
+                      : void drive.signIn('backup').catch(fail),
+                  )
+                }
+              >
+                {busy === 'backup' ? 'Backing up…' : 'Back up now'}
+              </button>
+              {!hasToken && <button onClick={() => drive.signIn('connect').catch(fail)}>Show backups</button>}
+              <button
+                onClick={() =>
+                  void task('off', async () => {
+                    await drive.disconnect();
+                    setFiles(null);
+                    toast('Disconnected. Your backups stay in Google Drive.');
+                  })
+                }
+              >
+                Disconnect
+              </button>
+            </div>
+            <Field
+              label="Back up automatically"
+              hint="Runs while ExFin is open. Google access lasts about an hour, so ExFin may ask you to tap once when a backup is due."
+            >
+              <select
+                value={l.frequency ?? 'off'}
+                onChange={e => {
+                  const v = e.target.value;
+                  if (v === 'off') void local.set('frequency', v);
+                  else withWords(() => void local.set('frequency', v));
+                }}
+              >
+                <option value="off">Off</option>
+                <option value="daily">Daily</option>
+                <option value="weekly">Weekly</option>
+                <option value="monthly">Monthly</option>
+              </select>
+            </Field>
+            {files && (
+              <div className="field">
+                <span>Backups in Google Drive</span>
+                {files.length ? (
+                  <ul className="rows">
+                    {files.map(f => (
+                      <li key={f.id}>
+                        <div>
+                          <span>
+                            {when(f.createdTime)}
+                            <small>
+                              {size(Number(f.size ?? 0))}
+                              {plain.includes(f.id) && ', not encrypted'}
+                            </small>
+                          </span>
+                          <button
+                            disabled={!!busy}
+                            onClick={() =>
+                              void task('dl', async () =>
+                                setOpen({ blob: await drive.download(f.id), label: when(f.createdTime) }),
+                              )
+                            }
+                          >
+                            Restore
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <small>None yet. The latest seven are kept.</small>
+                )}
+                {plain.length > 0 && files.length > plain.length && (
+                  <div className="row wrap">
+                    <small className="grow">
+                      {count(plain.length, 'older backup')} in Drive can be read without your recovery words.
+                    </small>
+                    <button className="danger" disabled={!!busy} onClick={() => setDrop(true)}>
+                      Delete unencrypted
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </Card>
+      <Card title="Backup file">
+        <p>
+          Save a full backup to this device, or restore one. Works without Google. Every backup is encrypted, and opens
+          with your 12 recovery words from the Security page.
+        </p>
+        <div className="row wrap">
+          <button
+            disabled={!!busy}
+            onClick={() =>
+              withWords(
+                () => void task('file', async () => download(await encodeNow(), `exfin-backup-${stamp()}.exfin`)),
+              )
+            }
+          >
+            Download backup
+          </button>
+          <label className="button">
+            Restore from file
+            <input
+              type="file"
+              className="sr"
+              onChange={e => {
+                const f = e.target.files?.[0];
+                if (f) setOpen({ blob: f, label: f.name });
+                e.target.value = '';
+              }}
+            />
+          </label>
+        </div>
+      </Card>
+      {drop && (
+        <Confirm
+          title="Delete unencrypted backups?"
+          text={`This permanently deletes ${count(plain.length, 'backup')} from Google Drive. Your encrypted backups stay. Before you do this, check that you have your 12 recovery words.`}
+          label={`Delete ${plain.length}`}
+          onClose={() => setDrop(false)}
+          onYes={async () => {
+            try {
+              await drive.remove(plain);
+              toast('Unencrypted backups deleted.');
+            } finally {
+              await refresh();
+            }
+          }}
+        />
+      )}
+      {open && <RestoreSheet {...open} onClose={() => setOpen(null)} />}
+      {then && <WordsSheet onClose={() => setThen(null)} onDone={then} />}
+      {setup && <SetupSheet onClose={() => setSetup(false)} />}
+      {l.undo && (
+        <Card title="Undo last restore">
+          <p>The data that was here before your last restore is kept on this device, encrypted.</p>
+          <div className="row wrap">
+            <button
+              onClick={() =>
+                void task('undo', async () => {
+                  await undoRestore();
+                  toast('Earlier data is back.');
+                })
+              }
+            >
+              Bring it back
+            </button>
+            <button onClick={() => void dropUndo().catch(fail)}>Discard it</button>
+          </div>
+        </Card>
+      )}
+    </Page>
+  );
+}
+function RestoreSheet({ blob, label, onClose }: { blob: Blob; label: string; onClose: () => void }) {
+  const d = useData(),
+    [doc, setDoc] = useState<BackupDoc | null>(null),
+    [words, setWords] = useState<Bytes | undefined>(),
+    [err, setErr] = useState(''),
+    [need, setNeed] = useState<Locked['what'] | null>(null),
+    [pw, setPw] = useState(''),
+    [busy, setBusy] = useState(false),
+    [odd, setOdd] = useState(false);
+  const tryOpen = async (p?: string) => {
+    setErr('');
+    setBusy(true);
+    try {
+      setOdd((await isProtected(blob)) === false);
+      const opened = await decode(blob, p);
+      setDoc(opened.doc);
+      setWords(opened.words);
+    } catch (e) {
+      if (e instanceof Locked) {
+        setNeed(e.what);
+        setErr(e.message);
+      } else setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => {
+    void tryOpen();
+  }, []);
+  return (
+    <Sheet title="Restore backup" onClose={onClose}>
+      {doc ? (
+        <>
+          <p>
+            Backup from <b>{when(doc.createdAt)}</b> with {count(doc.tables.transactions.length, 'transaction')} and{' '}
+            {count(doc.tables.accounts.length, 'account')}.
+          </p>
+          {odd && (
+            <p className="note">
+              This backup is from an earlier version and is not encrypted, so anyone could have read or changed it.
+              Restore it only if you made it.
+            </p>
+          )}
+          {!!doc.skipped && (
+            <p className="err" role="alert">
+              {doc.skipped === 1 ? '1 damaged item' : `${doc.skipped} damaged items`} in this backup can’t be used and
+              will be left out.
+            </p>
+          )}
+          <p>
+            This replaces what is on this device now ({count(d.transactions.length, 'transaction')},{' '}
+            {count(d.accounts.length, 'account')}). You can undo it from the Backup page.
+          </p>
+          <div className="actions">
+            <button
+              className="danger"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await restore(doc, d.transactions.length > 0 || d.accounts.length > 0);
+                  // A new device goes on using the words that were just typed.
+                  if (words && !(await lockState()).words) await saveWords(words);
+                  toast('Backup restored.');
+                  onClose();
+                } catch (e) {
+                  fail(e);
+                  setBusy(false);
+                }
+              }}
+            >
+              Replace and restore
+            </button>
+            <button onClick={onClose}>Cancel</button>
+          </div>
+        </>
+      ) : need ? (
+        <form
+          onSubmit={e => {
+            e.preventDefault();
+            void tryOpen(pw);
+          }}
+        >
+          <p>
+            {need === 'words'
+              ? `${label} is encrypted. Enter the 12 recovery words you had when you made it.`
+              : `${label} is protected with the backup passphrase you chose then.`}
+          </p>
+          {need === 'words' ? (
+            <Field label="Recovery words" error={err}>
+              <textarea
+                data-focus
+                rows={3}
+                autoCapitalize="none"
+                autoCorrect="off"
+                autoComplete="off"
+                spellCheck={false}
+                value={pw}
+                onChange={e => setPw(e.target.value)}
+              />
+            </Field>
+          ) : (
+            <Field label="Passphrase" error={err}>
+              <input type="password" data-focus autoComplete="off" value={pw} onChange={e => setPw(e.target.value)} />
+            </Field>
+          )}
+          <div className="actions">
+            <button className="primary" disabled={!pw || busy}>
+              {busy ? 'Opening…' : 'Open backup'}
+            </button>
+          </div>
+        </form>
+      ) : err ? (
+        <p className="err" role="alert">
+          {err}
+        </p>
+      ) : (
+        <p>Reading backup…</p>
+      )}
+    </Sheet>
+  );
+}
+function SetupSheet({ onClose }: { onClose: () => void }) {
+  const [id, setId] = useState(''),
+    good = /^[\w-]+\.apps\.googleusercontent\.com$/.test(id.trim()),
+    copy = (s: string) =>
+      navigator.clipboard.writeText(s).then(
+        () => toast('Copied.'),
+        () => toast('Could not copy. Select the text instead.', { bad: true }),
+      );
+  useEffect(() => {
+    void drive.clientId().then(v => setId(now => now || v));
+  }, []);
+  const uri = drive.redirectUri();
+  return (
+    <Sheet wide title="Set up Google Drive" onClose={onClose}>
+      <form
+        onSubmit={async e => {
+          e.preventDefault();
+          if (!good) return;
+          await local.set('clientId', id.trim());
+          onClose();
+        }}
+      >
+        <p>Google requires every app that uses Drive to have its own ID. It is free and takes about five minutes.</p>
+        <ol>
+          <li>
+            Open{' '}
+            <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noreferrer">
+              Google Cloud Console
+            </a>{' '}
+            and create a project.
+          </li>
+          <li>
+            Open{' '}
+            <a
+              href="https://console.cloud.google.com/apis/library/drive.googleapis.com"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Google Drive API
+            </a>{' '}
+            and choose Enable.
+          </li>
+          <li>
+            Set up the{' '}
+            <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noreferrer">
+              consent screen
+            </a>{' '}
+            as External, and add your own email as a test user.
+          </li>
+          <li>
+            Create an{' '}
+            <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noreferrer">
+              OAuth client
+            </a>{' '}
+            of type Web application.
+          </li>
+          <li>
+            Under Authorized redirect URIs, add exactly:
+            <br />
+            <code>{uri}</code>{' '}
+            <button type="button" onClick={() => void copy(uri)}>
+              Copy
+            </button>
+          </li>
+          <li>Paste the client ID here.</li>
+        </ol>
+        <Field
+          label="Client ID"
+          error={id && !good ? 'It should end in .apps.googleusercontent.com' : undefined}
+          hint="This is not a secret. Don’t paste the client secret; ExFin doesn’t need it."
+        >
+          <input value={id} onChange={e => setId(e.target.value)} autoComplete="off" />
+        </Field>
+        <div className="actions">
+          <button className="primary" disabled={!good}>
+            Save
+          </button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}

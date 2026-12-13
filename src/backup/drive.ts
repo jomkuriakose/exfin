@@ -1,5 +1,5 @@
-import { db, local, TABLES } from './db';
-import { encodeNow, isProtected } from './backup';
+import { erase, local } from '../data/store';
+import { encodeNow, isProtected } from './file';
 
 /** drive.appdata reaches only ExFin's own hidden folder, never the person's other files. */
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
@@ -24,8 +24,10 @@ export class SignInNeeded extends Error {
   }
 }
 
-export const clientId = async () =>
-  (await local.get<string>('clientId')) || import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
+/** `device` is the store's values for this device. */
+export const clientIdNow = (device: Record<string, any>): string =>
+  device.clientId || import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
+export const clientId = async () => clientIdNow({ clientId: await local.get<string>('clientId') });
 export const redirectUri = () => new URL('./', location.origin + location.pathname).href;
 export async function token(): Promise<string | null> {
   const t = await local.get<Token>('token');
@@ -159,11 +161,10 @@ let running: Promise<void> | null = null;
 export function backupNow(): Promise<void> {
   return (running ??= (async () => {
     const startedAt = Date.now(),
-      blob = await encodeNow(),
-      encrypted = !!(await isProtected(blob));
+      blob = await encodeNow();
     const made = await upload(blob);
     if (Number(made.size) !== blob.size) throw new Error('The backup did not upload completely. Try again.');
-    await local.set('lastBackup', { at: startedAt, size: blob.size, encrypted });
+    await local.set('lastBackup', { at: startedAt, size: blob.size });
     // Older copies go only after the new one is confirmed. A failed cleanup does not fail the backup.
     for (const f of surplus(await list().catch(() => []), blob.size))
       await call(`${API}/files/${f.id}`, { method: 'DELETE' }).catch(() => {});
@@ -186,15 +187,13 @@ const revoke = async (t: string | null) => {
       body: new URLSearchParams({ token: t }),
     }).catch(() => {});
 };
-/** Clears this device completely: data, Google connection, automatic backup and backup key. Drive is not touched. */
+/** Clears this device completely: data, keys, Google connection, automatic backup. Drive is not touched. */
 export async function eraseDevice() {
   const t = await token();
-  await db.transaction('rw', [...TABLES.map(x => db.table(x)), db.local], () =>
-    Promise.all([...TABLES.map(x => db.table(x).clear()), db.local.clear()]),
-  );
+  await erase();
   void revoke(t); // the data is already gone, so don't wait for the connection
 }
 export async function disconnect() {
   await revoke(await token());
-  await Promise.all(['token', 'driveConnected', 'driveEmail', 'frequency'].map(local.del));
+  await local.del('token', 'driveConnected', 'driveEmail', 'frequency');
 }

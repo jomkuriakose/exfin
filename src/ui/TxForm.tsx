@@ -3,7 +3,8 @@ import { ME, type Freq, type ID, type Recurring, type Shared, type Tx, type TxSt
 import { convert, CURRENCIES, fmt, rescale } from '../lib/money';
 import { FREQ_LABEL, today } from '../lib/dates';
 import { applyRules } from '../lib/rules';
-import { db, receiptBlob, uid } from '../lib/db';
+import { receipt } from '../data/actions';
+import { change, put, readFile, records, remove, uid } from '../data/store';
 import { recurringTx } from '../lib/planning';
 import {
   AccountSelect,
@@ -207,7 +208,7 @@ export function TxForm({
     }
     setBusy(true);
     try {
-      const bytes = await file?.arrayBuffer(); // read first: a database transaction ends if it waits on a file
+      const bytes = await file?.arrayBuffer(); // read first: a change must not wait for anything
       let att = attachmentId;
       const shared: Shared | undefined =
         type === 'shared'
@@ -222,10 +223,11 @@ export function TxForm({
           : iou
             ? { payers: { [from!]: total }, shares: { [to!]: total }, mode: 'exact', groupId: split.groupId }
             : undefined;
-      await db.transaction('rw', db.transactions, db.recurring, db.attachments, async () => {
+      await change(w => {
         if (file && bytes) {
           att = uid();
-          await db.attachments.add({ id: att, name: file.name, mime: file.type, bytes });
+          w.put('attachments', { id: att, name: file.name, mime: file.type });
+          w.putFile(receipt(att), new Uint8Array(bytes));
         }
         const body: Omit<Tx, 'id' | 'date' | 'createdAt'> = {
           type,
@@ -246,7 +248,7 @@ export function TxForm({
           ...(type === 'investment' && { action }),
         };
         if (recurring) {
-          await db.recurring.put({
+          w.put('recurring', {
             ...recurring,
             template: { ...body, recurringId: undefined },
             freq: freq || recurring.freq,
@@ -258,19 +260,19 @@ export function TxForm({
           return;
         }
         if (tx) {
-          await db.transactions.put({ ...body, id: tx.id, date, createdAt: tx.createdAt });
+          w.put('transactions', { ...body, id: tx.id, date, createdAt: tx.createdAt });
           return;
         }
         if (!freq) {
-          await db.transactions.add({ ...body, id: uid(), date, createdAt: Date.now() });
+          w.put('transactions', { ...body, id: uid(), date, createdAt: Date.now() });
           return;
         }
         const r: Recurring = { id: uid(), template: body, freq, startDate: date, until: until || undefined, autoAdd };
         if (date <= today()) {
           r.doneThrough = date;
-          await db.transactions.add(recurringTx(r, date));
+          w.put('transactions', recurringTx(r, date));
         }
-        await db.recurring.add(r);
+        w.put('recurring', r);
       });
       toast(tx || recurring ? 'Changes saved.' : 'Transaction added.');
       onClose();
@@ -281,9 +283,9 @@ export function TxForm({
     }
   };
   const del = async () => {
-    await db.transactions.delete(tx!.id);
+    await remove('transactions', tx!.id);
     onClose();
-    toast('Transaction deleted.', { action: { label: 'Undo', run: () => void db.transactions.put(tx!) } });
+    toast('Transaction deleted.', { action: { label: 'Undo', run: () => void put('transactions', tx!) } });
   };
   const pickType = (t: TxType) => {
     setType(t);
@@ -552,8 +554,14 @@ export function TxForm({
                 <button
                   type="button"
                   onClick={async () => {
-                    const a = await db.attachments.get(attachmentId);
-                    if (a) download(receiptBlob(a), a.name);
+                    try {
+                      const a = records('attachments').find(x => x.id === attachmentId),
+                        bytes = await readFile(receipt(attachmentId));
+                      if (!a || !bytes) throw new Error('This receipt is missing.');
+                      download(new Blob([bytes], { type: a.mime }), a.name);
+                    } catch (e) {
+                      fail(e);
+                    }
                   }}
                 >
                   <Icon n="file" size={16} /> Download receipt
@@ -637,8 +645,9 @@ export function BulkForm({ onClose }: { onClose: () => void }) {
     setRows(rows.map((r, k) => (k === i ? { ...r, ...o } : r)));
   const save = async () => {
     try {
-      await db.transactions.bulkAdd(
-        good.map((r, i) => ({
+      await put(
+        'transactions',
+        ...(good.map((r, i) => ({
           id: uid(),
           type: r.income ? 'income' : 'expense',
           date: r.date,
@@ -649,7 +658,7 @@ export function BulkForm({ onClose }: { onClose: () => void }) {
           tags: r.tags,
           status: 'cleared',
           createdAt: Date.now() + i,
-        })),
+        })) satisfies Tx[]),
       );
       toast(good.length === 1 ? '1 transaction added.' : `${good.length} transactions added.`);
       onClose();

@@ -1,0 +1,226 @@
+/**
+ * The database on this device, and the locks on its key. Everything here is encrypted except the revision
+ * number, the number and size of records, and how the key is locked.
+ */
+import Dexie, { type Table as Store } from 'dexie';
+import {
+  deviceKey,
+  keyFromPassphrase,
+  keyFromSecret,
+  open,
+  openKeys,
+  random,
+  seal,
+  type Bytes,
+  type Keys,
+} from '../crypto/box';
+import { fromWords, toWords } from '../crypto/words';
+
+/** r: the change that wrote this row. v: null once deleted, so other tabs (and later, other devices) learn of it. */
+export interface Row {
+  k: string;
+  r: number;
+  v: Bytes | null;
+}
+class VaultDB extends Dexie {
+  rows!: Store<Row, string>;
+  files!: Store<{ k: string; v: Bytes }, string>;
+  meta!: Store<{ key: string; value: any }, string>;
+  constructor() {
+    super('exfin-vault');
+    this.version(1).stores({ rows: 'k, r', files: 'k', meta: 'key' });
+  }
+}
+export const vault = new VaultDB();
+
+interface Lock {
+  salt: Bytes;
+  box: Bytes;
+}
+/** The account key, locked in one or more ways. `device` opens by itself; it goes away when app lock is on. */
+interface Locks {
+  device?: { key: CryptoKey; box: Bytes };
+  passphrase?: Lock;
+  finger?: Lock & { credential: Bytes };
+  words?: Lock;
+  lockAfter?: number;
+}
+const getLocks = async (): Promise<Locks | undefined> => (await vault.meta.get('locks'))?.value;
+const putLocks = (value: Locks) => vault.meta.put({ key: 'locks', value });
+
+let keys: Keys | null = null;
+export const currentKeys = (): Keys => {
+  if (!keys) throw new Error('ExFin is locked.');
+  return keys;
+};
+export const isOpen = () => !!keys;
+
+async function lockWith(kek: CryptoKey, account: Bytes, how: string) {
+  return seal(kek, account, `exfin/lock/${how}`);
+}
+const unlockWith = (kek: CryptoKey, box: Bytes, how: string) => open(kek, box, `exfin/lock/${how}`);
+
+/** Starts the vault. 'locked' means a passphrase, fingerprint or the words are needed first. */
+export async function start(): Promise<'open' | 'locked'> {
+  let locks = await getLocks();
+  if (!locks) {
+    if (await vault.rows.count())
+      throw new Error('The key to ExFin’s data on this device is missing. Restore a backup.');
+    const account = random(32),
+      key = await deviceKey();
+    locks = { device: { key, box: await lockWith(key, account, 'device') } };
+    await putLocks(locks);
+  }
+  if (!locks.device) return 'locked';
+  keys = await openKeys(await unlockWith(locks.device.key, locks.device.box, 'device'));
+  return 'open';
+}
+export class WrongLock extends Error {}
+
+export type Proof = { passphrase: string } | { words: string } | { finger: true };
+/** The account key itself. Held only for the moment it takes to open or re-lock. */
+async function accountKey(proof?: Proof): Promise<Bytes> {
+  const locks = await getLocks();
+  if (!locks) throw new Error('There is nothing to unlock on this device.');
+  if (!proof) {
+    if (!locks.device) throw new WrongLock('Enter your passphrase first.');
+    return unlockWith(locks.device.key, locks.device.box, 'device');
+  }
+  try {
+    if ('passphrase' in proof && locks.passphrase)
+      return await unlockWith(
+        await keyFromPassphrase(proof.passphrase.normalize('NFKC'), locks.passphrase.salt),
+        locks.passphrase.box,
+        'passphrase',
+      );
+    if ('words' in proof && locks.words)
+      return await unlockWith(
+        await keyFromSecret(await fromWords(proof.words), locks.words.salt, 'exfin/words'),
+        locks.words.box,
+        'words',
+      );
+    if ('finger' in proof && locks.finger)
+      return await unlockWith(await fingerKey(locks.finger.credential, locks.finger.salt), locks.finger.box, 'finger');
+  } catch (e) {
+    if (!(e instanceof DOMException) || e.name !== 'OperationError') throw e;
+  }
+  throw new WrongLock(
+    'words' in proof
+      ? 'These are not the recovery words for this device.'
+      : 'finger' in proof
+        ? 'That did not unlock ExFin. Use your passphrase.'
+        : 'That is not the right passphrase.',
+  );
+}
+export async function unlock(proof: Proof) {
+  keys = await openKeys(await accountKey(proof));
+}
+export function forgetKeys() {
+  keys = null;
+}
+
+/* ---------- App lock ---------- */
+export interface LockState {
+  on: boolean;
+  finger: boolean;
+  words: boolean;
+  lockAfter: number;
+}
+export async function lockState(): Promise<LockState> {
+  const l = await getLocks();
+  return { on: !!l && !l.device, finger: !!l?.finger, words: !!l?.words, lockAfter: l?.lockAfter ?? 5 };
+}
+/** Turns app lock on, or changes the passphrase. Any fingerprint set up before keeps working. */
+export async function setPassphrase(passphrase: string, proof?: Proof) {
+  const account = await accountKey(proof),
+    salt = random(16),
+    box = await lockWith(await keyFromPassphrase(passphrase.normalize('NFKC'), salt), account, 'passphrase');
+  const { device: _, ...locks } = (await getLocks())!;
+  if (!locks.words) throw new Error('Save your recovery words first. They are the way back in if you forget this.');
+  await putLocks({ ...locks, passphrase: { salt, box } });
+}
+export async function turnOffLock(proof: Proof) {
+  const account = await accountKey(proof),
+    key = await deviceKey(),
+    { passphrase: _, finger: __, ...locks } = (await getLocks())!;
+  await putLocks({ ...locks, device: { key, box: await lockWith(key, account, 'device') } });
+}
+export const setLockAfter = async (lockAfter: number) => putLocks({ ...(await getLocks())!, lockAfter });
+
+/* ---------- Fingerprint or face ---------- */
+/** Needs a browser that can give a secret along with the fingerprint check (WebAuthn PRF). */
+export async function fingerAvailable(): Promise<boolean> {
+  try {
+    return (
+      'PublicKeyCredential' in globalThis && (await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())
+    );
+  } catch {
+    return false;
+  }
+}
+async function fingerKey(id: Bytes, salt: Bytes): Promise<CryptoKey> {
+  const got = (await navigator.credentials.get({
+    publicKey: {
+      challenge: random(32),
+      allowCredentials: [{ type: 'public-key', id }],
+      userVerification: 'required',
+      extensions: { prf: { eval: { first: salt } } } as AuthenticationExtensionsClientInputs,
+    },
+  })) as PublicKeyCredential | null;
+  return fromFinger(got, salt);
+}
+async function fromFinger(got: PublicKeyCredential | null, salt: Bytes) {
+  const secret = (got?.getClientExtensionResults() as { prf?: { results?: { first?: BufferSource } } })?.prf?.results
+    ?.first;
+  if (!secret) throw new Error('This browser can’t unlock ExFin with a fingerprint or face. Use your passphrase.');
+  const bytes = new Uint8Array(secret instanceof ArrayBuffer ? secret : (secret as Uint8Array<ArrayBuffer>));
+  return keyFromSecret(bytes, salt, 'exfin/finger');
+}
+export async function addFinger(proof: Proof) {
+  const account = await accountKey(proof),
+    salt = random(32);
+  const made = (await navigator.credentials.create({
+    publicKey: {
+      challenge: random(32),
+      rp: { name: 'ExFin' },
+      user: { id: random(16), name: 'ExFin on this device', displayName: 'ExFin on this device' },
+      pubKeyCredParams: [
+        { type: 'public-key', alg: -7 },
+        { type: 'public-key', alg: -257 },
+      ],
+      authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
+      extensions: { prf: { eval: { first: salt } } } as AuthenticationExtensionsClientInputs,
+    },
+  })) as PublicKeyCredential | null;
+  if (!made) throw new Error('The fingerprint or face was not added.');
+  const credential = new Uint8Array(made.rawId),
+    kek = await fromFinger(made, salt).catch(() => fingerKey(credential, salt)), // some browsers need a second check
+    box = await lockWith(kek, account, 'finger');
+  await putLocks({ ...(await getLocks())!, finger: { credential, salt, box } });
+}
+export async function removeFinger() {
+  const { finger: _, ...locks } = (await getLocks())!;
+  await putLocks(locks);
+}
+
+/* ---------- Recovery words ---------- */
+/** Puts a lock on the account key that only these words open. Earlier backups still open with the earlier words. */
+export async function setWords(secret: Bytes, proof?: Proof) {
+  const account = await accountKey(proof),
+    salt = random(16),
+    box = await lockWith(await keyFromSecret(secret, salt, 'exfin/words'), account, 'words');
+  await putLocks({ ...(await getLocks())!, words: { salt, box } });
+}
+/** The account key as locked by the words. Goes into each backup, so the words alone can open it. */
+export const wordsLock = async (): Promise<Lock | undefined> => (await getLocks())?.words;
+export const openWordsLock = async (secret: Bytes, lock: Lock) =>
+  openKeys(await unlockWith(await keyFromSecret(secret, lock.salt, 'exfin/words'), lock.box, 'words'));
+export { toWords };
+
+/** Removes the data and every lock on it. What is left in storage cannot be read without the key. */
+export async function destroy() {
+  await vault.transaction('rw', vault.rows, vault.files, vault.meta, () =>
+    Promise.all([vault.rows.clear(), vault.files.clear(), vault.meta.clear()]),
+  );
+  keys = null;
+}

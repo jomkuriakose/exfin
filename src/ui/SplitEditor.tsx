@@ -1,8 +1,9 @@
+import { ensurePerson } from '../data/actions';
 import { useRef, useState } from 'react';
 import { ME, type ID, type SplitItem, type SplitMode } from '../lib/types';
 import { computeSplit, type SplitResult } from '../lib/split';
 import { fmt, rescale } from '../lib/money';
-import { Amount, ensurePerson, fail, Icon, personName, Seg, useData } from './common';
+import { Amount, fail, Icon, personName, Seg, useData } from './common';
 
 export interface SplitState {
   groupId?: ID;

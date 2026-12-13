@@ -233,9 +233,9 @@ test('tag split, repeat, receipt', async ({ page }) => {
     page.evaluate(
       () =>
         new Promise<number>(r => {
-          const o = indexedDB.open('exfin');
+          const o = indexedDB.open('exfin-vault');
           o.onsuccess = () => {
-            const q = o.result.transaction('attachments').objectStore('attachments').count();
+            const q = o.result.transaction('files').objectStore('files').count();
             q.onsuccess = () => {
               o.result.close();
               r(q.result);
@@ -243,6 +243,7 @@ test('tag split, repeat, receipt', async ({ page }) => {
           };
         }),
     );
+  expect(await left()).toBe(1);
   await page.reload();
   await expect.poll(left).toBe(0);
 });

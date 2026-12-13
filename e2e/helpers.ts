@@ -74,6 +74,7 @@ export async function addAccount(p: Page, name: string, balance: string, o: { ty
   await d.getByLabel(/Balance when you start|Amount owed|Current value/).fill(balance);
   await d.getByRole('button', { name: 'Add account' }).click();
   await expect(d).toBeHidden();
+  await p.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
 }
 export async function newTx(p: Page, type?: string) {
   await p.getByRole('button', { name: 'Add transaction' }).filter({ visible: true }).first().click();
@@ -229,6 +230,83 @@ export async function restore(p: Page, doc: object) {
   await expect(p.getByText('Backup restored.')).toBeVisible();
   await expect(dlg(p)).toBeHidden();
 }
+/** Reads the twelve words on screen, then answers the check. */
+export async function takeWords(p: Page): Promise<string> {
+  const d = dlg(p);
+  await expect(d.locator('.words li')).toHaveCount(12);
+  const words = await d.locator('.words li').allTextContents();
+  await d.getByRole('button', { name: 'I’ve written them down' }).click();
+  for (const box of await d.getByLabel(/^Word \d+$/).all()) {
+    const n = /\d+/.exec((await box.evaluate(e => e.closest('label,.field')!.textContent)) ?? '')![0];
+    await box.fill(words[Number(n) - 1]);
+  }
+  await d.getByRole('button', { name: 'Save', exact: true }).click();
+  return words.join(' ');
+}
+export async function getWords(p: Page) {
+  await open(p, 'security');
+  await p.getByRole('button', { name: 'Get my recovery words' }).click();
+  const words = await takeWords(p);
+  await expect(dlg(p)).toBeHidden();
+  return words;
+}
+/** Leaves data the way version 1.0 stored it, before ExFin is opened. */
+export async function oldVersion(p: Page, tables: Record<string, any[]>) {
+  await p.goto('/icon.svg');
+  await p.evaluate(
+    tables =>
+      new Promise<void>((done, failed) => {
+        const o = indexedDB.open('exfin', 10);
+        o.onupgradeneeded = () => {
+          for (const t of Object.keys(tables))
+            o.result.createObjectStore(t, { keyPath: 'id' }).createIndex('date', 'date');
+          o.result.createObjectStore('local', { keyPath: 'key' }).put({ key: 'frequency', value: 'daily' });
+        };
+        o.onerror = () => failed(o.error);
+        o.onsuccess = () => {
+          const t = o.result.transaction(Object.keys(tables), 'readwrite');
+          for (const [k, rows] of Object.entries(tables)) for (const r of rows) t.objectStore(k).put(r);
+          t.oncomplete = () => {
+            o.result.close();
+            done();
+          };
+        };
+      }),
+    tables,
+  );
+}
+/** Everything the browser has stored for ExFin, as text. */
+export const onDisk = (p: Page) =>
+  p.evaluate(async () => {
+    const out: string[] = [JSON.stringify({ ...localStorage }), JSON.stringify({ ...sessionStorage })];
+    const walk = (v: unknown): void => {
+      if (v instanceof ArrayBuffer) v = new Uint8Array(v);
+      if (v instanceof Uint8Array) {
+        let s = '';
+        for (let i = 0; i < v.length; i += 8192) s += String.fromCharCode(...v.subarray(i, i + 8192));
+        out.push(s);
+      } else if (v && typeof v === 'object' && !(v instanceof CryptoKey)) Object.entries(v).flat().forEach(walk);
+      else out.push(String(v));
+    };
+    for (const name of ['exfin', 'exfin-vault'])
+      await new Promise<void>(done => {
+        const o = indexedDB.open(name);
+        o.onsuccess = () => {
+          const stores = [...o.result.objectStoreNames];
+          if (!stores.length) return (o.result.close(), done());
+          const t = o.result.transaction(stores);
+          for (const s of stores) {
+            const q = t.objectStore(s).getAll();
+            q.onsuccess = () => walk(q.result);
+          }
+          t.oncomplete = () => {
+            o.result.close();
+            done();
+          };
+        };
+      });
+    return out.join('\n');
+  });
 export const PAGES = [
   'home',
   'transactions',
@@ -248,12 +326,13 @@ export const PAGES = [
   'tags',
   'import',
   'backup',
+  'security',
   'settings',
   'more',
 ];
 
 /** Clicks a download button and returns the saved file. Playwright can't see downloads on a device, so there it copies the new file out of Downloads. */
-export async function download(p: Page, button: Locator): Promise<{ name: string; path: string }> {
+export async function download(p: Page, button: Pick<Locator, 'click'>): Promise<{ name: string; path: string }> {
   if (!onDevice(test.info().project.name)) {
     const e = p.waitForEvent('download');
     await button.click();

@@ -1,0 +1,313 @@
+/**
+ * The only way to read or save ExFin's data.
+ *
+ * Records are decrypted once, when ExFin opens, and kept in memory. A change runs against that copy, is
+ * encrypted, and is then written in one step: all of it, or none of it.
+ *
+ * Encryption must finish BEFORE the database transaction opens. A transaction ends by itself while it waits
+ * for anything else, so encrypting inside one would lose data. That is why `change` takes a plain function.
+ */
+import { useSyncExternalStore } from 'react';
+import type { Attachment, Data, Settings } from '../lib/types';
+import { hiddenName, open, seal, text, type Bytes } from '../crypto/box';
+import { currentKeys, destroy, isOpen, vault, type Row } from './vault';
+
+/** In backups. `device` is for this device only: the Google connection and backup times. */
+export const TABLES = [
+  'accounts',
+  'transactions',
+  'people',
+  'groups',
+  'tags',
+  'budgets',
+  'recurring',
+  'rules',
+  'holdings',
+  'attachments',
+  'settings',
+] as const;
+interface DeviceRow {
+  id: string;
+  value: unknown;
+}
+export interface Records {
+  accounts: Data['accounts'][number];
+  transactions: Data['transactions'][number];
+  people: Data['people'][number];
+  groups: Data['groups'][number];
+  tags: Data['tags'][number];
+  budgets: Data['budgets'][number];
+  recurring: Data['recurring'][number];
+  rules: Data['rules'][number];
+  holdings: Data['holdings'][number];
+  attachments: Attachment;
+  settings: Settings;
+  device: DeviceRow;
+}
+export type Table = keyof Records;
+const ALL: Table[] = [...TABLES, 'device'];
+export const uid = () => crypto.randomUUID();
+export const DEFAULT_SETTINGS: Settings = {
+  id: 'main',
+  baseCurrency: 'USD',
+  rates: {},
+  weekStart: 0,
+  monthStart: 1,
+  theme: 'auto',
+  bigTx: 0,
+  lowBalance: 0,
+};
+
+/* ---------- What is in memory ---------- */
+export interface Snapshot extends Data {
+  ready: boolean;
+  device: Record<string, any>;
+  /** Records that could not be decrypted. */
+  unreadable: number;
+}
+type Maps = { [T in Table]: Map<string, Records[T]> };
+const empty = () => Object.fromEntries(ALL.map(t => [t, new Map()])) as unknown as Maps;
+let maps = empty(),
+  names = new Map<string, [Table, string]>(), // stored name -> record
+  seen = 0,
+  unreadable = new Set<string>();
+
+const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+const SORT: { [T in Table]?: (a: Records[T], b: Records[T]) => number } = {
+  accounts: (a, b) => a.order - b.order,
+  transactions: (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.createdAt - a.createdAt),
+  people: byName,
+  groups: byName,
+  tags: byName,
+  rules: (a, b) => a.order - b.order,
+};
+/** Lists of tables that did not change are reused, so screens only redo the work they need. */
+function build(changed: Iterable<Table> = ALL, old?: Snapshot): Snapshot {
+  const next = { ...old, unreadable: unreadable.size } as Snapshot;
+  for (const t of changed) {
+    const rows = [...(maps[t] as Map<string, any>).values()];
+    if (t === 'settings') {
+      next.settings = { ...DEFAULT_SETTINGS, ...rows[0] };
+      next.ready = rows.length > 0;
+    } else if (t === 'device') next.device = Object.fromEntries(rows.map((r: DeviceRow) => [r.id, r.value]));
+    else if (t !== 'attachments') (next as any)[t] = SORT[t] ? rows.sort(SORT[t] as any) : rows;
+  }
+  return next;
+}
+let snapshot = build();
+const listeners = new Set<() => void>();
+const publish = (changed: Iterable<Table>) => {
+  snapshot = build(changed, snapshot);
+  listeners.forEach(f => f());
+};
+export const getData = () => snapshot;
+const subscribe = (f: () => void) => {
+  listeners.add(f);
+  return () => void listeners.delete(f);
+};
+export const useStore = () => useSyncExternalStore(subscribe, getData);
+
+/* ---------- One change at a time, across all open tabs ---------- */
+let queue: Promise<unknown> = Promise.resolve();
+export function exclusive<T>(work: () => Promise<T>): Promise<T> {
+  const run = () => (globalThis.navigator?.locks ? navigator.locks.request('exfin-vault', work) : work()) as Promise<T>;
+  const result = queue.then(run, run);
+  queue = result.catch(() => {});
+  return result;
+}
+const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('exfin-vault');
+(channel as unknown as { unref?: () => void } | null)?.unref?.(); // lets the test runner exit
+if (channel)
+  channel.onmessage = e => {
+    if (e.data === 'erased') globalThis.location?.reload?.();
+    else if (isOpen()) void refresh().catch(() => {});
+  };
+
+/* ---------- Reading ---------- */
+const decoder = new TextDecoder();
+/** Padding hides the exact length. JSON allows spaces at the end. */
+const pad = (s: string) => {
+  const bytes = text(s),
+    out = new Uint8Array(Math.ceil((bytes.length + 1) / 128) * 128).fill(32);
+  out.set(bytes);
+  return out;
+};
+async function take(rows: Row[]): Promise<Set<Table>> {
+  const { data } = currentKeys(),
+    changed = new Set<Table>();
+  const opened = await Promise.all(
+    rows.map(async row => {
+      if (!row.v) return null;
+      try {
+        return JSON.parse(decoder.decode(await open(data, row.v, row.k))) as { t: Table; d: any };
+      } catch {
+        return undefined;
+      }
+    }),
+  );
+  rows.forEach((row, i) => {
+    const rec = opened[i];
+    seen = Math.max(seen, row.r);
+    unreadable.delete(row.k);
+    if (rec === undefined) unreadable.add(row.k);
+    else if (rec) {
+      names.set(row.k, [rec.t, rec.d.id]);
+      (maps[rec.t] as Map<string, any>)?.set(rec.d.id, rec.d);
+      changed.add(rec.t);
+    } else {
+      const [t, id] = names.get(row.k) ?? [];
+      if (t) {
+        maps[t].delete(id!);
+        changed.add(t);
+      }
+    }
+  });
+  return changed;
+}
+/** Reads everything. Call once the vault is open. */
+export async function load() {
+  maps = empty();
+  names = new Map();
+  unreadable = new Set();
+  seen = 0;
+  await exclusive(async () => {
+    await take(await vault.rows.toArray());
+    publish(ALL);
+  });
+}
+async function catchUp() {
+  const rows = await vault.rows.where('r').above(seen).toArray();
+  if (rows.length) publish(await take(rows));
+}
+/** Picks up changes made in other tabs. */
+export const refresh = () => exclusive(catchUp);
+
+/* ---------- Changing ---------- */
+type Op = { t: Table; id: string; rec: unknown | null };
+export class Writer {
+  readonly ops = new Map<string, Op>();
+  readonly files = new Map<string, Bytes | null>();
+  get<T extends Table>(t: T, id: string): Records[T] | undefined {
+    const op = this.ops.get(`${t}/${id}`);
+    return op ? ((op.rec as Records[T]) ?? undefined) : maps[t].get(id);
+  }
+  all<T extends Table>(t: T): Records[T][] {
+    const out = new Map(maps[t]) as Map<string, Records[T]>;
+    for (const op of this.ops.values())
+      if (op.t === t) op.rec ? out.set(op.id, op.rec as Records[T]) : out.delete(op.id);
+    return [...out.values()];
+  }
+  put<T extends Table>(t: T, ...recs: Records[T][]) {
+    // A copy, in exactly the form it will have when read back.
+    for (const r of recs) this.ops.set(`${t}/${r.id}`, { t, id: r.id, rec: JSON.parse(JSON.stringify(r)) });
+  }
+  update<T extends Table>(t: T, id: string, patch: Partial<Records[T]>) {
+    const r = this.get(t, id);
+    if (r) this.put(t, { ...r, ...patch });
+  }
+  /** Runs `fn` on a copy of every record and saves those it altered. */
+  edit<T extends Table>(t: T, fn: (r: Records[T]) => void) {
+    for (const r of this.all(t)) {
+      const copy = structuredClone(r);
+      fn(copy);
+      if (JSON.stringify(copy) !== JSON.stringify(r)) this.put(t, copy);
+    }
+  }
+  remove(t: Table, ...ids: string[]) {
+    for (const id of ids) this.ops.set(`${t}/${id}`, { t, id, rec: null });
+  }
+  clear(t: Table) {
+    this.remove(t, ...this.all(t).map(r => r.id));
+  }
+  putFile(name: string, bytes: Bytes) {
+    this.files.set(name, bytes);
+  }
+  removeFile(name: string) {
+    this.files.set(name, null);
+  }
+}
+/**
+ * Makes a change. `work` sees the latest data, including other tabs' changes, and nothing can come in between.
+ * It must not wait for anything: read files and passwords before calling this.
+ */
+export function change<R>(work: (w: Writer) => R extends Promise<unknown> ? never : R): Promise<R> {
+  return exclusive(async () => {
+    await catchUp();
+    const w = new Writer(),
+      result = work(w);
+    if ((result as unknown) instanceof Promise) throw new Error('A change must not wait for anything.');
+    await commit(w);
+    return result;
+  });
+}
+async function commit(w: Writer) {
+  if (!w.ops.size && !w.files.size) return;
+  // Something new to back up.
+  if ([...w.ops.values()].some(o => o.t !== 'device')) w.put('device', { id: 'changedAt', value: Date.now() });
+  const { data, index } = currentKeys(),
+    ops = [...w.ops.values()].filter(o => o.rec || maps[o.t].has(o.id));
+  const rows = await Promise.all(
+    ops.map(async o => {
+      const k = await hiddenName(index, `${o.t}/${o.id}`);
+      return { k, r: 0, v: o.rec ? await seal(data, pad(JSON.stringify({ t: o.t, d: o.rec })), k) : null };
+    }),
+  );
+  const files = await Promise.all(
+    [...w.files].map(async ([name, bytes]) => {
+      const k = await hiddenName(index, `file/${name}`);
+      return { k, v: bytes && (await seal(data, bytes, k)) };
+    }),
+  );
+  const rev = await vault.transaction('rw', vault.rows, vault.files, vault.meta, async () => {
+    const r = ((await vault.meta.get('rev'))?.value ?? 0) + 1;
+    await vault.meta.put({ key: 'rev', value: r });
+    await vault.rows.bulkPut(rows.map(x => ({ ...x, r })));
+    await vault.files.bulkPut(files.filter(f => f.v) as { k: string; v: Bytes }[]);
+    await vault.files.bulkDelete(files.filter(f => !f.v).map(f => f.k));
+    return r;
+  });
+  seen = rev;
+  const changed = new Set<Table>();
+  ops.forEach((o, i) => {
+    names.set(rows[i].k, [o.t, o.id]);
+    if (o.rec) (maps[o.t] as Map<string, any>).set(o.id, o.rec);
+    else maps[o.t].delete(o.id);
+    changed.add(o.t);
+  });
+  publish(changed);
+  channel?.postMessage(rev);
+}
+/** Shorthand for the commonest changes. */
+export const put = <T extends Table>(t: T, ...recs: Records[T][]) => change(w => void w.put(t, ...recs));
+export const update = <T extends Table>(t: T, id: string, patch: Partial<Records[T]>) =>
+  change(w => void w.update(t, id, patch));
+export const remove = (t: Table, ...ids: string[]) => change(w => void w.remove(t, ...ids));
+export const records = <T extends Table>(t: T): Records[T][] => [...maps[t].values()] as Records[T][];
+
+/** Files are read when needed, not kept in memory. */
+export async function readFile(name: string): Promise<Bytes | null> {
+  const { data, index } = currentKeys(),
+    k = await hiddenName(index, `file/${name}`),
+    f = await vault.files.get(k);
+  return f ? open(data, f.v, k) : null;
+}
+/** Values for this device only. Never in a backup. */
+export const local = {
+  get: async <T>(key: string) => maps.device.get(key)?.value as T | undefined,
+  set: (key: string, value: unknown) => put('device', { id: key, value }),
+  del: (...keys: string[]) => remove('device', ...keys),
+};
+/** Deletes everything, keys included. Other open tabs start over. */
+export async function erase() {
+  await exclusive(destroy);
+  maps = empty();
+  publish(ALL);
+  channel?.postMessage('erased');
+}
+/** Takes the readable copy out of memory. */
+export function forget() {
+  maps = empty();
+  names = new Map();
+  seen = 0;
+  publish(ALL);
+}

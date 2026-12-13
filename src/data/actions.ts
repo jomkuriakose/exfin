@@ -1,0 +1,103 @@
+/** Changes that involve more than one record. */
+import type { ID } from '../lib/types';
+import { dueDates, recurringTx } from '../lib/planning';
+import { change, getData, records, uid } from './store';
+
+/** Name of the file that holds a receipt. */
+export const receipt = (id: ID) => `receipt/${id}`;
+
+/** Posts an occurrence once. The id comes from the series and date, so a second tab cannot double it. */
+export const postOccurrence = (id: string, date: string, add: boolean) =>
+  change(w => {
+    const r = w.get('recurring', id);
+    if (!r || (r.doneThrough && r.doneThrough >= date)) return;
+    if (add) w.put('transactions', recurringTx(r, date));
+    w.update('recurring', id, { doneThrough: date });
+  });
+export async function postDue() {
+  if (!getData().recurring.some(r => r.autoAdd && dueDates(r).length)) return;
+  await change(w => {
+    for (const r of w.all('recurring'))
+      if (r.autoAdd)
+        for (const date of dueDates(r)) {
+          w.put('transactions', recurringTx(r, date));
+          w.update('recurring', r.id, { doneThrough: date });
+        }
+  });
+}
+/** Drops receipts nothing points to any more. Runs at start-up, once an Undo is no longer on offer. */
+export async function cleanReceipts() {
+  if (!records('attachments').length) return;
+  await change(w => {
+    const used = new Set(
+      [...w.all('transactions'), ...w.all('recurring').map(r => r.template)].map(t => t.attachmentId),
+    );
+    for (const a of w.all('attachments'))
+      if (!used.has(a.id)) {
+        w.remove('attachments', a.id);
+        w.removeFile(receipt(a.id));
+      }
+  });
+}
+export const deleteTag = (id: ID) =>
+  change(w => {
+    const tag = w.get('tags', id);
+    w.edit('tags', t => {
+      if (t.parentId === id) t.parentId = tag?.parentId;
+    });
+    const strip = (t: { tags: ID[]; tagSplits?: { tagId: ID }[] }) => {
+      t.tags = t.tags.filter(x => x !== id);
+      if (t.tagSplits?.some(x => x.tagId === id)) {
+        t.tags = [...new Set(t.tagSplits.map(x => x.tagId).filter(x => x !== id))];
+        delete t.tagSplits;
+      }
+    };
+    w.edit('transactions', strip);
+    w.edit('recurring', r => strip(r.template));
+    w.remove(
+      'budgets',
+      ...w
+        .all('budgets')
+        .filter(b => b.tagId === id)
+        .map(b => b.id),
+    );
+    w.edit('rules', r => {
+      for (const a of r.actions)
+        if (a.kind === 'addTags')
+          a.value = a.value
+            .split(',')
+            .filter(x => x !== id)
+            .join(',');
+    });
+    w.remove('tags', id);
+  });
+
+export const normalTag = (s: string) =>
+  s
+    .split('/')
+    .map(x => x.trim())
+    .filter(Boolean)
+    .join(' / ');
+/** Finds or creates a tag from a path such as "Food / Lunch". */
+export const ensureTag = (path: string): Promise<ID> =>
+  change(w => {
+    let parentId: ID | undefined;
+    for (const name of normalTag(path).split(' / ')) {
+      const hit = w
+        .all('tags')
+        .find(t => t.name.toLowerCase() === name.toLowerCase() && (t.parentId ?? undefined) === parentId);
+      const id = hit?.id ?? uid();
+      if (!hit) w.put('tags', { id, name, parentId });
+      parentId = id;
+    }
+    return parentId!;
+  });
+export const ensurePerson = (name: string): Promise<ID> =>
+  change(w => {
+    const n = name.trim(),
+      hit = w.all('people').find(p => p.name.toLowerCase() === n.toLowerCase()),
+      id = hit?.id ?? uid();
+    if (!hit) w.put('people', { id, name: n });
+    else if (hit.archived) w.update('people', id, { archived: false });
+    return id;
+  });

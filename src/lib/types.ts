@@ -119,12 +119,11 @@ export interface Holding {
   price: number;
   cost: number;
 }
+/** The file itself is stored apart, and read only when needed. */
 export interface Attachment {
   id: ID;
   name: string;
   mime: string;
-  /** Bytes, because Safari can refuse to store Blobs. `blob` is how early versions saved it. */ bytes?: ArrayBuffer;
-  blob?: Blob;
 }
 export interface PlanEvent {
   name: string;
