@@ -1,6 +1,18 @@
 import type { Budget, Data, Holding, ID, Plan, Recurring, Tx } from './types';
 import { addDays, daysBetween, iso, occurrences, parse, periodRange, today, type Range } from './dates';
-import { accountDelta, balances, inRange, isLiquid, lines, netWorth, subtree, sumLines, tagPath, toBase, type Line } from './ledger';
+import {
+  accountDelta,
+  balances,
+  inRange,
+  isLiquid,
+  lines,
+  netWorth,
+  subtree,
+  sumLines,
+  tagPath,
+  toBase,
+  type Line,
+} from './ledger';
 
 /* ---------- Budgets ---------- */
 export function budgetMatcher(b: Budget, d: Data) {
@@ -8,17 +20,35 @@ export function budgetMatcher(b: Budget, d: Data) {
   const set = subtree(d.tags, b.tagId);
   return (l: Line) => l.tags.some(t => set.has(t));
 }
-export interface BudgetStatus { range: Range; used: number; carry: number; limit: number; left: number; pct: number }
+export interface BudgetStatus {
+  range: Range;
+  used: number;
+  carry: number;
+  limit: number;
+  left: number;
+  pct: number;
+}
 export function budgetStatus(b: Budget, d: Data, date = today()): BudgetStatus {
-  const match = budgetMatcher(b, d), s = d.settings;
-  const usedIn = (r: Range) => sumLines(d.transactions.filter(t => inRange(t, r)), b.kind, s, match);
+  const match = budgetMatcher(b, d),
+    s = d.settings;
+  const usedIn = (r: Range) =>
+    sumLines(
+      d.transactions.filter(t => inRange(t, r)),
+      b.kind,
+      s,
+      match,
+    );
   const range = periodRange(b.period, date, s);
   let carry = 0;
   if (b.rollover) {
     let r = periodRange(b.period, b.startDate, s);
-    for (let i = 0; r.from < range.from && i < 600; i++) { carry += b.amount - usedIn(r); r = periodRange(b.period, addDays(r.to, 1), s); }
+    for (let i = 0; r.from < range.from && i < 600; i++) {
+      carry += b.amount - usedIn(r);
+      r = periodRange(b.period, addDays(r.to, 1), s);
+    }
   }
-  const used = usedIn(range), limit = b.amount + carry;
+  const used = usedIn(range),
+    limit = b.amount + carry;
   return { range, used, carry, limit, left: limit - used, pct: limit > 0 ? used / limit : used > 0 ? Infinity : 0 };
 }
 /** Budgets not already covered by a wider budget, so totals do not count the same money twice. */
@@ -26,37 +56,72 @@ export function topBudgets(d: Data, kind: 'expense' | 'income') {
   const all = d.budgets.filter(b => b.kind === kind);
   const whole = all.find(b => !b.tagId);
   if (whole) return [whole];
-  return all.filter((b, i) => !all.some((o, j) => j !== i && (o.tagId === b.tagId ? j < i : subtree(d.tags, o.tagId!).has(b.tagId!))));
+  return all.filter(
+    (b, i) => !all.some((o, j) => j !== i && (o.tagId === b.tagId ? j < i : subtree(d.tags, o.tagId!).has(b.tagId!))),
+  );
 }
-export const monthly = (b: Budget) => Math.round(b.amount * (b.period === 'week' ? 52 / 12 : b.period === 'year' ? 1 / 12 : 1));
+export const monthly = (b: Budget) =>
+  Math.round(b.amount * (b.period === 'week' ? 52 / 12 : b.period === 'year' ? 1 / 12 : 1));
 
 /** Income in the period: what has arrived, and what repeating transactions will still bring. */
 export function periodIncome(d: Data, r: Range, now = today()) {
-  const s = d.settings, inPeriod = d.transactions.filter(t => inRange(t, r));
-  const received = sumLines(inPeriod.filter(t => t.date <= now), 'income', s);
-  const booked = sumLines(inPeriod.filter(t => t.date > now), 'income', s);
-  const repeating = d.recurring.flatMap(x => dueDates(x, r.to).filter(date => date >= r.from).map(date => recurringTx(x, date)));
+  const s = d.settings,
+    inPeriod = d.transactions.filter(t => inRange(t, r));
+  const received = sumLines(
+    inPeriod.filter(t => t.date <= now),
+    'income',
+    s,
+  );
+  const booked = sumLines(
+    inPeriod.filter(t => t.date > now),
+    'income',
+    s,
+  );
+  const repeating = d.recurring.flatMap(x =>
+    dueDates(x, r.to)
+      .filter(date => date >= r.from)
+      .map(date => recurringTx(x, date)),
+  );
   return { received, expected: booked + sumLines(repeating, 'income', s) };
 }
 
 /* ---------- Repeating ---------- */
-export const dueDates = (r: Recurring, to = today()) => occurrences(r, r.doneThrough ? addDays(r.doneThrough, 1) : r.startDate, to);
+export const dueDates = (r: Recurring, to = today()) =>
+  occurrences(r, r.doneThrough ? addDays(r.doneThrough, 1) : r.startDate, to);
 export const nextDate = (r: Recurring) => {
   const from = r.doneThrough ? addDays(r.doneThrough, 1) : r.startDate;
   return occurrences(r, from, addDays(from, 800))[0];
 };
-export const recurringTx = (r: Recurring, date: string): Tx =>
-  ({ ...structuredClone(r.template), id: `rec-${r.id}-${date}`, date, recurringId: r.id, createdAt: Date.now() });
+export const recurringTx = (r: Recurring, date: string): Tx => ({
+  ...structuredClone(r.template),
+  id: `rec-${r.id}-${date}`,
+  date,
+  recurringId: r.id,
+  createdAt: Date.now(),
+});
 
 /* ---------- Forecast ---------- */
-export interface ForecastEvent { date: string; label: string; amount: number }
-export interface Warning { accountId: ID; date: string; balance: number }
+export interface ForecastEvent {
+  date: string;
+  label: string;
+  amount: number;
+}
+export interface Warning {
+  accountId: ID;
+  date: string;
+  balance: number;
+}
 export function forecast(d: Data, days: number, now = today()) {
-  const end = addDays(now, days), s = d.settings;
-  const accts = d.accounts.filter(isLiquid), start = balances(d, now);
-  const perDay: Record<string, number> = {}, acctMoves: Record<ID, Record<string, number>> = {};
+  const end = addDays(now, days),
+    s = d.settings;
+  const accts = d.accounts.filter(isLiquid),
+    start = balances(d, now);
+  const perDay: Record<string, number> = {},
+    acctMoves: Record<ID, Record<string, number>> = {};
   const events: ForecastEvent[] = [];
-  const bump = (date: string, n: number) => { perDay[date] = (perDay[date] ?? 0) + n; };
+  const bump = (date: string, n: number) => {
+    perDay[date] = (perDay[date] ?? 0) + n;
+  };
   const apply = (tx: Tx, date: string) => {
     let total = 0;
     for (const a of accts) {
@@ -70,26 +135,48 @@ export function forecast(d: Data, days: number, now = today()) {
   };
   for (const tx of d.transactions) if (tx.date > now && tx.date <= end) apply(tx, tx.date);
   const reminders: Tx[] = [];
-  for (const r of d.recurring) for (const date of dueDates(r, end)) {
-    const tx = { ...recurringTx(r, date), date: date < now ? now : date };
-    reminders.push(tx); apply(tx, tx.date);
-  }
-  // What is left in each budget, spread over the rest of its period. Reminders already cover part of it.
-  for (const kind of ['expense', 'income'] as const) for (const b of topBudgets(d, kind)) {
-    const match = budgetMatcher(b, d);
-    let r = periodRange(b.period, addDays(now, 1), s);
-    while (r.from <= end) {
-      const known = sumLines([...d.transactions, ...reminders].filter(t => inRange(t, r)), kind, s, match);
-      const from = r.from > now ? r.from : addDays(now, 1), n = daysBetween(from, r.to) + 1, left = Math.max(0, b.amount - known);
-      if (left) {
-        let seen = 0;
-        for (let i = 0; i < n; i++) { const upto = Math.round(left * (i + 1) / n), date = addDays(from, i); if (date <= end) bump(date, (upto - seen) * (kind === 'expense' ? -1 : 1)); seen = upto; }
-        if (r.to <= end) events.push({ date: r.to, label: `${b.tagId ? tagPath(d.tags, b.tagId) : 'All'} budget (remaining)`, amount: kind === 'expense' ? -left : left });
-      }
-      r = periodRange(b.period, addDays(r.to, 1), s);
+  for (const r of d.recurring)
+    for (const date of dueDates(r, end)) {
+      const tx = { ...recurringTx(r, date), date: date < now ? now : date };
+      reminders.push(tx);
+      apply(tx, tx.date);
     }
-  }
-  const bal = { ...start }, warnings: Warning[] = [], warned = new Set<ID>();
+  // What is left in each budget, spread over the rest of its period. Reminders already cover part of it.
+  for (const kind of ['expense', 'income'] as const)
+    for (const b of topBudgets(d, kind)) {
+      const match = budgetMatcher(b, d);
+      let r = periodRange(b.period, addDays(now, 1), s);
+      while (r.from <= end) {
+        const known = sumLines(
+          [...d.transactions, ...reminders].filter(t => inRange(t, r)),
+          kind,
+          s,
+          match,
+        );
+        const from = r.from > now ? r.from : addDays(now, 1),
+          n = daysBetween(from, r.to) + 1,
+          left = Math.max(0, b.amount - known);
+        if (left) {
+          let seen = 0;
+          for (let i = 0; i < n; i++) {
+            const upto = Math.round((left * (i + 1)) / n),
+              date = addDays(from, i);
+            if (date <= end) bump(date, (upto - seen) * (kind === 'expense' ? -1 : 1));
+            seen = upto;
+          }
+          if (r.to <= end)
+            events.push({
+              date: r.to,
+              label: `${b.tagId ? tagPath(d.tags, b.tagId) : 'All'} budget (remaining)`,
+              amount: kind === 'expense' ? -left : left,
+            });
+        }
+        r = periodRange(b.period, addDays(r.to, 1), s);
+      }
+    }
+  const bal = { ...start },
+    warnings: Warning[] = [],
+    warned = new Set<ID>();
   let total = accts.reduce((a, x) => a + toBase(start[x.id], x.currency, s), 0);
   const points: { date: string; value: number }[] = [];
   for (let i = 0; i <= days; i++) {
@@ -97,12 +184,21 @@ export function forecast(d: Data, days: number, now = today()) {
     for (const a of accts) {
       bal[a.id] += acctMoves[a.id]?.[date] ?? 0;
       if (i && a.apy && bal[a.id] > 0 && addDays(date, 1).endsWith('-01')) {
-        const interest = Math.round(bal[a.id] * a.apy / 1200);
-        bal[a.id] += interest; bump(date, toBase(interest, a.currency, s));
+        const interest = Math.round((bal[a.id] * a.apy) / 1200);
+        bal[a.id] += interest;
+        bump(date, toBase(interest, a.currency, s));
       }
-      const floor = a.type === 'credit' ? (a.creditLimit ? -a.creditLimit : -Infinity) : a.lowAlert ?? (a.currency === s.baseCurrency ? s.lowBalance : 0);
+      const floor =
+        a.type === 'credit'
+          ? a.creditLimit
+            ? -a.creditLimit
+            : -Infinity
+          : (a.lowAlert ?? (a.currency === s.baseCurrency ? s.lowBalance : 0));
       // Only warn about a drop that is coming, not a balance that is already low today.
-      if (bal[a.id] < floor && start[a.id] >= floor && !warned.has(a.id)) { warned.add(a.id); warnings.push({ accountId: a.id, date, balance: bal[a.id] }); }
+      if (bal[a.id] < floor && start[a.id] >= floor && !warned.has(a.id)) {
+        warned.add(a.id);
+        warnings.push({ accountId: a.id, date, balance: bal[a.id] });
+      }
     }
     total += perDay[date] ?? 0;
     points.push({ date, value: total });
@@ -111,19 +207,31 @@ export function forecast(d: Data, days: number, now = today()) {
 }
 
 /* ---------- Insights ---------- */
-export interface Slice { tagId: ID | null; amount: number }
+export interface Slice {
+  tagId: ID | null;
+  amount: number;
+}
 /** Totals by the direct children of `parent` (top level when null). */
 export function breakdown(txs: Tx[], d: Data, kind: 'expense' | 'income', parent: ID | null = null): Slice[] {
   const out = new Map<ID | null, number>();
   const byId = new Map(d.tags.map(t => [t.id, t]));
-  for (const tx of txs) for (const l of lines(tx, kind, d.settings)) {
-    const chain: ID[] = [];
-    for (let t = byId.get(l.tags[0]); t && chain.length < 10; t = t.parentId ? byId.get(t.parentId) : undefined) chain.unshift(t.id);
-    let key: ID | null = chain[0] ?? null;
-    if (parent) { const i = chain.indexOf(parent); if (i < 0) continue; key = chain[i + 1] ?? parent; }
-    out.set(key, (out.get(key) ?? 0) + l.amount);
-  }
-  return [...out].map(([tagId, amount]) => ({ tagId, amount })).filter(s => s.amount).sort((a, b) => b.amount - a.amount);
+  for (const tx of txs)
+    for (const l of lines(tx, kind, d.settings)) {
+      const chain: ID[] = [];
+      for (let t = byId.get(l.tags[0]); t && chain.length < 10; t = t.parentId ? byId.get(t.parentId) : undefined)
+        chain.unshift(t.id);
+      let key: ID | null = chain[0] ?? null;
+      if (parent) {
+        const i = chain.indexOf(parent);
+        if (i < 0) continue;
+        key = chain[i + 1] ?? parent;
+      }
+      out.set(key, (out.get(key) ?? 0) + l.amount);
+    }
+  return [...out]
+    .map(([tagId, amount]) => ({ tagId, amount }))
+    .filter(s => s.amount)
+    .sort((a, b) => b.amount - a.amount);
 }
 /** Previous period, cut to the same number of elapsed days when the current one is still running. */
 export function comparable(cur: Range, prev: Range, now = today()): Range {
@@ -134,17 +242,30 @@ export function comparable(cur: Range, prev: Range, now = today()): Range {
 export function movers(cur: Slice[], prev: Slice[]) {
   const ids = new Set([...cur, ...prev].map(s => s.tagId));
   const get = (a: Slice[], id: ID | null) => a.find(s => s.tagId === id)?.amount ?? 0;
-  return [...ids].map(tagId => ({ tagId, now: get(cur, tagId), before: get(prev, tagId), change: get(cur, tagId) - get(prev, tagId) }))
-    .filter(m => m.change).sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
+  return [...ids]
+    .map(tagId => ({
+      tagId,
+      now: get(cur, tagId),
+      before: get(prev, tagId),
+      change: get(cur, tagId) - get(prev, tagId),
+    }))
+    .filter(m => m.change)
+    .sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
 }
 export function cumulative(txs: Tx[], r: Range, kind: 'expense' | 'income', d: Data, until = r.to): number[] {
   const day: number[] = Array(Math.max(0, daysBetween(r.from, until < r.to ? until : r.to) + 1)).fill(0);
-  for (const tx of txs) if (inRange(tx, r)) { const i = daysBetween(r.from, tx.date); if (i < day.length) day[i] += sumLines([tx], kind, d.settings); }
-  let t = 0; return day.map(v => t += v);
+  for (const tx of txs)
+    if (inRange(tx, r)) {
+      const i = daysBetween(r.from, tx.date);
+      if (i < day.length) day[i] += sumLines([tx], kind, d.settings);
+    }
+  let t = 0;
+  return day.map(v => (t += v));
 }
 export function monthlyTrend(d: Data, n = 12, now = today()) {
   return Array.from({ length: n }, (_, i) => {
-    const r = periodRange('month', now, d.settings, i - n + 1), txs = d.transactions.filter(t => inRange(t, r));
+    const r = periodRange('month', now, d.settings, i - n + 1),
+      txs = d.transactions.filter(t => inRange(t, r));
     return { date: r.from, income: sumLines(txs, 'income', d.settings), expense: sumLines(txs, 'expense', d.settings) };
   });
 }
@@ -163,7 +284,8 @@ export const holdingValue = (h: Holding) => Math.round(h.quantity * h.price);
 export function project(p: Plan, savings: number, year = new Date().getFullYear()) {
   const real = (1 + p.returnPct / 100) / (1 + p.inflationPct / 100) - 1;
   const points: { age: number; year: number; value: number }[] = [];
-  let v = savings, runsOut: number | undefined;
+  let v = savings,
+    runsOut: number | undefined;
   for (let age = year - p.birthYear, y = year; age <= p.lifeExpectancy; age++, y++) {
     points.push({ age, year: y, value: Math.round(v) });
     const flow = age < p.retireAge ? p.income * (1 - p.taxPct / 100) - p.expense : -p.retireExpense;
@@ -174,26 +296,76 @@ export function project(p: Plan, savings: number, year = new Date().getFullYear(
 }
 
 /* ---------- Alerts ---------- */
-export interface Alert { level: 'bad' | 'warn' | 'info'; text: string; to: string }
+export interface Alert {
+  level: 'bad' | 'warn' | 'info';
+  text: string;
+  to: string;
+}
 export function alerts(d: Data, f: (n: number, cur?: string) => string, missing: string[]): Alert[] {
-  const out: Alert[] = [], now = today(), b = balances(d), base = d.settings.baseCurrency;
-  if (missing.length) out.push({ level: 'bad', text: `No exchange rate for ${missing.join(', ')}. Those amounts are left out of totals.`, to: 'settings' });
+  const out: Alert[] = [],
+    now = today(),
+    b = balances(d),
+    base = d.settings.baseCurrency;
+  if (missing.length)
+    out.push({
+      level: 'bad',
+      text: `No exchange rate for ${missing.join(', ')}. Those amounts are left out of totals.`,
+      to: 'settings',
+    });
   const due = d.recurring.reduce((a, r) => a + dueDates(r).length, 0);
-  if (due) out.push({ level: 'warn', text: due === 1 ? '1 repeating transaction is due.' : `${due} repeating transactions are due.`, to: 'recurring' });
-  for (const x of d.budgets) if (x.kind === 'expense') {
-    const st = budgetStatus(x, d), name = x.tagId ? tagPath(d.tags, x.tagId) : 'Total spending';
-    if (st.left < 0) out.push({ level: 'bad', text: `${name} is ${f(-st.left)} over budget.`, to: 'budgets' });
-    else if (st.pct >= 0.9) out.push({ level: 'warn', text: `${name} has ${f(st.left)} left in its budget.`, to: 'budgets' });
-  }
-  for (const a of d.accounts) if (isLiquid(a)) {
-    if (a.type === 'credit') { const room = (a.creditLimit ?? 0) + b[a.id]; if (a.creditLimit && room < a.creditLimit * 0.1) out.push({ level: 'warn', text: room < 0 ? `${a.name} is ${f(-room, a.currency)} over its credit limit.` : `${a.name} has ${f(room, a.currency)} of credit left.`, to: `accounts/${a.id}` }); }
-    else { const floor = a.lowAlert ?? (a.currency === base ? d.settings.lowBalance : 0); if (b[a.id] < floor) out.push({ level: 'warn', text: `${a.name} is low: ${f(b[a.id], a.currency)}.`, to: `accounts/${a.id}` }); }
-  }
+  if (due)
+    out.push({
+      level: 'warn',
+      text: due === 1 ? '1 repeating transaction is due.' : `${due} repeating transactions are due.`,
+      to: 'recurring',
+    });
+  for (const x of d.budgets)
+    if (x.kind === 'expense') {
+      const st = budgetStatus(x, d),
+        name = x.tagId ? tagPath(d.tags, x.tagId) : 'Total spending';
+      if (st.left < 0) out.push({ level: 'bad', text: `${name} is ${f(-st.left)} over budget.`, to: 'budgets' });
+      else if (st.pct >= 0.9)
+        out.push({ level: 'warn', text: `${name} has ${f(st.left)} left in its budget.`, to: 'budgets' });
+    }
+  for (const a of d.accounts)
+    if (isLiquid(a)) {
+      if (a.type === 'credit') {
+        const room = (a.creditLimit ?? 0) + b[a.id];
+        if (a.creditLimit && room < a.creditLimit * 0.1)
+          out.push({
+            level: 'warn',
+            text:
+              room < 0
+                ? `${a.name} is ${f(-room, a.currency)} over its credit limit.`
+                : `${a.name} has ${f(room, a.currency)} of credit left.`,
+            to: `accounts/${a.id}`,
+          });
+      } else {
+        const floor = a.lowAlert ?? (a.currency === base ? d.settings.lowBalance : 0);
+        if (b[a.id] < floor)
+          out.push({ level: 'warn', text: `${a.name} is low: ${f(b[a.id], a.currency)}.`, to: `accounts/${a.id}` });
+      }
+    }
   for (const w of forecast(d, 30).warnings) {
     const a = d.accounts.find(x => x.id === w.accountId)!;
-    out.push({ level: 'warn', text: `${a.name} is forecast to reach ${f(w.balance, a.currency)} on ${parse(w.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}.`, to: 'forecast' });
+    out.push({
+      level: 'warn',
+      text: `${a.name} is forecast to reach ${f(w.balance, a.currency)} on ${parse(w.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}.`,
+      to: 'forecast',
+    });
   }
-  for (const tx of d.transactions) if (d.settings.bigTx && (tx.type === 'expense' || tx.type === 'shared') && tx.date <= now && tx.date >= addDays(now, -7) && toBase(tx.amount, tx.currency, d.settings) >= d.settings.bigTx)
-    out.push({ level: 'info', text: `Large expense: ${tx.description || 'Untitled'}, ${f(tx.amount, tx.currency)}.`, to: `transactions?tx=${tx.id}` });
+  for (const tx of d.transactions)
+    if (
+      d.settings.bigTx &&
+      (tx.type === 'expense' || tx.type === 'shared') &&
+      tx.date <= now &&
+      tx.date >= addDays(now, -7) &&
+      toBase(tx.amount, tx.currency, d.settings) >= d.settings.bigTx
+    )
+      out.push({
+        level: 'info',
+        text: `Large expense: ${tx.description || 'Untitled'}, ${f(tx.amount, tx.currency)}.`,
+        to: `transactions?tx=${tx.id}`,
+      });
   return out;
 }

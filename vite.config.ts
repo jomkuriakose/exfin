@@ -8,11 +8,26 @@ const NOT_CACHED = ['_headers', '404.html', '.DS_Store'];
 /** ignoreVary matters: hosts that send "Vary: Origin" would otherwise miss the cache for module scripts.
  *  Emits sw.js with the list of files this build needs, so the installed app opens offline. */
 const serviceWorker = () => ({
-  name: 'exfin-sw', apply: 'build' as const,
+  name: 'exfin-sw',
+  apply: 'build' as const,
   generateBundle(this: any, _: unknown, bundle: Record<string, any>) {
-    const files = ['./', ...Object.keys(bundle).filter(f => !f.endsWith('.map') && f !== 'index.html'), ...readdirSync('public').filter(f => !NOT_CACHED.includes(f))];
-    const version = createHash('sha256').update(Object.values(bundle).map((b: any) => b.code ?? b.source ?? '').join()).digest('hex').slice(0, 12);
-    this.emitFile({ type: 'asset', fileName: 'sw.js', source: `
+    const files = [
+      './',
+      ...Object.keys(bundle).filter(f => !f.endsWith('.map') && f !== 'index.html'),
+      ...readdirSync('public').filter(f => !NOT_CACHED.includes(f)),
+    ];
+    const version = createHash('sha256')
+      .update(
+        Object.values(bundle)
+          .map((b: any) => b.code ?? b.source ?? '')
+          .join(),
+      )
+      .digest('hex')
+      .slice(0, 12);
+    this.emitFile({
+      type: 'asset',
+      fileName: 'sw.js',
+      source: `
 const CACHE = 'exfin-${version}', FILES = ${JSON.stringify(files)};
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))));
 self.addEventListener('message', e => { if (e.data === 'update') self.skipWaiting(); });
@@ -21,7 +36,8 @@ self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
   e.respondWith(caches.open(CACHE).then(async c => (await c.match(e.request.mode === 'navigate' ? './' : e.request, { ignoreSearch: true, ignoreVary: true })) || fetch(e.request)));
-});` });
+});`,
+    });
   },
 });
 /** The local preview uses the same security policy as the published app. */
@@ -29,6 +45,11 @@ const policy = readFileSync('public/_headers', 'utf8').match(/Content-Security-P
 export default defineConfig({
   base: './',
   plugins: [react(), serviceWorker()],
-  server: { port: 5199, strictPort: true }, preview: { port: 5198, strictPort: true, headers: { 'Content-Security-Policy': policy, 'Cross-Origin-Opener-Policy': 'same-origin' } },
+  server: { port: 5199, strictPort: true },
+  preview: {
+    port: 5198,
+    strictPort: true,
+    headers: { 'Content-Security-Policy': policy, 'Cross-Origin-Opener-Policy': 'same-origin' },
+  },
   test: { environment: 'node', setupFiles: ['fake-indexeddb/auto'] },
 });

@@ -1,18 +1,69 @@
-export const CURRENCIES = ['USD','EUR','GBP','INR','AUD','CAD','SGD','AED','JPY','CNY','CHF','NZD','HKD','SEK','NOK','DKK','PLN','CZK','HUF','ZAR','BRL','MXN','THB','MYR','IDR','PHP','VND','KRW','LKR','BDT','PKR','NPR','SAR','QAR','KWD','BHD','OMR','TRY','ILS','EGP','NGN','KES','GHS'];
+export const CURRENCIES = [
+  'USD',
+  'EUR',
+  'GBP',
+  'INR',
+  'AUD',
+  'CAD',
+  'SGD',
+  'AED',
+  'JPY',
+  'CNY',
+  'CHF',
+  'NZD',
+  'HKD',
+  'SEK',
+  'NOK',
+  'DKK',
+  'PLN',
+  'CZK',
+  'HUF',
+  'ZAR',
+  'BRL',
+  'MXN',
+  'THB',
+  'MYR',
+  'IDR',
+  'PHP',
+  'VND',
+  'KRW',
+  'LKR',
+  'BDT',
+  'PKR',
+  'NPR',
+  'SAR',
+  'QAR',
+  'KWD',
+  'BHD',
+  'OMR',
+  'TRY',
+  'ILS',
+  'EGP',
+  'NGN',
+  'KES',
+  'GHS',
+];
 
 const digitsCache: Record<string, number> = {};
 export function digits(currency: string): number {
-  return digitsCache[currency] ??= (() => {
-    try { return new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2; }
-    catch { return 2; }
-  })();
+  return (digitsCache[currency] ??= (() => {
+    try {
+      return new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
+    } catch {
+      return 2;
+    }
+  })());
 }
 export function fmt(minor: number, currency: string, opts: { sign?: boolean; compact?: boolean } = {}): string {
   const d = digits(currency);
   return new Intl.NumberFormat(undefined, {
-    style: 'currency', currency, currencyDisplay: 'narrowSymbol',
+    style: 'currency',
+    currency,
+    currencyDisplay: 'narrowSymbol',
     signDisplay: opts.sign ? 'exceptZero' : 'negative',
-    ...(opts.compact ? { notation: 'compact', maximumFractionDigits: 1, minimumFractionDigits: 0 } : { minimumFractionDigits: d, maximumFractionDigits: d }),
+    ...(opts.compact
+      ? { notation: 'compact', maximumFractionDigits: 1, minimumFractionDigits: 0 }
+      : { minimumFractionDigits: d, maximumFractionDigits: d }),
   }).format((minor || 0) / 10 ** d);
 }
 /** Minor units to a plain editable string, e.g. 1250 -> "12.50". */
@@ -29,7 +80,8 @@ export function parseAmount(text: string, currency: string): number {
   if (!/\d/.test(s)) return NaN;
   const negative = /^\(.*\)$/.test(s) || s.includes('-');
   s = s.replace(/[()\-+]/g, '');
-  const dot = s.lastIndexOf('.'), comma = s.lastIndexOf(',');
+  const dot = s.lastIndexOf('.'),
+    comma = s.lastIndexOf(',');
   if (dot >= 0 && comma >= 0) s = dot > comma ? s.replace(/,/g, '') : s.replace(/\./g, '').replace(',', '.');
   else if (comma >= 0) s = /^\d+,\d{1,2}$/.test(s) ? s.replace(',', '.') : s.replace(/,/g, '');
   const n = Number(s);
@@ -38,9 +90,16 @@ export function parseAmount(text: string, currency: string): number {
   return Number.isFinite(minor) && minor <= 1e14 ? minor * (negative ? -1 : 1) : NaN;
 }
 /** rates[X] = how many units of the base currency one unit of X is worth. Null when a rate is missing. */
-export function convert(minor: number, from: string, to: string, base: string, rates: Record<string, number>): number | null {
+export function convert(
+  minor: number,
+  from: string,
+  to: string,
+  base: string,
+  rates: Record<string, number>,
+): number | null {
   if (from === to) return minor;
-  const rf = from === base ? 1 : rates[from], rt = to === base ? 1 : rates[to];
+  const rf = from === base ? 1 : rates[from],
+    rt = to === base ? 1 : rates[to];
   if (!rf || !rt) return null;
-  return Math.round((minor / 10 ** digits(from)) * rf / rt * 10 ** digits(to));
+  return Math.round((((minor / 10 ** digits(from)) * rf) / rt) * 10 ** digits(to));
 }

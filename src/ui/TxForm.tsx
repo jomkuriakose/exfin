@@ -5,22 +5,87 @@ import { FREQ_LABEL, today } from '../lib/dates';
 import { applyRules } from '../lib/rules';
 import { db, receiptBlob, uid } from '../lib/db';
 import { recurringTx } from '../lib/planning';
-import { AccountSelect, Amount, download, fail, Field, go, Icon, personName, Seg, Sheet, TagPicker, toast, useCurrencyChange, useData } from './common';
-import { newSplit, PersonPicker, rescaleSplit, resolvePayers, resolveSplit, SplitEditor, type SplitState } from './SplitEditor';
+import {
+  AccountSelect,
+  Amount,
+  download,
+  fail,
+  Field,
+  go,
+  Icon,
+  personName,
+  Seg,
+  Sheet,
+  TagPicker,
+  toast,
+  useCurrencyChange,
+  useData,
+} from './common';
+import {
+  newSplit,
+  PersonPicker,
+  rescaleSplit,
+  resolvePayers,
+  resolveSplit,
+  SplitEditor,
+  type SplitState,
+} from './SplitEditor';
 
-const MAIN: [TxType, string][] = [['expense', 'Expense'], ['income', 'Income'], ['transfer', 'Transfer'], ['shared', 'Shared bill']];
-const EXTRA: [TxType, string][] = [['refund', 'Refund'], ['settlement', 'Settle up'], ['loan', 'Loan'], ['investment', 'Investment']];
+const MAIN: [TxType, string][] = [
+  ['expense', 'Expense'],
+  ['income', 'Income'],
+  ['transfer', 'Transfer'],
+  ['shared', 'Shared bill'],
+];
+const EXTRA: [TxType, string][] = [
+  ['refund', 'Refund'],
+  ['settlement', 'Settle up'],
+  ['loan', 'Loan'],
+  ['investment', 'Investment'],
+];
 export const TYPE_LABEL = Object.fromEntries([...MAIN, ...EXTRA]) as Record<TxType, string>;
-export interface TxPreset { type?: TxType; accountId?: ID; date?: string; groupId?: ID; from?: ID; to?: ID; amount?: number; currency?: string }
+export interface TxPreset {
+  type?: TxType;
+  accountId?: ID;
+  date?: string;
+  groupId?: ID;
+  from?: ID;
+  to?: ID;
+  amount?: number;
+  currency?: string;
+}
 
-const splitOf = (s: Shared): SplitState => ({ groupId: s.groupId, people: Object.keys(s.shares), mode: s.mode, inputs: s.inputs ?? s.shares, items: s.items ?? [], payers: Object.keys(s.payers), paid: s.payers });
+const splitOf = (s: Shared): SplitState => ({
+  groupId: s.groupId,
+  people: Object.keys(s.shares),
+  mode: s.mode,
+  inputs: s.inputs ?? s.shares,
+  items: s.items ?? [],
+  payers: Object.keys(s.payers),
+  paid: s.payers,
+});
 
-export function TxForm({ tx, recurring, preset = {}, onClose }: { tx?: Tx; recurring?: Recurring; preset?: TxPreset; onClose: () => void }) {
-  const d = useData(), src = tx ?? recurring?.template;
+export function TxForm({
+  tx,
+  recurring,
+  preset = {},
+  onClose,
+}: {
+  tx?: Tx;
+  recurring?: Recurring;
+  preset?: TxPreset;
+  onClose: () => void;
+}) {
+  const d = useData(),
+    src = tx ?? recurring?.template;
   const live = d.accounts.filter(a => !a.archived);
   const [type, setType] = useState<TxType>(src?.type ?? preset.type ?? 'expense');
   const [amount, setAmount] = useState<number | undefined>(src?.amount ?? preset.amount);
-  const [accountId, setAccount] = useState<ID | undefined>(src ? src.accountId : preset.accountId ?? (preset.currency ? live.find(a => a.currency === preset.currency)?.id : live[0]?.id));
+  const [accountId, setAccount] = useState<ID | undefined>(
+    src
+      ? src.accountId
+      : (preset.accountId ?? (preset.currency ? live.find(a => a.currency === preset.currency)?.id : live[0]?.id)),
+  );
   const [toAccountId, setTo] = useState<ID | undefined>(src?.toAccountId ?? live.find(a => a.id !== accountId)?.id);
   const [toAmount, setToAmount] = useState<number | undefined>(src?.toAmount);
   const [looseCur, setLooseCur] = useState(src?.currency ?? preset.currency ?? d.settings.baseCurrency);
@@ -29,145 +94,624 @@ export function TxForm({ tx, recurring, preset = {}, onClose }: { tx?: Tx; recur
   const [tags, setTags] = useState<ID[]>(src?.tags ?? []);
   const [tagSplits, setTagSplits] = useState(src?.tagSplits);
   const [status, setStatus] = useState<TxStatus>(src?.status ?? 'cleared');
-  const [memo, setMemo] = useState(src?.memo ?? ''), [url, setUrl] = useState(src?.url ?? '');
+  const [memo, setMemo] = useState(src?.memo ?? ''),
+    [url, setUrl] = useState(src?.url ?? '');
   const [action, setAction] = useState(src?.action ?? 'buy');
-  const [file, setFile] = useState<File | null>(null), [attachmentId, setAttachment] = useState(src?.attachmentId);
-  const [freq, setFreq] = useState<Freq | ''>(recurring?.freq ?? ''), [until, setUntil] = useState(recurring?.until ?? ''), [autoAdd, setAuto] = useState(recurring?.autoAdd ?? true);
+  const [file, setFile] = useState<File | null>(null),
+    [attachmentId, setAttachment] = useState(src?.attachmentId);
+  const [freq, setFreq] = useState<Freq | ''>(recurring?.freq ?? ''),
+    [until, setUntil] = useState(recurring?.until ?? ''),
+    [autoAdd, setAuto] = useState(recurring?.autoAdd ?? true);
   const [split, setSplit] = useState<SplitState>(() => {
     if (src?.shared) return splitOf(src.shared);
     const g = d.groups.find(x => x.id === preset.groupId);
-    return { ...newSplit(), groupId: g?.id, people: g ? [ME, ...g.memberIds] : preset.type === 'shared' && preset.to ? [ME, preset.to] : [ME] };
+    return {
+      ...newSplit(),
+      groupId: g?.id,
+      people: g ? [ME, ...g.memberIds] : preset.type === 'shared' && preset.to ? [ME, preset.to] : [ME],
+    };
   });
   const iou = type === 'loan' || type === 'settlement';
-  const [from, setFrom] = useState<ID | undefined>(src?.shared && src.type !== 'shared' ? Object.keys(src.shared.payers)[0] : preset.from ?? ME);
-  const [to, setToPerson] = useState<ID | undefined>(src?.shared && src.type !== 'shared' ? Object.keys(src.shared.shares)[0] : preset.to);
-  const [tried, setTried] = useState(false), [more, setMore] = useState(!!(memo || url || attachmentId || status !== 'cleared')), [busy, setBusy] = useState(false);
+  const [from, setFrom] = useState<ID | undefined>(
+    src?.shared && src.type !== 'shared' ? Object.keys(src.shared.payers)[0] : (preset.from ?? ME),
+  );
+  const [to, setToPerson] = useState<ID | undefined>(
+    src?.shared && src.type !== 'shared' ? Object.keys(src.shared.shares)[0] : preset.to,
+  );
+  const [tried, setTried] = useState(false),
+    [more, setMore] = useState(!!(memo || url || attachmentId || status !== 'cleared')),
+    [busy, setBusy] = useState(false);
 
   const usesAccount = type === 'shared' ? split.payers.includes(ME) : iou ? from === ME || to === ME : true;
-  const account = usesAccount ? d.accounts.find(a => a.id === accountId) : undefined, toAccount = d.accounts.find(a => a.id === toAccountId);
+  const account = usesAccount ? d.accounts.find(a => a.id === accountId) : undefined,
+    toAccount = d.accounts.find(a => a.id === toAccountId);
   const source = type === 'transfer' && !account ? toAccount : account;
-  const cur = source?.currency ?? looseCur, total = amount ?? 0;
+  const cur = source?.currency ?? looseCur,
+    total = amount ?? 0;
   const cross = type === 'transfer' && account && toAccount && account.currency !== toAccount.currency;
-  const suggested = cross ? convert(total, account.currency, toAccount.currency, d.settings.baseCurrency, d.settings.rates) : null;
-  useCurrencyChange(cur, (a, b) => { setAmount(v => rescale(v, a, b)); setSplit(s => rescaleSplit(s, a, b)); setTagSplits(t => t?.map(x => ({ ...x, amount: rescale(x.amount, a, b) }))); });
+  const suggested = cross
+    ? convert(total, account.currency, toAccount.currency, d.settings.baseCurrency, d.settings.rates)
+    : null;
+  useCurrencyChange(cur, (a, b) => {
+    setAmount(v => rescale(v, a, b));
+    setSplit(s => rescaleSplit(s, a, b));
+    setTagSplits(t => t?.map(x => ({ ...x, amount: rescale(x.amount, a, b) })));
+  });
   useCurrencyChange(toAccount?.currency ?? cur, (a, b) => setToAmount(v => rescale(v, a, b)));
   const tagged = type !== 'transfer' && !iou;
   const splitLeft = tagSplits ? total - tagSplits.reduce((a, t) => a + t.amount, 0) : 0;
 
   const errors = {
-    amount: !amount ? 'Enter an amount.' : '', date: !date ? 'Choose a date.' : '',
-    transfer: type !== 'transfer' ? '' : !accountId && !toAccountId ? 'Choose at least one account.' : accountId === toAccountId ? 'Choose two different accounts.' : cross && !(toAmount ?? suggested) ? `Enter how much arrived in ${toAccount.currency}.` : '',
-    split: type === 'shared' ? resolvePayers(split, total).error ?? resolveSplit(split, total).error ?? (split.people.length === 1 && split.payers[0] === split.people[0] ? 'Add someone to split with.' : '') : '',
-    iou: iou ? !from || !to ? 'Choose both people.' : from === to ? 'Choose two different people.' : '' : '',
-    tags: tagSplits && tagged ? splitLeft ? 'Tag amounts must add up to the total.' : tagSplits.some(t => !t.tagId) ? 'Choose a tag for each line.' : '' : '',
+    amount: !amount ? 'Enter an amount.' : '',
+    date: !date ? 'Choose a date.' : '',
+    transfer:
+      type !== 'transfer'
+        ? ''
+        : !accountId && !toAccountId
+          ? 'Choose at least one account.'
+          : accountId === toAccountId
+            ? 'Choose two different accounts.'
+            : cross && !(toAmount ?? suggested)
+              ? `Enter how much arrived in ${toAccount.currency}.`
+              : '',
+    split:
+      type === 'shared'
+        ? (resolvePayers(split, total).error ??
+          resolveSplit(split, total).error ??
+          (split.people.length === 1 && split.payers[0] === split.people[0] ? 'Add someone to split with.' : ''))
+        : '',
+    iou: iou ? (!from || !to ? 'Choose both people.' : from === to ? 'Choose two different people.' : '') : '',
+    tags:
+      tagSplits && tagged
+        ? splitLeft
+          ? 'Tag amounts must add up to the total.'
+          : tagSplits.some(t => !t.tagId)
+            ? 'Choose a tag for each line.'
+            : ''
+        : '',
     url: url && !/^https?:\/\//i.test(url) ? 'Links start with https://' : '',
   };
   const ok = Object.values(errors).every(e => !e);
 
   const suggestTags = () => {
     if (tags.length || tagSplits || !description.trim() || !tagged) return;
-    const base: Tx = { id: '', type, date, amount: total, currency: cur, accountId, description, tags: [], status, createdAt: 0 };
-    const byRule = applyRules(base, d.rules.map(r => ({ ...r, actions: r.actions.filter(a => a.kind === 'addTags') })), d.accounts, d.settings).tags;
-    const last = d.transactions.find(t => t.tags.length && t.description.trim().toLowerCase() === description.trim().toLowerCase());
-    const next = byRule.length ? byRule : last?.tags ?? []; if (next.length) setTags(next.filter(id => d.tags.some(t => t.id === id)));
+    const base: Tx = {
+      id: '',
+      type,
+      date,
+      amount: total,
+      currency: cur,
+      accountId,
+      description,
+      tags: [],
+      status,
+      createdAt: 0,
+    };
+    const byRule = applyRules(
+      base,
+      d.rules.map(r => ({ ...r, actions: r.actions.filter(a => a.kind === 'addTags') })),
+      d.accounts,
+      d.settings,
+    ).tags;
+    const last = d.transactions.find(
+      t => t.tags.length && t.description.trim().toLowerCase() === description.trim().toLowerCase(),
+    );
+    const next = byRule.length ? byRule : (last?.tags ?? []);
+    if (next.length) setTags(next.filter(id => d.tags.some(t => t.id === id)));
   };
   const save = async () => {
-    setTried(true); if (!ok || busy) { if (errors.url) setMore(true); return; }
+    setTried(true);
+    if (!ok || busy) {
+      if (errors.url) setMore(true);
+      return;
+    }
     setBusy(true);
     try {
       const bytes = await file?.arrayBuffer(); // read first: a database transaction ends if it waits on a file
       let att = attachmentId;
-      const shared: Shared | undefined = type === 'shared'
-        ? { payers: resolvePayers(split, total).payers, shares: resolveSplit(split, total).shares, mode: split.mode, inputs: split.inputs, items: split.mode === 'items' ? split.items : undefined, groupId: split.groupId }
-        : iou ? { payers: { [from!]: total }, shares: { [to!]: total }, mode: 'exact', groupId: split.groupId } : undefined;
+      const shared: Shared | undefined =
+        type === 'shared'
+          ? {
+              payers: resolvePayers(split, total).payers,
+              shares: resolveSplit(split, total).shares,
+              mode: split.mode,
+              inputs: split.inputs,
+              items: split.mode === 'items' ? split.items : undefined,
+              groupId: split.groupId,
+            }
+          : iou
+            ? { payers: { [from!]: total }, shares: { [to!]: total }, mode: 'exact', groupId: split.groupId }
+            : undefined;
       await db.transaction('rw', db.transactions, db.recurring, db.attachments, async () => {
-        if (file && bytes) { att = uid(); await db.attachments.add({ id: att, name: file.name, mime: file.type, bytes }); }
+        if (file && bytes) {
+          att = uid();
+          await db.attachments.add({ id: att, name: file.name, mime: file.type, bytes });
+        }
         const body: Omit<Tx, 'id' | 'date' | 'createdAt'> = {
-          type, amount: total, currency: cur, accountId: account?.id, description: description.trim(), status, shared,
-          tags: tagged ? tagSplits ? [...new Set(tagSplits.map(t => t.tagId))] : tags : [], tagSplits: tagged ? tagSplits : undefined,
-          memo: memo.trim() || undefined, url: url || undefined, attachmentId: att, recurringId: tx?.recurringId, importKey: tx?.importKey,
-          ...(type === 'transfer' && { toAccountId, toAmount: cross ? toAmount ?? suggested! : total }), ...(type === 'investment' && { action }),
+          type,
+          amount: total,
+          currency: cur,
+          accountId: account?.id,
+          description: description.trim(),
+          status,
+          shared,
+          tags: tagged ? (tagSplits ? [...new Set(tagSplits.map(t => t.tagId))] : tags) : [],
+          tagSplits: tagged ? tagSplits : undefined,
+          memo: memo.trim() || undefined,
+          url: url || undefined,
+          attachmentId: att,
+          recurringId: tx?.recurringId,
+          importKey: tx?.importKey,
+          ...(type === 'transfer' && { toAccountId, toAmount: cross ? (toAmount ?? suggested!) : total }),
+          ...(type === 'investment' && { action }),
         };
-        if (recurring) { await db.recurring.put({ ...recurring, template: { ...body, recurringId: undefined }, freq: freq || recurring.freq, startDate: date, until: until || undefined, autoAdd, doneThrough: date > (recurring.doneThrough ?? '') ? undefined : recurring.doneThrough }); return; }
-        if (tx) { await db.transactions.put({ ...body, id: tx.id, date, createdAt: tx.createdAt }); return; }
-        if (!freq) { await db.transactions.add({ ...body, id: uid(), date, createdAt: Date.now() }); return; }
+        if (recurring) {
+          await db.recurring.put({
+            ...recurring,
+            template: { ...body, recurringId: undefined },
+            freq: freq || recurring.freq,
+            startDate: date,
+            until: until || undefined,
+            autoAdd,
+            doneThrough: date > (recurring.doneThrough ?? '') ? undefined : recurring.doneThrough,
+          });
+          return;
+        }
+        if (tx) {
+          await db.transactions.put({ ...body, id: tx.id, date, createdAt: tx.createdAt });
+          return;
+        }
+        if (!freq) {
+          await db.transactions.add({ ...body, id: uid(), date, createdAt: Date.now() });
+          return;
+        }
         const r: Recurring = { id: uid(), template: body, freq, startDate: date, until: until || undefined, autoAdd };
-        if (date <= today()) { r.doneThrough = date; await db.transactions.add(recurringTx(r, date)); }
+        if (date <= today()) {
+          r.doneThrough = date;
+          await db.transactions.add(recurringTx(r, date));
+        }
         await db.recurring.add(r);
       });
-      toast(tx || recurring ? 'Changes saved.' : 'Transaction added.'); onClose();
-    } catch (e) { fail(e); } finally { setBusy(false); }
+      toast(tx || recurring ? 'Changes saved.' : 'Transaction added.');
+      onClose();
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
   };
   const del = async () => {
-    await db.transactions.delete(tx!.id); onClose();
+    await db.transactions.delete(tx!.id);
+    onClose();
     toast('Transaction deleted.', { action: { label: 'Undo', run: () => void db.transactions.put(tx!) } });
   };
-  const pickType = (t: TxType) => { setType(t); if (t !== 'transfer' && !accountId) setAccount(live[0]?.id); };
-  const e = (k: keyof typeof errors) => tried ? errors[k] || undefined : undefined;
+  const pickType = (t: TxType) => {
+    setType(t);
+    if (t !== 'transfer' && !accountId) setAccount(live[0]?.id);
+  };
+  const e = (k: keyof typeof errors) => (tried ? errors[k] || undefined : undefined);
 
-  return <Sheet title={recurring ? 'Edit repeating transaction' : tx ? 'Edit transaction' : 'Add transaction'} onClose={onClose}>
-    <form onSubmit={ev => { ev.preventDefault(); void save(); }} noValidate>
-      <Seg label="Type" value={type} options={MAIN} onChange={pickType} />
-      <div className="row wrap">{EXTRA.map(([v, l]) => <button type="button" key={v} aria-pressed={type === v} className={type === v ? 'chip on' : 'chip'} onClick={() => pickType(v)}>{l}</button>)}</div>
-      <div className="row top"><Field label="Amount" error={e('amount')}><Amount className="big" data-focus={(!tx && !recurring) || undefined} cur={cur} value={amount} onChange={setAmount} placeholder="0" /></Field>
-        {source ? <span className="cur">{cur}</span> : <Field label="Currency"><select value={looseCur} onChange={x => setLooseCur(x.target.value)}>{[...new Set([looseCur, ...CURRENCIES])].map(c => <option key={c}>{c}</option>)}</select></Field>}</div>
-      <Field label="Description"><input value={description} onChange={x => setDescription(x.target.value)} onBlur={suggestTags} list="descs" autoComplete="off" /></Field>
-      <datalist id="descs">{[...new Set(d.transactions.slice(0, 400).map(t => t.description))].filter(Boolean).slice(0, 80).map(x => <option key={x} value={x} />)}</datalist>
-      <div className="grid2">
-        {type === 'transfer' ? <><Field label="From"><AccountSelect value={accountId} onChange={setAccount} none="Outside ExFin" /></Field><Field label="To" error={e('transfer')}><AccountSelect value={toAccountId} onChange={setTo} none="Outside ExFin" /></Field></>
-          : usesAccount && <Field label={type === 'income' || type === 'refund' || (iou && to === ME) || (type === 'investment' && action !== 'buy') ? 'Into account' : 'From account'}><AccountSelect value={accountId} onChange={setAccount} none="No account" /></Field>}
-        <Field label={recurring ? 'First date' : 'Date'} error={e('date')}><input type="date" value={date} onChange={x => setDate(x.target.value)} /></Field>
-        {cross && <Field label={`Arrives as (${toAccount.currency})`}><Amount cur={toAccount.currency} value={toAmount ?? suggested ?? undefined} onChange={setToAmount} /></Field>}
-        {type === 'investment' && <Field label="Action" hint={action === 'dividend' ? 'Counts as income.' : 'Does not count as spending. Update the holding on the Investments page.'}><select value={action} onChange={x => setAction(x.target.value as typeof action)}><option value="buy">Buy</option><option value="sell">Sell</option><option value="dividend">Dividend</option></select></Field>}
-      </div>
-      {type === 'shared' && <SplitEditor s={split} set={setSplit} total={total} cur={cur} showErrors={tried} />}
-      {type === 'shared' && tried && errors.split === 'Add someone to split with.' && <small className="err" role="alert">{errors.split}</small>}
-      {iou && <div className="grid2"><PersonField label={type === 'loan' ? 'Lent by' : 'Paid by'} value={from} set={setFrom} other={to} /><PersonField label={type === 'loan' ? 'Borrowed by' : 'Paid to'} value={to} set={setToPerson} other={from} />
-        {e('iou') && <small className="err" role="alert">{errors.iou}</small>}
-        {d.groups.length > 0 && <Field label="Group"><select value={split.groupId ?? ''} onChange={x => setSplit({ ...split, groupId: x.target.value || undefined })}><option value="">No group</option>{d.groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select></Field>}</div>}
-      {tagged && (tagSplits ? <div className="field"><span>Split across tags</span>{tagSplits.map((t, i) => <div className="row" key={i}><div className="grow"><TagPicker single label={`Tag ${i + 1}`} value={t.tagId ? [t.tagId] : []} onChange={v => setTagSplits(tagSplits.map((x, k) => k === i ? { ...x, tagId: v[0] ?? '' } : x))} /></div>
-        <Amount aria-label={`Tag ${i + 1} amount`} cur={cur} value={t.amount} onChange={v => setTagSplits(tagSplits.map((x, k) => k === i ? { ...x, amount: v ?? 0 } : x))} /></div>)}
-        <div className="row"><button type="button" onClick={() => setTagSplits([...tagSplits, { tagId: '', amount: Math.max(0, splitLeft) }])}>Add tag</button><button type="button" onClick={() => setTagSplits(undefined)}>Don’t split</button>{splitLeft !== 0 && <small>{fmt(splitLeft, cur)} left</small>}</div>
-        {e('tags') && <small className="err" role="alert">{errors.tags}</small>}</div>
-        : <><TagPicker value={tags} onChange={setTags} /><button type="button" className="link" onClick={() => setTagSplits([{ tagId: tags[0] ?? '', amount: total }, { tagId: tags[1] ?? '', amount: 0 }])}>Split across several tags</button></>)}
-      {!tx && <div className="grid2"><Field label="Repeat"><select value={freq} onChange={x => setFreq(x.target.value as Freq)}>{!recurring && <option value="">Never</option>}{Object.entries(FREQ_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
-        {freq && <Field label="Until (optional)"><input type="date" min={date} value={until} onChange={x => setUntil(x.target.value)} /></Field>}</div>}
-      {!tx && freq && <label className="check"><input type="checkbox" checked={autoAdd} onChange={x => setAuto(x.target.checked)} /> Add automatically on the due date</label>}
-      <button type="button" className="link" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Fewer details' : 'More details'}</button>
-      {more && <><div className="grid2"><Field label="Status"><select value={status} onChange={x => setStatus(x.target.value as TxStatus)}><option value="cleared">Cleared</option><option value="pending">Pending</option><option value="reconciled">Reconciled</option></select></Field>
-        <Field label="Link" error={e('url')}><input type="url" value={url} onChange={x => setUrl(x.target.value)} placeholder="https://" /></Field></div>
-        <Field label="Note"><textarea rows={2} value={memo} onChange={x => setMemo(x.target.value)} /></Field>
-        {attachmentId && !file ? <div className="row"><button type="button" onClick={async () => { const a = await db.attachments.get(attachmentId); if (a) download(receiptBlob(a), a.name); }}><Icon n="file" size={16} /> Download receipt</button><button type="button" onClick={() => setAttachment(undefined)}>Remove</button></div>
-          : <Field label="Receipt"><input type="file" accept="image/*,application/pdf" onChange={x => setFile(x.target.files?.[0] ?? null)} /></Field>}</>}
-      <div className="actions sticky"><button className="primary" disabled={busy}>{tx || recurring ? 'Save changes' : 'Add transaction'}</button>
-        {tx && <button type="button" onClick={() => { onClose(); go('rules?from=' + encodeURIComponent(description)); }}>Make a rule</button>}
-        {tx && <button type="button" className="danger" onClick={() => void del()}>Delete</button>}</div>
-    </form>
-  </Sheet>;
+  return (
+    <Sheet
+      title={recurring ? 'Edit repeating transaction' : tx ? 'Edit transaction' : 'Add transaction'}
+      onClose={onClose}
+    >
+      <form
+        onSubmit={ev => {
+          ev.preventDefault();
+          void save();
+        }}
+        noValidate
+      >
+        <Seg label="Type" value={type} options={MAIN} onChange={pickType} />
+        <div className="row wrap">
+          {EXTRA.map(([v, l]) => (
+            <button
+              type="button"
+              key={v}
+              aria-pressed={type === v}
+              className={type === v ? 'chip on' : 'chip'}
+              onClick={() => pickType(v)}
+            >
+              {l}
+            </button>
+          ))}
+        </div>
+        <div className="row top">
+          <Field label="Amount" error={e('amount')}>
+            <Amount
+              className="big"
+              data-focus={(!tx && !recurring) || undefined}
+              cur={cur}
+              value={amount}
+              onChange={setAmount}
+              placeholder="0"
+            />
+          </Field>
+          {source ? (
+            <span className="cur">{cur}</span>
+          ) : (
+            <Field label="Currency">
+              <select value={looseCur} onChange={x => setLooseCur(x.target.value)}>
+                {[...new Set([looseCur, ...CURRENCIES])].map(c => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </Field>
+          )}
+        </div>
+        <Field label="Description">
+          <input
+            value={description}
+            onChange={x => setDescription(x.target.value)}
+            onBlur={suggestTags}
+            list="descs"
+            autoComplete="off"
+          />
+        </Field>
+        <datalist id="descs">
+          {[...new Set(d.transactions.slice(0, 400).map(t => t.description))]
+            .filter(Boolean)
+            .slice(0, 80)
+            .map(x => (
+              <option key={x} value={x} />
+            ))}
+        </datalist>
+        <div className="grid2">
+          {type === 'transfer' ? (
+            <>
+              <Field label="From">
+                <AccountSelect value={accountId} onChange={setAccount} none="Outside ExFin" />
+              </Field>
+              <Field label="To" error={e('transfer')}>
+                <AccountSelect value={toAccountId} onChange={setTo} none="Outside ExFin" />
+              </Field>
+            </>
+          ) : (
+            usesAccount && (
+              <Field
+                label={
+                  type === 'income' ||
+                  type === 'refund' ||
+                  (iou && to === ME) ||
+                  (type === 'investment' && action !== 'buy')
+                    ? 'Into account'
+                    : 'From account'
+                }
+              >
+                <AccountSelect value={accountId} onChange={setAccount} none="No account" />
+              </Field>
+            )
+          )}
+          <Field label={recurring ? 'First date' : 'Date'} error={e('date')}>
+            <input type="date" value={date} onChange={x => setDate(x.target.value)} />
+          </Field>
+          {cross && (
+            <Field label={`Arrives as (${toAccount.currency})`}>
+              <Amount cur={toAccount.currency} value={toAmount ?? suggested ?? undefined} onChange={setToAmount} />
+            </Field>
+          )}
+          {type === 'investment' && (
+            <Field
+              label="Action"
+              hint={
+                action === 'dividend'
+                  ? 'Counts as income.'
+                  : 'Does not count as spending. Update the holding on the Investments page.'
+              }
+            >
+              <select value={action} onChange={x => setAction(x.target.value as typeof action)}>
+                <option value="buy">Buy</option>
+                <option value="sell">Sell</option>
+                <option value="dividend">Dividend</option>
+              </select>
+            </Field>
+          )}
+        </div>
+        {type === 'shared' && <SplitEditor s={split} set={setSplit} total={total} cur={cur} showErrors={tried} />}
+        {type === 'shared' && tried && errors.split === 'Add someone to split with.' && (
+          <small className="err" role="alert">
+            {errors.split}
+          </small>
+        )}
+        {iou && (
+          <div className="grid2">
+            <PersonField label={type === 'loan' ? 'Lent by' : 'Paid by'} value={from} set={setFrom} other={to} />
+            <PersonField
+              label={type === 'loan' ? 'Borrowed by' : 'Paid to'}
+              value={to}
+              set={setToPerson}
+              other={from}
+            />
+            {e('iou') && (
+              <small className="err" role="alert">
+                {errors.iou}
+              </small>
+            )}
+            {d.groups.length > 0 && (
+              <Field label="Group">
+                <select
+                  value={split.groupId ?? ''}
+                  onChange={x => setSplit({ ...split, groupId: x.target.value || undefined })}
+                >
+                  <option value="">No group</option>
+                  {d.groups.map(g => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+          </div>
+        )}
+        {tagged &&
+          (tagSplits ? (
+            <div className="field">
+              <span>Split across tags</span>
+              {tagSplits.map((t, i) => (
+                <div className="row" key={i}>
+                  <div className="grow">
+                    <TagPicker
+                      single
+                      label={`Tag ${i + 1}`}
+                      value={t.tagId ? [t.tagId] : []}
+                      onChange={v => setTagSplits(tagSplits.map((x, k) => (k === i ? { ...x, tagId: v[0] ?? '' } : x)))}
+                    />
+                  </div>
+                  <Amount
+                    aria-label={`Tag ${i + 1} amount`}
+                    cur={cur}
+                    value={t.amount}
+                    onChange={v => setTagSplits(tagSplits.map((x, k) => (k === i ? { ...x, amount: v ?? 0 } : x)))}
+                  />
+                </div>
+              ))}
+              <div className="row">
+                <button
+                  type="button"
+                  onClick={() => setTagSplits([...tagSplits, { tagId: '', amount: Math.max(0, splitLeft) }])}
+                >
+                  Add tag
+                </button>
+                <button type="button" onClick={() => setTagSplits(undefined)}>
+                  Don’t split
+                </button>
+                {splitLeft !== 0 && <small>{fmt(splitLeft, cur)} left</small>}
+              </div>
+              {e('tags') && (
+                <small className="err" role="alert">
+                  {errors.tags}
+                </small>
+              )}
+            </div>
+          ) : (
+            <>
+              <TagPicker value={tags} onChange={setTags} />
+              <button
+                type="button"
+                className="link"
+                onClick={() =>
+                  setTagSplits([
+                    { tagId: tags[0] ?? '', amount: total },
+                    { tagId: tags[1] ?? '', amount: 0 },
+                  ])
+                }
+              >
+                Split across several tags
+              </button>
+            </>
+          ))}
+        {!tx && (
+          <div className="grid2">
+            <Field label="Repeat">
+              <select value={freq} onChange={x => setFreq(x.target.value as Freq)}>
+                {!recurring && <option value="">Never</option>}
+                {Object.entries(FREQ_LABEL).map(([k, l]) => (
+                  <option key={k} value={k}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {freq && (
+              <Field label="Until (optional)">
+                <input type="date" min={date} value={until} onChange={x => setUntil(x.target.value)} />
+              </Field>
+            )}
+          </div>
+        )}
+        {!tx && freq && (
+          <label className="check">
+            <input type="checkbox" checked={autoAdd} onChange={x => setAuto(x.target.checked)} /> Add automatically on
+            the due date
+          </label>
+        )}
+        <button type="button" className="link" aria-expanded={more} onClick={() => setMore(!more)}>
+          {more ? 'Fewer details' : 'More details'}
+        </button>
+        {more && (
+          <>
+            <div className="grid2">
+              <Field label="Status">
+                <select value={status} onChange={x => setStatus(x.target.value as TxStatus)}>
+                  <option value="cleared">Cleared</option>
+                  <option value="pending">Pending</option>
+                  <option value="reconciled">Reconciled</option>
+                </select>
+              </Field>
+              <Field label="Link" error={e('url')}>
+                <input type="url" value={url} onChange={x => setUrl(x.target.value)} placeholder="https://" />
+              </Field>
+            </div>
+            <Field label="Note">
+              <textarea rows={2} value={memo} onChange={x => setMemo(x.target.value)} />
+            </Field>
+            {attachmentId && !file ? (
+              <div className="row">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const a = await db.attachments.get(attachmentId);
+                    if (a) download(receiptBlob(a), a.name);
+                  }}
+                >
+                  <Icon n="file" size={16} /> Download receipt
+                </button>
+                <button type="button" onClick={() => setAttachment(undefined)}>
+                  Remove
+                </button>
+              </div>
+            ) : (
+              <Field label="Receipt">
+                <input
+                  type="file"
+                  accept="image/*,application/pdf"
+                  onChange={x => setFile(x.target.files?.[0] ?? null)}
+                />
+              </Field>
+            )}
+          </>
+        )}
+        <div className="actions sticky">
+          <button className="primary" disabled={busy}>
+            {tx || recurring ? 'Save changes' : 'Add transaction'}
+          </button>
+          {tx && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                go('rules?from=' + encodeURIComponent(description));
+              }}
+            >
+              Make a rule
+            </button>
+          )}
+          {tx && (
+            <button type="button" className="danger" onClick={() => void del()}>
+              Delete
+            </button>
+          )}
+        </div>
+      </form>
+    </Sheet>
+  );
 }
 function PersonField({ label, value, set, other }: { label: string; value?: ID; set: (id?: ID) => void; other?: ID }) {
   const d = useData();
-  return <div className="field"><span>{label}</span>{value ? <button type="button" className="chip on" onClick={() => set(undefined)} aria-label={`Change ${personName(d, value)}`}>{personName(d, value)} <Icon n="x" size={12} /></button> : <PersonPicker label={label} exclude={other ? [other] : []} onPick={set} />}</div>;
+  return (
+    <div className="field">
+      <span>{label}</span>
+      {value ? (
+        <button
+          type="button"
+          className="chip on"
+          onClick={() => set(undefined)}
+          aria-label={`Change ${personName(d, value)}`}
+        >
+          {personName(d, value)} <Icon n="x" size={12} />
+        </button>
+      ) : (
+        <PersonPicker label={label} exclude={other ? [other] : []} onPick={set} />
+      )}
+    </div>
+  );
 }
 /** Quick entry of several simple rows at once. */
 export function BulkForm({ onClose }: { onClose: () => void }) {
-  const d = useData(), blank = () => ({ description: '', amount: undefined as number | undefined, income: false, date: today(), tags: [] as ID[] });
-  const [rows, setRows] = useState(() => Array.from({ length: 4 }, blank)), [accountId, setAccount] = useState<ID | undefined>(d.accounts.find(a => !a.archived)?.id);
-  const cur = d.accounts.find(a => a.id === accountId)?.currency ?? d.settings.baseCurrency, good = rows.filter(r => r.amount && r.date);
+  const d = useData(),
+    blank = () => ({
+      description: '',
+      amount: undefined as number | undefined,
+      income: false,
+      date: today(),
+      tags: [] as ID[],
+    });
+  const [rows, setRows] = useState(() => Array.from({ length: 4 }, blank)),
+    [accountId, setAccount] = useState<ID | undefined>(d.accounts.find(a => !a.archived)?.id);
+  const cur = d.accounts.find(a => a.id === accountId)?.currency ?? d.settings.baseCurrency,
+    good = rows.filter(r => r.amount && r.date);
   useCurrencyChange(cur, (a, b) => setRows(rs => rs.map(r => ({ ...r, amount: rescale(r.amount, a, b) }))));
-  const set = (i: number, o: Partial<ReturnType<typeof blank>>) => setRows(rows.map((r, k) => k === i ? { ...r, ...o } : r));
+  const set = (i: number, o: Partial<ReturnType<typeof blank>>) =>
+    setRows(rows.map((r, k) => (k === i ? { ...r, ...o } : r)));
   const save = async () => {
     try {
-      await db.transactions.bulkAdd(good.map((r, i) => ({ id: uid(), type: r.income ? 'income' : 'expense', date: r.date, amount: r.amount!, currency: cur, accountId, description: r.description.trim(), tags: r.tags, status: 'cleared', createdAt: Date.now() + i })));
-      toast(good.length === 1 ? '1 transaction added.' : `${good.length} transactions added.`); onClose();
-    } catch (e) { fail(e); }
+      await db.transactions.bulkAdd(
+        good.map((r, i) => ({
+          id: uid(),
+          type: r.income ? 'income' : 'expense',
+          date: r.date,
+          amount: r.amount!,
+          currency: cur,
+          accountId,
+          description: r.description.trim(),
+          tags: r.tags,
+          status: 'cleared',
+          createdAt: Date.now() + i,
+        })),
+      );
+      toast(good.length === 1 ? '1 transaction added.' : `${good.length} transactions added.`);
+      onClose();
+    } catch (e) {
+      fail(e);
+    }
   };
-  return <Sheet wide title="Add several transactions" onClose={onClose}><form onSubmit={e => { e.preventDefault(); void save(); }}>
-    <Field label="Account"><AccountSelect value={accountId} onChange={setAccount} none="No account" /></Field>
-    {rows.map((r, i) => <div className="bulk" key={i}><input aria-label={`Description ${i + 1}`} placeholder="Description" value={r.description} onChange={e => set(i, { description: e.target.value })} />
-      <Amount aria-label={`Amount ${i + 1}`} placeholder="0" cur={cur} value={r.amount} onChange={amount => set(i, { amount })} />
-      <select aria-label={`Type ${i + 1}`} value={r.income ? 'i' : 'e'} onChange={e => set(i, { income: e.target.value === 'i' })}><option value="e">Expense</option><option value="i">Income</option></select>
-      <input type="date" aria-label={`Date ${i + 1}`} value={r.date} onChange={e => set(i, { date: e.target.value })} /><TagPicker value={r.tags} onChange={tags => set(i, { tags })} label={`Tags ${i + 1}`} /></div>)}
-    <button type="button" onClick={() => setRows([...rows, blank()])}>Add row</button>
-    <div className="actions sticky"><button className="primary" disabled={!good.length}>{good.length ? `Add ${good.length}` : 'Add'}</button><button type="button" onClick={onClose}>Cancel</button></div></form></Sheet>;
+  return (
+    <Sheet wide title="Add several transactions" onClose={onClose}>
+      <form
+        onSubmit={e => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <Field label="Account">
+          <AccountSelect value={accountId} onChange={setAccount} none="No account" />
+        </Field>
+        {rows.map((r, i) => (
+          <div className="bulk" key={i}>
+            <input
+              aria-label={`Description ${i + 1}`}
+              placeholder="Description"
+              value={r.description}
+              onChange={e => set(i, { description: e.target.value })}
+            />
+            <Amount
+              aria-label={`Amount ${i + 1}`}
+              placeholder="0"
+              cur={cur}
+              value={r.amount}
+              onChange={amount => set(i, { amount })}
+            />
+            <select
+              aria-label={`Type ${i + 1}`}
+              value={r.income ? 'i' : 'e'}
+              onChange={e => set(i, { income: e.target.value === 'i' })}
+            >
+              <option value="e">Expense</option>
+              <option value="i">Income</option>
+            </select>
+            <input
+              type="date"
+              aria-label={`Date ${i + 1}`}
+              value={r.date}
+              onChange={e => set(i, { date: e.target.value })}
+            />
+            <TagPicker value={r.tags} onChange={tags => set(i, { tags })} label={`Tags ${i + 1}`} />
+          </div>
+        ))}
+        <button type="button" onClick={() => setRows([...rows, blank()])}>
+          Add row
+        </button>
+        <div className="actions sticky">
+          <button className="primary" disabled={!good.length}>
+            {good.length ? `Add ${good.length}` : 'Add'}
+          </button>
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </Sheet>
+  );
 }

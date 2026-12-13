@@ -2,7 +2,14 @@ import { defineConfig, devices } from '@playwright/test';
 // Uses the Chrome already installed. Set E2E_WEBKIT=1 after `npx playwright install webkit` to add Safari's engine.
 const { defaultBrowserType: _, ...iphone } = devices['iPhone 15'];
 export default defineConfig({
-  testDir: 'e2e', testMatch: '*.e2e.ts', outputDir: 'test-results', fullyParallel: true, workers: 4, timeout: 40_000, expect: { timeout: 6000 }, reporter: 'line',
+  testDir: 'e2e',
+  testMatch: '*.e2e.ts',
+  outputDir: 'test-results',
+  fullyParallel: true,
+  workers: 4,
+  timeout: 40_000,
+  expect: { timeout: 6000 },
+  reporter: 'line',
   use: { baseURL: 'http://localhost:5198', locale: 'en-GB', actionTimeout: 8000, screenshot: 'only-on-failure' },
   webServer: { command: 'npm run build && npm run preview', url: 'http://localhost:5198', reuseExistingServer: true },
   projects: [

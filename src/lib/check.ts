@@ -3,7 +3,9 @@
  * One bad record can break totals or a whole page, so a record is either right or left out.
  */
 const TX = ['expense', 'income', 'refund', 'transfer', 'investment', 'shared', 'loan', 'settlement'];
-const FREQ = ['day', 'week', '2week', 'month', '3month', 'year'], PERIOD = ['week', 'month', 'year'], KIND = ['expense', 'income'];
+const FREQ = ['day', 'week', '2week', 'month', '3month', 'year'],
+  PERIOD = ['week', 'month', 'year'],
+  KIND = ['expense', 'income'];
 
 type Rec = Record<string, unknown>;
 const obj = (v: unknown): v is Rec => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -15,47 +17,124 @@ const list = (v: unknown, ok: (x: any) => boolean) => Array.isArray(v) && v.ever
 const opt = (v: unknown, ok: (x: unknown) => boolean) => v === undefined || v === null || ok(v);
 const currency = (v: unknown) => str(v) && /^[A-Z]{3}$/.test(v);
 export const realDate = (v: unknown) => {
-  const m = str(v) && /^(\d{4})-(\d\d)-(\d\d)$/.exec(v); if (!m) return false;
-  const d = new Date(0); d.setUTCFullYear(+m[1], +m[2] - 1, +m[3]);
+  const m = str(v) && /^(\d{4})-(\d\d)-(\d\d)$/.exec(v);
+  if (!m) return false;
+  const d = new Date(0);
+  d.setUTCFullYear(+m[1], +m[2] - 1, +m[3]);
   return d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
 };
 /** Amounts per person: whole, not negative, and adding up to the bill. */
-const parts = (v: unknown, total: number) => obj(v) && Object.values(v).every(x => int(x) && x >= 0) && Object.values(v).reduce((a: number, x) => a + (x as number), 0) === total;
-const shared = (s: unknown, total: number) => obj(s) && parts(s.payers, total) && parts(s.shares, total) && opt(s.groupId, str)
-  && opt(s.inputs, v => obj(v) && Object.values(v).every(num)) && opt(s.items, v => list(v, i => obj(i) && str(i.name) && num(i.amount) && list(i.people, str)));
-const bill = (t: unknown): boolean => obj(t) && TX.includes(t.type as string) && int(t.amount) && currency(t.currency) && str(t.description) && list(t.tags, str)
-  && opt(t.tagSplits, v => list(v, x => obj(x) && str(x.tagId) && int(x.amount))) && opt(t.toAmount, int) && opt(t.memo, str)
-  && opt(t.accountId, str) && opt(t.toAccountId, str) && opt(t.attachmentId, str) && opt(t.url, v => str(v) && (!v || /^https?:\/\//i.test(v)))
-  && (['shared', 'loan', 'settlement'].includes(t.type as string) ? shared(t.shared, t.amount as number) : opt(t.shared, v => shared(v, t.amount as number)));
+const parts = (v: unknown, total: number) =>
+  obj(v) &&
+  Object.values(v).every(x => int(x) && x >= 0) &&
+  Object.values(v).reduce((a: number, x) => a + (x as number), 0) === total;
+const shared = (s: unknown, total: number) =>
+  obj(s) &&
+  parts(s.payers, total) &&
+  parts(s.shares, total) &&
+  opt(s.groupId, str) &&
+  opt(s.inputs, v => obj(v) && Object.values(v).every(num)) &&
+  opt(s.items, v => list(v, i => obj(i) && str(i.name) && num(i.amount) && list(i.people, str)));
+const bill = (t: unknown): boolean =>
+  obj(t) &&
+  TX.includes(t.type as string) &&
+  int(t.amount) &&
+  currency(t.currency) &&
+  str(t.description) &&
+  list(t.tags, str) &&
+  opt(t.tagSplits, v => list(v, x => obj(x) && str(x.tagId) && int(x.amount))) &&
+  opt(t.toAmount, int) &&
+  opt(t.memo, str) &&
+  opt(t.accountId, str) &&
+  opt(t.toAccountId, str) &&
+  opt(t.attachmentId, str) &&
+  opt(t.url, v => str(v) && (!v || /^https?:\/\//i.test(v))) &&
+  (['shared', 'loan', 'settlement'].includes(t.type as string)
+    ? shared(t.shared, t.amount as number)
+    : opt(t.shared, v => shared(v, t.amount as number)));
 
 const RECORD: Record<string, (r: Rec) => boolean> = {
-  accounts: r => str(r.name) && str(r.type) && currency(r.currency) && int(r.openingBalance) && opt(r.creditLimit, num) && opt(r.apy, num) && opt(r.lowAlert, num),
+  accounts: r =>
+    str(r.name) &&
+    str(r.type) &&
+    currency(r.currency) &&
+    int(r.openingBalance) &&
+    opt(r.creditLimit, num) &&
+    opt(r.apy, num) &&
+    opt(r.lowAlert, num),
   transactions: r => bill(r) && realDate(r.date),
   people: r => str(r.name) && opt(r.contact, str),
   groups: r => str(r.name) && list(r.memberIds, str),
   tags: r => str(r.name) && opt(r.parentId, str),
-  budgets: r => KIND.includes(r.kind as string) && PERIOD.includes(r.period as string) && num(r.amount) && realDate(r.startDate) && opt(r.tagId, str),
-  recurring: r => bill(r.template) && FREQ.includes(r.freq as string) && realDate(r.startDate) && opt(r.until, realDate) && opt(r.doneThrough, realDate),
-  rules: r => list(r.filters, f => obj(f) && str(f.field) && str(f.op) && str(f.value)) && list(r.actions, a => obj(a) && str(a.kind) && str(a.value)),
+  budgets: r =>
+    KIND.includes(r.kind as string) &&
+    PERIOD.includes(r.period as string) &&
+    num(r.amount) &&
+    realDate(r.startDate) &&
+    opt(r.tagId, str),
+  recurring: r =>
+    bill(r.template) &&
+    FREQ.includes(r.freq as string) &&
+    realDate(r.startDate) &&
+    opt(r.until, realDate) &&
+    opt(r.doneThrough, realDate),
+  rules: r =>
+    list(r.filters, f => obj(f) && str(f.field) && str(f.op) && str(f.value)) &&
+    list(r.actions, a => obj(a) && str(a.kind) && str(a.value)),
   holdings: r => str(r.accountId) && str(r.symbol) && num(r.quantity) && num(r.price) && num(r.cost),
   attachments: r => str(r.name) && str(r.mime) && str(r.data),
 };
-const PLAN = ['birthYear', 'retireAge', 'lifeExpectancy', 'income', 'expense', 'retireExpense', 'returnPct', 'inflationPct', 'taxPct'];
+const PLAN = [
+  'birthYear',
+  'retireAge',
+  'lifeExpectancy',
+  'income',
+  'expense',
+  'retireExpense',
+  'returnPct',
+  'inflationPct',
+  'taxPct',
+];
 const SETTING: Record<string, (v: unknown) => boolean> = {
-  id: v => v === 'main', baseCurrency: currency, rates: v => obj(v) && Object.entries(v).every(([c, n]) => currency(c) && num(n) && n >= 0),
-  weekStart: v => int(v) && v >= 0 && v <= 6, monthStart: v => int(v) && v >= 1 && v <= 28, theme: v => ['auto', 'light', 'dark'].includes(v as string), bigTx: num, lowBalance: num,
-  plan: v => obj(v) && PLAN.every(k => num(v[k])) && (v.lifeExpectancy as number) <= 200 && opt(v.startSavings, num) && list(v.events, e => obj(e) && str(e.name) && num(e.year) && num(e.amount)),
+  id: v => v === 'main',
+  baseCurrency: currency,
+  rates: v => obj(v) && Object.entries(v).every(([c, n]) => currency(c) && num(n) && n >= 0),
+  weekStart: v => int(v) && v >= 0 && v <= 6,
+  monthStart: v => int(v) && v >= 1 && v <= 28,
+  theme: v => ['auto', 'light', 'dark'].includes(v as string),
+  bigTx: num,
+  lowBalance: num,
+  plan: v =>
+    obj(v) &&
+    PLAN.every(k => num(v[k])) &&
+    (v.lifeExpectancy as number) <= 200 &&
+    opt(v.startSavings, num) &&
+    list(v.events, e => obj(e) && str(e.name) && num(e.year) && num(e.amount)),
 };
 /** Removes records that are not right and says how many. Settings lose only the wrong fields, so defaults take over. */
 export function clean(tables: Record<string, any[]>): { tables: Record<string, any[]>; skipped: number } {
-  const out: Record<string, any[]> = {}; let skipped = 0;
+  const out: Record<string, any[]> = {};
+  let skipped = 0;
   for (const [t, rows] of Object.entries(tables)) {
     if (t === 'settings') {
-      out[t] = rows.filter(obj).map(r => Object.fromEntries(Object.entries(r).filter(([k, v]) => { const good = !!SETTING[k]?.(v); if (!good && v !== undefined && v !== null) skipped++; return good; })));
+      out[t] = rows.filter(obj).map(r =>
+        Object.fromEntries(
+          Object.entries(r).filter(([k, v]) => {
+            const good = !!SETTING[k]?.(v);
+            if (!good && v !== undefined && v !== null) skipped++;
+            return good;
+          }),
+        ),
+      );
       continue;
     }
-    const ok = RECORD[t]; if (!ok) continue; // a table this version does not know
-    out[t] = rows.filter(r => { const good = obj(r) && str(r.id) && ok(r); if (!good) skipped++; return good; });
+    const ok = RECORD[t];
+    if (!ok) continue; // a table this version does not know
+    out[t] = rows.filter(r => {
+      const good = obj(r) && str(r.id) && ok(r);
+      if (!good) skipped++;
+      return good;
+    });
   }
   return { tables: out, skipped };
 }
