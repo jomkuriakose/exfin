@@ -1,0 +1,56 @@
+# ExFin: features and architecture
+
+## Features
+
+| Feature | In ExFin | Notes |
+|---|---|---|
+| Accounts: checking, savings, card, loan, investment, house, vehicle; archive | Yes | Plus cash and wallet |
+| Transactions: expense, income, refund, transfer, investment, IOU | Yes | Tags, memo, link, attachment, status |
+| One transaction split across several tags | Yes | |
+| Add multiple transactions at once | Yes | |
+| IOUs: shared bill, paid for friend, loan, settlement; several payers; groups | Yes, extended | Six split methods and simplified group debts |
+| Nested tags | Yes | |
+| Budgets: weekly/monthly/yearly, expense/income, rollover | Yes | |
+| Repeating transactions and calendar | Yes | Shared bills can repeat too (rent) |
+| Rules: filters, then actions | Yes | |
+| Insights: breakdown, timeline, top movers, trend, net worth, allocation | Yes | |
+| Forecast with low-balance warnings | Yes | No double counting of budgets and reminders |
+| Investments: holdings, gain/loss, allocation | Yes | Prices typed in by hand |
+| Retirement planner | Yes | |
+| Alerts | In-app only | Email/push alerts need a server |
+| Upload statements | CSV, OFX/QFX, QIF | Excel: save as CSV first |
+| Automatic backups | Google Drive | Restore, history, optional encryption |
+| Multiple currencies | Yes | Exchange rates typed in by hand |
+| Bank sync | No | Needs a paid bank-data provider and a server |
+| Access control, developer API | No | Needs a server |
+| Favourites | No | Low value with this navigation |
+
+## Decisions
+
+**Frontend: installable web app (PWA), React + TypeScript + Vite.** One codebase for Android,
+iPhone and desktop; installs from the browser; no app stores.
+
+**Backend: none.** Data lives in IndexedDB on the device (via Dexie). Nothing requested needs a
+server, and leaving it out means no hosting bill, full offline use, and no third party holding
+financial records. The build output is static files that any HTTPS host can serve.
+
+**Backup: the browser talks directly to Google Drive.** Files go into Drive's hidden
+app-data folder using the narrow `drive.appdata` permission, so ExFin cannot see any other Drive
+file. This is the same place WhatsApp-style backups live. Files are gzipped and can be encrypted
+with a passphrase (PBKDF2 + AES-GCM) before leaving the device.
+
+### What this costs you
+- **Backup is not sync.** Two devices do not merge. Move between them with backup, then restore.
+- **Friends do not see your ledger.** You track balances and send a summary by share sheet.
+- **Automatic backup runs when the app is open.** Google access lasts about an hour at a time
+  without a server, so a due backup may need one tap. WhatsApp avoids this by being a native app.
+
+A server (for example Supabase) becomes worthwhile only if live sync between people is wanted.
+The calculation code in `src/lib` has no UI or storage dependency, so it could be reused.
+
+## Accounting rules
+- Amounts are integers in the currency's smallest unit; splits always add up to the exact total.
+- Only **your share** of a shared bill counts as spending. What you paid for others is a debt owed to you.
+- Transfers, loans and settlements never count as spending or income. Refunds reduce spending.
+- With several tags on one transaction, budgets match any of them; reports use the first one.
+- Amounts in a currency with no exchange rate are left out of totals, and the app says so.

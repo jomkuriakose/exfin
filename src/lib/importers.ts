@@ -1,0 +1,97 @@
+import { parseAmount } from './money';
+import { iso } from './dates';
+
+export interface Row { date: string; amount: number; description: string; memo?: string; category?: string; ref?: string }
+export function parseCSV(text: string): string[][] {
+  text = text.replace(/^﻿/, '');
+  const head = text.split('\n').slice(0, 5).join('\n');
+  const delim = [',', ';', '\t', '|'].map(c => [c, head.split(c).length] as const).sort((a, b) => b[1] - a[1])[0][0];
+  const rows: string[][] = []; let row: string[] = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"' && !cell.trim()) { q = true; cell = ''; }
+    else if (c === delim) { row.push(cell.trim()); cell = ''; }
+    else if (c === '\n') { row.push(cell.trim()); rows.push(row); row = []; cell = ''; }
+    else if (c !== '\r') cell += c;
+  }
+  if (cell || row.length) { row.push(cell.trim()); rows.push(row); }
+  return rows.filter(r => r.some(Boolean));
+}
+export type DateOrder = 'dmy' | 'mdy';
+const MON = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
+const build = (y: number, m: number, d: number) => {
+  if (y < 100) y += 2000;
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d ? iso(dt) : '';
+};
+export function parseDate(s: string, order: DateOrder): string {
+  s = s.trim();
+  let m = s.match(/^(\d{4})[-/.]?(\d{2})[-/.]?(\d{2})(?!\d{3,}$)/);
+  if (m) return build(+m[1], +m[2], +m[3]);
+  m = s.match(/^(\d{1,2})[\s\-/.]*([A-Za-z]{3})[a-z]*[\s\-/.,]*(\d{2,4})/);
+  if (m) return build(+m[3], MON.indexOf(m[2].toLowerCase()) + 1, +m[1]);
+  m = s.match(/^([A-Za-z]{3})[a-z]*\s+(\d{1,2}),?\s+(\d{4})/);
+  if (m) return build(+m[3], MON.indexOf(m[1].toLowerCase()) + 1, +m[2]);
+  m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.' ]+(\d{2,4})/);
+  if (m) return order === 'dmy' ? build(+m[3], +m[2], +m[1]) : build(+m[3], +m[1], +m[2]);
+  return '';
+}
+/** 'dmy' / 'mdy' when the values prove it, otherwise null (ask the user). */
+export function detectOrder(values: string[]): DateOrder | null {
+  for (const v of values) { const m = v.trim().match(/^(\d{1,2})[-/.](\d{1,2})[-/.' ]/); if (m) { if (+m[1] > 12) return 'dmy'; if (+m[2] > 12) return 'mdy'; } }
+  return null;
+}
+export interface Mapping { date: number; description: number; amount: number; debit: number; credit: number; memo: number; category: number }
+export function guessMapping(h: string[]): Mapping {
+  const find = (...res: RegExp[]) => { for (const r of res) { const i = h.findIndex(x => r.test(x)); if (i >= 0) return i; } return -1; };
+  const debit = find(/debit|withdraw|paid out|money out/i), credit = find(/credit(?! card)|deposit|paid in|money in/i);
+  return {
+    date: find(/^(transaction |posting |value )?date/i, /date|datum|fecha|^data/i),
+    description: find(/descr|narrat|payee|merchant|particular|details/i, /beschreib|verwendung|omschrijv|libell|concept|causale/i, /name|reference/i),
+    amount: debit >= 0 && credit >= 0 ? -1 : find(/^amount/i, /amount|value$|betrag|bedrag|montant|import[eo]/i), debit, credit,
+    memo: find(/memo|note/i), category: find(/categor|tag/i),
+  };
+}
+export function mapRows(rows: string[][], m: Mapping, order: DateOrder, currency: string, flip: boolean): { rows: Row[]; skipped: number } {
+  const out: Row[] = []; let skipped = 0;
+  for (const r of rows) {
+    const date = parseDate(r[m.date] ?? '', order);
+    const num = (i: number) => { const n = i >= 0 ? parseAmount(r[i] ?? '', currency) : NaN; return Number.isNaN(n) ? 0 : n; };
+    let amount = m.amount >= 0 ? num(m.amount) : Math.abs(num(m.credit)) - Math.abs(num(m.debit));
+    if (flip) amount = -amount;
+    if (!date || !amount) { skipped++; continue; }
+    out.push({ date, amount, description: r[m.description] ?? '', memo: r[m.memo] || undefined, category: r[m.category] || undefined });
+  }
+  return { rows: out, skipped };
+}
+const unescape = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&amp;/g, '&');
+export function parseOFX(text: string, currency: string): Row[] {
+  return text.split(/<STMTTRN>/i).slice(1).flatMap(b => {
+    const get = (t: string) => unescape(b.match(new RegExp(`<${t}>([^<\\r\\n]*)`, 'i'))?.[1].trim() ?? '');
+    const date = parseDate(get('DTPOSTED').slice(0, 8), 'mdy'), amount = parseAmount(get('TRNAMT'), currency);
+    return date && amount ? [{ date, amount, description: get('NAME') || get('PAYEE') || get('MEMO'), memo: get('MEMO') || undefined, ref: get('FITID') || undefined }] : [];
+  });
+}
+export function parseQIF(text: string, currency: string, order: DateOrder): Row[] {
+  return text.split(/^\^/m).flatMap(b => {
+    const get = (c: string) => b.split(/\r?\n/).find(l => l.startsWith(c) && !l.startsWith('!'))?.slice(1).trim() ?? '';
+    const date = parseDate(get('D').replace(/\s+/g, ''), order), amount = parseAmount(get('T') || get('U'), currency);
+    return date && amount ? [{ date, amount, description: get('P') || get('M'), memo: get('M') || undefined, category: get('L').replace(/^\[.*\]$/, '') || undefined }] : [];
+  });
+}
+/** Stable keys so re-importing an overlapping statement skips what is already there. */
+export function importKeys(rows: Row[], accountId: string): string[] {
+  const seen: Record<string, number> = {};
+  return rows.map(r => {
+    const k = `${accountId}|${r.ref ? `id:${r.ref}` : `${r.date}|${r.amount}|${r.description.toLowerCase()}`}`;
+    seen[k] = (seen[k] ?? 0) + 1;
+    return `${k}#${seen[k]}`;
+  });
+}
+export const toCSV = (rows: (string | number | undefined)[][]) =>
+  rows.map(r => r.map(v => {
+    let s = String(v ?? '');
+    if (typeof v === 'string' && /^[=+\-@\t]/.test(s)) s = `'${s}`; // stop spreadsheets running text as a formula
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }).join(',')).join('\r\n');

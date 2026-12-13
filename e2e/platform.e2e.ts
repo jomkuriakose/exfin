@@ -1,0 +1,111 @@
+import type { Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { addAccount, backupFile, dlg, download, expect, newTx, open, PAGES, restore, sample, start, test } from './helpers';
+
+/** Phones widen the page itself to fit wide content, so compare with the real screen. */
+const overflow = async (page: Page) => Math.max(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, innerWidth))) - (page.viewportSize()?.width ?? await page.evaluate(() => screen.width));
+for (const scheme of ['light', 'dark'] as const) test(`every page: accessible, no sideways scroll (${scheme})`, async ({ page }) => {
+  test.setTimeout(120_000); await page.emulateMedia({ colorScheme: scheme }); await start(page); await restore(page, sample()); await expect(page.locator('.toast')).toHaveCount(0, { timeout: 12000 });
+  const bad: string[] = [];
+  const check = async (name: string) => { const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze(); for (const v of r.violations) bad.push(`${name}: ${v.id} (${v.nodes.length}) ${v.nodes[0].html.slice(0, 130)} | ${v.nodes[0].any[0]?.message ?? ''}`); const x = await overflow(page); if (x > 0) bad.push(`${name}: scrolls sideways by ${x}`); };
+  for (const p of PAGES) { await open(page, p); await page.waitForTimeout(150); await check(p); }
+  for (const t of ['Expense', 'Transfer', 'Shared bill', 'Loan']) { await open(page, 'home'); await newTx(page, t); await page.waitForTimeout(250); await check('form ' + t); await page.keyboard.press('Escape'); await expect(dlg(page)).toBeHidden(); }
+  expect(bad).toEqual([]);
+});
+test('very long names and huge amounts stay inside the screen', async ({ page }) => {
+  await start(page); await restore(page, sample(40, true)); const bad: string[] = [];
+  for (const p of PAGES) { await open(page, p); await page.waitForTimeout(120); const x = await overflow(page); if (x > 0) bad.push(`${p} ${x}`); }
+  expect(bad).toEqual([]);
+});
+test('small phone (320px)', async ({ page }) => {
+  test.skip(test.info().project.name === 'android-device', 'A device has its own screen size. Use `adb shell wm density 540` to try 320px there.');
+  await page.setViewportSize({ width: 320, height: 568 }); await start(page); await restore(page, sample()); const bad: string[] = [];
+  for (const p of PAGES) { await open(page, p); await page.waitForTimeout(120); const x = await overflow(page); if (x > 0) bad.push(`${p} ${x}`); } expect(bad).toEqual([]);
+  await open(page, 'home'); const d = await newTx(page, 'Shared bill'); const b = (await d.getByRole('button', { name: 'Add transaction' }).boundingBox())!; expect(b.y + b.height).toBeLessThanOrEqual(568);
+});
+test('touch targets are big enough', async ({ page, isMobile }) => {
+  test.skip(!isMobile); await start(page); await restore(page, sample()); const bad = new Set<string>();
+  for (const p of PAGES) { await open(page, p); await page.waitForTimeout(120); for (const s of await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('button,a[href],select,input:not(.sr)')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.height < 24 || r.width < 24) && !e.closest('label') && !e.matches('.skip'); }).map(e => e.outerHTML.slice(0, 90)))) bad.add(p + ' ' + s); } expect([...bad]).toEqual([]);
+});
+test('works offline after the first visit and keeps data', async ({ page, context }) => {
+  await start(page); await addAccount(page, 'Bank', '42'); await page.evaluate(() => navigator.serviceWorker.ready); await page.waitForTimeout(1500); await expect(page.getByText('A new version of ExFin is ready.')).toHaveCount(0); await context.setOffline(true); await page.reload(); await open(page, 'accounts'); await expect(page.locator('main')).toContainText('£42.00'); await addAccount(page, 'Cash', '8'); await page.reload(); await open(page, 'accounts'); await expect(page.locator('main')).toContainText('£50.00');
+});
+test('installable', async ({ page, request }) => {
+  await page.goto('/'); const m = await (await request.get('/manifest.webmanifest')).json(); expect(m.display).toBe('standalone'); for (const i of m.icons) expect((await request.get('/' + i.src)).ok()).toBe(true);
+  test.skip(!!process.env.E2E_WEBKIT && test.info().project.name === 'iphone-webkit'); const c = await page.context().newCDPSession(page); await page.evaluate(() => navigator.serviceWorker.ready); const r = await c.send('Page.getInstallabilityErrors' as any) as any; expect(r.installabilityErrors.filter((e: any) => e.errorId !== 'in-incognito')).toEqual([]);
+});
+test('two tabs stay in step', async ({ page, context }) => {
+  await start(page); const b = await context.newPage(); await b.goto('/#/accounts'); await addAccount(page, 'Bank', '10'); await expect(b.locator('main')).toContainText('£10.00');
+});
+test('hostile text is shown as text', async ({ page }) => {
+  await start(page); await addAccount(page, '<img src=x onerror="window.hacked=1">', '1'); const d = await newTx(page); await d.getByLabel('Amount').fill('1'); await d.getByLabel('Description').fill('<script>window.hacked=1</script>'); await d.getByRole('button', { name: 'Add transaction' }).click(); await open(page, 'transactions'); await expect(page.locator('main')).toContainText('<script>'); expect(await page.evaluate(() => (window as any).hacked)).toBeUndefined();
+});
+test('a broken record does not blank the whole app', async ({ page }) => {
+  await start(page); const doc = sample(5); (doc.tables.transactions as any).push({ id: 'broken' }); await restore(page, doc); await open(page, 'transactions'); await expect(page.locator('main')).toContainText('6 transactions');
+  delete (doc.tables as any).budgets; await open(page, 'backup'); await page.getByLabel('Restore from file').setInputFiles(backupFile(doc)); await expect(dlg(page).getByRole('alert')).toContainText('incomplete');
+});
+test('the browser refuses scripts and addresses ExFin does not need', async ({ page }, info) => {
+  test.skip(info.project.name === 'iphone-webkit', 'Safari words these errors differently.');
+  await start(page); const r = await page.evaluate(async () => { const tried = async (f: () => unknown) => { try { await f(); return 'allowed'; } catch { return 'refused'; } };
+    const hit: string[] = []; document.addEventListener('securitypolicyviolation', e => hit.push(e.effectiveDirective));
+    return { html: await tried(() => { document.createElement('div').innerHTML = '<b>x</b>'; }), drive: await tried(() => fetch('https://www.googleapis.com/storage/v1/b')), hit: await new Promise(r => setTimeout(() => r(hit), 100)) }; });
+  expect(r).toMatchObject({ html: 'refused', drive: 'refused' }); expect(r.hit).toContain('connect-src');
+});
+test('large history: 10,000 transactions', async ({ page }) => {
+  await start(page); await restore(page, sample(10000)); const t: Record<string, number> = {};
+  for (const p of ['home', 'transactions', 'insights', 'forecast', 'budgets', 'accounts']) t[p] = await page.evaluate(async h => { const s = performance.now(); location.hash = '/' + h; await new Promise(r => setTimeout(r)); await new Promise(r => requestAnimationFrame(() => setTimeout(r))); return Math.round(performance.now() - s); }, p);
+  console.log(test.info().project.name, JSON.stringify(t)); for (const v of Object.values(t)) expect(v).toBeLessThan(1500);
+});
+test('a crash offers a retry and a backup', async ({ page }) => {
+  await start(page); await restore(page, sample(5));
+  // Damage a stored record directly, as a failing disk or an old bug might.
+  await page.evaluate(() => new Promise<void>(r => { const o = indexedDB.open('exfin'); o.onsuccess = () => { const t = o.result.transaction('transactions', 'readwrite'); t.objectStore('transactions').put({ id: 'bad', date: 5 }); t.oncomplete = () => { o.result.close(); r(); }; }; }));
+  await page.reload(); await expect(page.getByText('Something went wrong')).toBeVisible(); expect((await download(page, page.getByRole('button', { name: 'Download backup' }))).name).toMatch(/\.exfin$|\.exfin \(\d+\)$|\(\d+\)\.exfin$/);
+});
+test('offers a new version and switches to it without losing data @alone', async ({ page }) => {
+  // Run apart from the rest (see package.json), because it edits the served build. A changed sw.js is what a new release looks like to the browser.
+  const { readFileSync, writeFileSync } = await import('node:fs'), file = 'dist/sw.js', real = readFileSync(file, 'utf8');
+  await start(page); await addAccount(page, 'Bank', '42'); await page.evaluate(() => navigator.serviceWorker.ready); await page.waitForTimeout(500);
+  try { writeFileSync(file, real.replace(/exfin-/, `exfin-${test.info().project.name}-${Date.now()}-`)); await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())!.update(); }); await page.getByRole('button', { name: 'Update' }).click(); await expect(page.getByText('A new version of ExFin is ready.')).toHaveCount(0); await open(page, 'accounts'); await expect(page.locator('main')).toContainText('£42.00'); }
+  finally { writeFileSync(file, real); }
+});
+test('Back closes the open form, and never needs an extra press', async ({ page }) => {
+  await start(page); await addAccount(page, 'Bank', '10'); const back = async () => { await page.evaluate(() => history.back()); await page.waitForTimeout(250); }, at = () => new URL(page.url()).hash;
+  await open(page, 'transactions'); await open(page, 'shared');
+  await newTx(page); await back(); await expect(dlg(page)).toBeHidden(); expect(at()).toBe('#/shared');
+  await newTx(page); await dlg(page).getByRole('button', { name: 'Close' }).click(); await expect(dlg(page)).toBeHidden(); await page.waitForTimeout(250); await back(); expect(at()).toBe('#/transactions');
+  // A confirmation that took the form's place: one Back closes it, the next leaves the page.
+  await open(page, 'tags'); await page.getByRole('button', { name: /Salary/ }).click(); await dlg(page).getByRole('button', { name: 'Delete' }).click(); await expect(dlg(page).getByRole('button', { name: 'Cancel' })).toBeVisible(); await back(); await expect(dlg(page)).toBeHidden(); await page.waitForTimeout(250); expect(at()).toBe('#/tags'); await back(); expect(at()).not.toBe('#/tags');
+  // A dialog that closes and goes somewhere else.
+  await open(page, 'home'); await newTx(page); await dlg(page).getByLabel('Amount').fill('1'); await dlg(page).getByLabel('Description').fill('Tea'); await dlg(page).getByRole('button', { name: 'Add transaction' }).click(); await expect(dlg(page)).toBeHidden(); await open(page, 'transactions'); await page.getByRole('button', { name: /Tea/ }).click(); await dlg(page).getByRole('button', { name: 'Make a rule' }).click(); await expect(dlg(page).getByRole('heading', { name: /rule/i })).toBeVisible(); await back(); await expect(dlg(page)).toBeHidden(); await back(); expect(at()).toBe('#/transactions'); await expect(dlg(page)).toBeHidden();
+});
+test('the box being typed in is never hidden behind the buttons', async ({ page }) => {
+  // About the height left above a phone keyboard. A device has its own keyboard.
+  if (test.info().project.name !== 'android-device') await page.setViewportSize({ width: 390, height: 460 });
+  await start(page); await addAccount(page, 'Bank', '10'); const bad: string[] = [];
+  const walk = async (name: string) => { const n = await dlg(page).locator('input:visible, textarea:visible').count(); for (let i = 0; i < n; i++) { const f = dlg(page).locator('input:visible, textarea:visible').nth(i); if (await f.getAttribute('type') === 'file') continue; await f.evaluate(e => { e.closest('.sheet-body')!.scrollTop = 0; e.focus(); }); await page.waitForTimeout(60);
+    const gap = await f.evaluate(e => { const bar = e.closest('form')!.querySelector('.actions')!; return bar.contains(e) ? 0 : bar.getBoundingClientRect().top - e.getBoundingClientRect().bottom; }); if (gap < 0) bad.push(`${name} ${i}: ${Math.round(gap)}`); } };
+  await open(page, 'accounts'); await page.getByRole('button', { name: 'Add account' }).click(); await walk('account'); await dlg(page).getByRole('button', { name: 'Close' }).click();
+  await newTx(page); await walk('transaction'); expect(bad).toEqual([]);
+});
+test('every page can be reached from the phone menu', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Computers show every page in the sidebar.');
+  await start(page); for (const name of ['Accounts', 'Budgets', 'Insights', 'Repeating', 'Forecast', 'Investments', 'Retirement', 'Rules', 'Tags', 'Import and export', 'Backup', 'Settings']) { await open(page, 'more'); await page.locator('main').getByRole('button', { name, exact: true }).click(); await expect(page.locator('h1')).toHaveText(name); }
+});
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1';
+const asIphone = (page: Page, installed: boolean) => page.addInitScript(([ua, standalone]) => {
+  Object.defineProperty(navigator, 'userAgent', { get: () => ua }); Object.defineProperty(navigator, 'standalone', { get: () => standalone });
+  Object.assign(navigator, { canShare: () => true, share: async (x: ShareData) => { (window as any).shared = x.files!.map(f => [f.name, f.size]); if ((window as any).cancel) throw new DOMException('', 'AbortError'); } });
+}, [IPHONE, installed] as const);
+test('iPhone: says to install before adding data, as the installed app starts empty', async ({ page }, info) => {
+  test.skip(info.project.name === 'android-device', 'pretends to be an iPhone');
+  await asIphone(page, false); await page.goto('/'); await expect(page.locator('main')).toContainText('install ExFin first');
+  await page.getByRole('button', { name: 'Start' }).click(); await expect(page.getByRole('heading', { name: 'Welcome to ExFin' })).toBeVisible(); await restore(page, sample()); await open(page, 'settings'); await expect(page.locator('main')).toContainText('The installed app starts empty.');
+  await page.getByRole('link', { name: 'Go to Backup' }).click(); await expect(page.getByRole('button', { name: 'Download backup' })).toBeVisible();
+});
+test('iPhone app: a backup goes to the share sheet, and cancelling says so', async ({ page }, info) => {
+  test.skip(info.project.name === 'android-device', 'pretends to be an iPhone');
+  await asIphone(page, true); await start(page); await restore(page, sample()); await open(page, 'backup');
+  await page.getByRole('button', { name: 'Download backup' }).click(); await expect.poll(() => page.evaluate(() => (window as any).shared?.[0])).toEqual([expect.stringMatching(/^exfin-backup-.*\.exfin$/), expect.any(Number)]);
+  await page.evaluate(() => { (window as any).cancel = true; }); await page.getByRole('button', { name: 'Download backup' }).click(); await expect(page.getByText('Not saved.')).toBeVisible();
+});

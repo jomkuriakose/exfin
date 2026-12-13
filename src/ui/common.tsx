@@ -1,0 +1,170 @@
+import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import type { Data, ID } from '../lib/types';
+import { ME } from '../lib/types';
+import { digits, fmt, parseAmount, toInput } from '../lib/money';
+import { tagPath } from '../lib/ledger';
+import { db, uid } from '../lib/db';
+import { dialogOpened, go } from './history';
+
+export const DataCtx = createContext<Data>(null!);
+export const useData = () => useContext(DataCtx);
+export const personName = (d: Data, id: ID) => id === ME ? 'You' : d.people.find(p => p.id === id)?.name ?? 'Someone';
+
+/* ---------- Routing: #/page/id?query ---------- */
+const sub = (f: () => void) => { addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); };
+export function useRoute() {
+  const hash = useSyncExternalStore(sub, () => location.hash);
+  const [path, q = ''] = hash.replace(/^#\/?/, '').split('?');
+  const [page = '', id] = path.split('/');
+  return { page: page || 'home', id, query: new URLSearchParams(q) };
+}
+export { go };
+
+/* ---------- Icons ---------- */
+const P: Record<string, string> = {
+  home: 'M3 11l9-8 9 8M5 9.5V21h14V9.5M10 21v-6h4v6', list: 'M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01',
+  people: 'M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8M22 21v-2a4 4 0 00-3-3.9M16 3.1a4 4 0 010 7.8',
+  more: 'M4 6h16M4 12h16M4 18h16', plus: 'M12 5v14M5 12h14', x: 'M6 6l12 12M18 6L6 18', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7',
+  card: 'M3 6h18v12H3zM3 10h18M7 15h3', budget: 'M12 3a9 9 0 109 9h-9zM15 3.5A9 9 0 0120.5 9H15z', chart: 'M4 20V10M10 20V4M16 20v-7M21 20H3',
+  repeat: 'M17 2l4 4-4 4M3 11V9a3 3 0 013-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 01-3 3H3', trend: 'M3 17l6-6 4 4 8-9M15 6h6v6',
+  coins: 'M12 8c4.4 0 8-1.3 8-3s-3.6-3-8-3-8 1.3-8 3 3.6 3 8 3zM4 5v7c0 1.700 3.600 3 8 3s8-1.300 8-3V5M4 12v7c0 1.700 3.600 3 8 3s8-1.300 8-3v-7',
+  target: 'M12 21a9 9 0 100-18 9 9 0 000 18M12 16a4 4 0 100-8 4 4 0 000 8M12 12h.01', bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
+  tag: 'M20 13l-7 7a2 2 0 01-3 0l-7-7V3h10l7 7a2 2 0 010 3zM7.500 7.500h.01', file: 'M14 3H6v18h12V7zM14 3v4h4M12 11v6M9 14l3 3 3-3',
+  cloud: 'M7 18a5 5 0 01-.5-10A6 6 0 0118 9a4.500 4.500 0 010 9M12 12v8M9 15l3-3 3 3', gear: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 9.500a2.500 2.500 0 100-5 2.500 2.500 0 000 5M8 19.500a2.500 2.500 0 100-5 2.500 2.500 0 000 5',
+  search: 'M11 18a7 7 0 100-14 7 7 0 000 14M21 21l-5-5', alert: 'M12 3l10 18H2zM12 10v5M12 18h.01', check: 'M4 12l6 6L20 6', share: 'M12 15V3M8 7l4-4 4 4M5 12v9h14v-9',
+};
+export const Icon = ({ n, size = 20 }: { n: string; size?: number }) =>
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={P[n]} /></svg>;
+
+/* ---------- Toasts ---------- */
+type Toast = { id: number; text: string; bad?: boolean; action?: { label: string; run: () => void } };
+let toasts: Toast[] = []; const subs = new Set<() => void>(); let tid = 0;
+const emit = (t: Toast[]) => { toasts = t; subs.forEach(f => f()); };
+export function toast(text: string, opts: Omit<Toast, 'id' | 'text'> = {}) {
+  const id = ++tid; emit([...toasts.slice(-2), { id, text, ...opts }]);
+  setTimeout(() => emit(toasts.filter(t => t.id !== id)), opts.action || opts.bad ? 8000 : 3500);
+}
+export const fail = (e: unknown) => toast(e instanceof Error ? e.message : 'Something went wrong. Try again.', { bad: true });
+export function Toasts() {
+  const list = useSyncExternalStore(f => { subs.add(f); return () => subs.delete(f); }, () => toasts);
+  return <div className="toasts" role="status">{list.map(t => <div key={t.id} className={t.bad ? 'toast bad' : 'toast'}>{t.text}
+    {t.action && <button onClick={() => { t.action!.run(); emit(toasts.filter(x => x.id !== t.id)); }}>{t.action.label}</button>}</div>)}</div>;
+}
+
+/* ---------- Layout pieces ---------- */
+/** The number pad on iPhone and iPad has no minus key. An iPad calls itself a Mac, but has touch. */
+export const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+/**
+ * From iOS 26, the bar with the arrows and tick floats above the keyboard. When Safari moves the page to show
+ * the box being typed in, it counts the bar as covered. When the box was already visible, it doesn't, and the
+ * bar hides the buttons. Keyboards alone cover up to about 350px of the screen, so less than 365px means the
+ * bar was not counted. A wrong guess only leaves a gap. An installed app doesn't state its version.
+ */
+const FLOATING_BAR = IOS && Number(/Version\/(\d+)/.exec(navigator.userAgent)?.[1] ?? 26) >= 26;
+/** iPhones slide the keyboard over the page without resizing it, so lift the dialog above the keyboard. Android resizes the page itself. */
+function fitAboveKeyboard(d: HTMLElement): () => void {
+  const v = window.visualViewport; if (!v) return () => {};
+  const fit = () => {
+    const below = Math.round(document.documentElement.clientHeight - v.height - v.offsetTop), up = v.scale < 1.05 && document.documentElement.clientHeight - v.height > 120;
+    up ? d.style.setProperty('--safe', '0px') : d.style.removeProperty('--safe'); // the keyboard covers the home bar
+    d.style.maxHeight = up ? `${Math.round(v.height - 8)}px` : ''; d.style.marginBottom = up ? `${Math.max(0, below)}px` : ''; d.style.paddingBottom = up && FLOATING_BAR && screen.height - ((navigator as { standalone?: boolean }).standalone ? 0 : 60) - v.height < 365 ? '56px' : '';
+  };
+  const resized = () => { fit(); const box = document.activeElement; if (box && box !== d && d.contains(box)) box.scrollIntoView({ block: 'nearest' }); }; // the letter keyboard is taller than the number pad
+  fit(); v.addEventListener('resize', resized); v.addEventListener('scroll', fit);
+  return () => { v.removeEventListener('resize', resized); v.removeEventListener('scroll', fit); };
+}
+export function Sheet({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  const ref = useRef<HTMLDialogElement>(null), id = useId(), latest = useRef(onClose); latest.current = onClose;
+  useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); (d.querySelector<HTMLElement>('[data-focus]') ?? d).focus(); const gone = dialogOpened(() => latest.current()), stop = fitAboveKeyboard(d); return () => { stop(); d.close(); gone(); }; }, []);
+  return <dialog ref={ref} tabIndex={-1} className={wide ? 'sheet wide' : 'sheet'} aria-labelledby={id} onCancel={e => { if (e.target !== ref.current) return; e.preventDefault(); onClose(); }}>
+    <header><h2 id={id}>{title}</h2><button type="button" className="icon" onClick={onClose} aria-label="Close"><Icon n="x" /></button></header>
+    <div className="sheet-body">{children}</div>
+  </dialog>;
+}
+export function Confirm({ title, text, label, onYes, onClose }: { title: string; text: ReactNode; label: string; onYes: () => unknown; onClose: () => void }) {
+  return <Sheet title={title} onClose={onClose}><p>{text}</p><div className="actions">
+    <button className="danger" onClick={async () => { try { await onYes(); onClose(); } catch (e) { fail(e); } }}>{label}</button><button onClick={onClose}>Cancel</button></div></Sheet>;
+}
+export const Page = ({ title, actions, children }: { title: ReactNode; actions?: ReactNode; children: ReactNode }) =>
+  <><header className="page-head"><h1>{title}</h1><div className="row">{actions}</div></header>{children}</>;
+export const Card = ({ title, aside, children, className = '' }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) =>
+  <section className={`card ${className}`}>{(title || aside) && <div className="card-head"><h2>{title}</h2>{aside}</div>}{children}</section>;
+export const Empty = ({ text, action }: { text: string; action?: ReactNode }) => <div className="empty"><p>{text}</p>{action}</div>;
+export function Field({ label, hint, error, children }: { label: string; hint?: ReactNode; error?: string; children: ReactNode }) {
+  return <label className="field"><span>{label}</span>{children}{error ? <small className="err">{error}</small> : hint && <small>{hint}</small>}</label>;
+}
+export const Seg = <T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) =>
+  <div className="seg" role="group" aria-label={label}>{options.map(([v, l]) => <button key={v} type="button" aria-pressed={v === value} onClick={() => onChange(v)}>{l}</button>)}</div>;
+export const Money = ({ v, cur, sign, tone }: { v: number; cur: string; sign?: boolean; tone?: boolean }) =>
+  <span className={`num ${tone ? v > 0 ? 'pos' : v < 0 ? 'neg' : '' : ''}`}>{fmt(v, cur, { sign })}</span>;
+
+/** Runs when a form's currency changes to one with a different number of decimals. */
+export function useCurrencyChange(cur: string, change: (from: string, to: string) => void) {
+  const last = useRef(cur);
+  useEffect(() => { const from = last.current; last.current = cur; if (digits(from) !== digits(cur)) change(from, cur); }, [cur]);
+}
+/** Text box for an amount. Reports minor units; keeps what was typed. */
+export function Amount({ value, cur, onChange, signed, ...rest }: { value?: number; cur: string; onChange: (v: number | undefined) => void; signed?: boolean } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
+  const [text, setText] = useState(toInput(value, cur)), last = useRef(value);
+  useEffect(() => { if (value !== last.current) { last.current = value; setText(toInput(value, cur)); } }, [value, cur]);
+  return <input {...rest} className={`amount ${rest.className ?? ''}`} inputMode={signed && IOS ? 'text' : 'decimal'} autoComplete="off" value={text} onChange={e => {
+    setText(e.target.value); let v: number | undefined = parseAmount(e.target.value, cur);
+    if (Number.isNaN(v)) v = undefined; else if (!signed) v = Math.abs(v);
+    last.current = v; onChange(v);
+  }} />;
+}
+export function TagPicker({ value, onChange, single, label = 'Tags' }: { value: ID[]; onChange: (v: ID[]) => void; single?: boolean; label?: string }) {
+  const d = useData(), [q, setQ] = useState(''), [open, setOpen] = useState(false);
+  const opts = d.tags.map(t => ({ id: t.id, path: tagPath(d.tags, t.id) })).filter(t => !value.includes(t.id) && t.path.toLowerCase().includes(q.trim().toLowerCase())).sort((a, b) => a.path.localeCompare(b.path));
+  const exact = d.tags.some(t => tagPath(d.tags, t.id).toLowerCase() === normal(q).toLowerCase());
+  // Creating a tag takes a moment. Use the form as it is when that finishes, not as it was when it began.
+  const now = useRef({ value, onChange }); now.current = { value, onChange };
+  const pick = (id: ID) => { const { value, onChange } = now.current; onChange(single ? [id] : [...value.filter(x => x !== id), id]); setQ(''); setOpen(false); };
+  const create = async () => pick(await ensureTag(q));
+  return <div className="field"><span>{label}</span><div className="tagbox" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
+    {value.map(id => <button type="button" key={id} className="chip on" onClick={() => onChange(value.filter(x => x !== id))} aria-label={`Remove ${tagPath(d.tags, id)}`}>{tagPath(d.tags, id)} <Icon n="x" size={12} /></button>)}
+    {!(single && value.length) && <input aria-label={label} value={q} placeholder={value.length ? '' : 'Find or add, e.g. Food / Lunch'} onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onChange={e => { setQ(e.target.value); setOpen(true); }}
+      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (q.trim()) { if (exact || !opts.length) void create(); else pick(opts[0].id); } } else if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); setOpen(false); } else if (e.key === 'Backspace' && !q && value.length) onChange(value.slice(0, -1)); }} />}
+    {open && (opts.length > 0 || q.trim()) && <div className="pop">{opts.slice(0, 40).map(o => <button type="button" key={o.id} onClick={() => pick(o.id)}>{o.path}</button>)}
+      {q.trim() && !exact && <button type="button" onClick={() => void create()}>Add “{normal(q)}”</button>}</div>}
+  </div></div>;
+}
+const normal = (s: string) => s.split('/').map(x => x.trim()).filter(Boolean).join(' / ');
+/** Finds or creates a tag from a path such as "Food / Lunch". */
+export async function ensureTag(path: string): Promise<ID> {
+  let parentId: ID | undefined;
+  for (const name of normal(path).split(' / ')) {
+    const all = await db.tags.toArray(), hit = all.find(t => t.name.toLowerCase() === name.toLowerCase() && t.parentId === parentId);
+    if (hit) parentId = hit.id; else { const id = uid(); await db.tags.add({ id, name, parentId }); parentId = id; }
+  }
+  return parentId!;
+}
+export async function ensurePerson(name: string): Promise<ID> {
+  const n = name.trim(), hit = (await db.people.toArray()).find(p => p.name.toLowerCase() === n.toLowerCase());
+  if (hit) { if (hit.archived) await db.people.update(hit.id, { archived: false }); return hit.id; }
+  const id = uid(); await db.people.add({ id, name: n }); return id;
+}
+export const AccountSelect = ({ value, onChange, none, filter }: { value?: ID; onChange: (id: ID | undefined) => void; none?: string; filter?: (id: ID) => boolean }) => {
+  const d = useData();
+  return <select value={value ?? ''} onChange={e => onChange(e.target.value || undefined)}>{none !== undefined && <option value="">{none}</option>}
+    {d.accounts.filter(a => (!a.archived || a.id === value) && (!filter || filter(a.id))).map(a => <option key={a.id} value={a.id}>{a.name} ({a.currency})</option>)}</select>;
+};
+/** 1 account, 2 accounts. */
+export const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`;
+/**
+ * An installed iPhone app only previews a downloaded file, and closing the preview loses it. The share sheet
+ * there has Save to Files. If iOS refuses the share sheet, the preview still has a share button.
+ */
+export function download(blob: Blob, name: string) {
+  const file = new File([blob], name, { type: blob.type });
+  if (IOS && (navigator as { standalone?: boolean }).standalone && navigator.canShare?.({ files: [file] }))
+    navigator.share({ files: [file] }).catch((e: Error) => { if (e.name === 'AbortError') toast('Not saved.', { bad: true }); else link(blob, name); });
+  else link(blob, name);
+}
+function link(blob: Blob, name: string) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 600_000); // iPhones ask before saving, so leave time to answer
+}
+export async function shareText(title: string, text: string) {
+  try { if (navigator.share) await navigator.share({ title, text }); else { await navigator.clipboard.writeText(text); toast('Summary copied.'); } }
+  catch (e) { if ((e as Error).name !== 'AbortError') toast('Could not share the summary.', { bad: true }); }
+}

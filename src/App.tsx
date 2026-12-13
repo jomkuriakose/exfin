@@ -1,0 +1,82 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import type { Tx } from './lib/types';
+import { CURRENCIES } from './lib/money';
+import { db, cleanReceipts, DEFAULT_SETTINGS, loadData, local, postDue, uid } from './lib/db';
+import * as drive from './lib/drive';
+import { DataCtx, fail, Field, go, Icon, Page, toast, Toasts, useRoute, IOS } from './ui/common';
+import { BulkForm, TxForm, type TxPreset } from './ui/TxForm';
+import { Accounts, ActCtx, Home, SharedPage, Transactions } from './pages/core';
+import { Budgets, Forecast, Insights, Investments, RecurringPage, Retirement } from './pages/plan';
+import { BackupPage, ImportPage, Rules, SettingsPage, Tags } from './pages/manage';
+
+/** Pages with their own button in the phone's bottom bar. More lists all the others. */
+const TABS = ['home', 'transactions', 'shared'];
+const NAV: [string, string, string][] = [['home', 'Home', 'home'], ['transactions', 'Transactions', 'list'], ['accounts', 'Accounts', 'card'], ['shared', 'Shared', 'people'], ['budgets', 'Budgets', 'budget'], ['insights', 'Insights', 'chart'], ['recurring', 'Repeating', 'repeat'], ['forecast', 'Forecast', 'trend'], ['investments', 'Investments', 'coins'], ['retirement', 'Retirement', 'target'], ['rules', 'Rules', 'bolt'], ['tags', 'Tags', 'tag'], ['import', 'Import and export', 'file'], ['backup', 'Backup', 'cloud'], ['settings', 'Settings', 'gear']];
+
+/** The browser refuses script addresses that don't come from here. This is the only one ExFin needs. */
+const workerUrl = (): string => {
+  const tt = (window as { trustedTypes?: { createPolicy(name: string, o: object): { createScriptURL(u: string): unknown } } }).trustedTypes, url = './sw.js';
+  return tt ? tt.createPolicy('exfin', { createScriptURL: () => url }).createScriptURL(url) as string : url;
+};
+
+export default function App({ signIn }: { signIn: { next?: string; error?: string } | null }) {
+  const data = useLiveQuery(loadData), { page, id, query } = useRoute();
+  const [form, setForm] = useState<{ tx?: Tx; preset?: TxPreset } | null>(null), [bulk, setBulk] = useState(false), [due, setDue] = useState(false);
+  const [install, setInstall] = useState<any>(null), [update, setUpdate] = useState<ServiceWorker | null>(null);
+  const act = useMemo(() => ({ add: (preset?: TxPreset) => setForm({ preset }), edit: (tx: Tx) => setForm({ tx }), bulk: () => setBulk(true) }), []);
+
+  useEffect(() => {
+    const before = (e: Event) => { e.preventDefault(); setInstall(e); }; addEventListener('beforeinstallprompt', before);
+    void navigator.storage?.persist?.();
+    postDue().catch(fail); cleanReceipts().catch(() => {});
+    if (signIn?.error) toast(signIn.error, { bad: true });
+    if (signIn?.next) drive.account().then(e => local.set('driveEmail', e)).catch(() => {}).then(async () => { if (signIn.next === 'backup') { await drive.backupNow(); toast('Backed up to Google Drive.'); } else toast('Google Drive connected.'); }).catch(fail);
+    if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register(workerUrl()).then(r => {
+      const watch = (w: ServiceWorker | null) => w?.addEventListener('statechange', () => { if (w.state === 'installed' && r.active && r.active !== w) setUpdate(w); /* not on a first visit, when w itself becomes the active one */ });
+      if (r.waiting && navigator.serviceWorker.controller) setUpdate(r.waiting); watch(r.installing); r.addEventListener('updatefound', () => watch(r.installing));
+      // Phones keep the app open in the background for days, so look again each time it comes back. Offline, this fails quietly.
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void r.update().catch(() => {}); });
+    }, () => {});
+    const check = async () => {
+      if (!(await drive.backupDue())) return setDue(false);
+      if (await drive.token() && navigator.onLine) { try { await drive.backupNow(); setDue(false); } catch (e) { setDue(true); if (!(e instanceof drive.SignInNeeded)) fail(e); } } else setDue(true);
+    };
+    const onShow = () => { if (document.visibilityState === 'visible') { void check(); void postDue().catch(fail); } };
+    const t = setTimeout(check, signIn?.next ? 15_000 : 3000), iv = setInterval(check, 10 * 60_000); document.addEventListener('visibilitychange', onShow);
+    return () => { removeEventListener('beforeinstallprompt', before); clearTimeout(t); clearInterval(iv); document.removeEventListener('visibilitychange', onShow); };
+  }, []);
+  const theme = data?.settings.theme;
+  useEffect(() => { if (!theme || theme === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme; }, [theme]);
+  useEffect(() => { scrollTo(0, 0); }, [page, id]);
+  if (!data) return null;
+  if (!data.ready) return <><Welcome /><Toasts /></>;
+  const key = `${page}/${id ?? ''}?${query}`;
+  const body = { home: <Home />, transactions: <Transactions key={key} />, accounts: <Accounts key={key} />, shared: <SharedPage key={key} />, budgets: <Budgets />, insights: <Insights key={key} />, recurring: <RecurringPage />, forecast: <Forecast />, investments: <Investments />, retirement: <Retirement />, rules: <Rules key={key} />, tags: <Tags />, import: <ImportPage />, backup: <BackupPage />,
+    settings: <SettingsPage install={install && (() => { install.prompt(); setInstall(null); })} />, more: <Page title="More"><div className="morelist">{NAV.filter(([k]) => !TABS.includes(k)).map(([k, l, i]) => <button key={k} onClick={() => go(k)}><Icon n={i} />{l}</button>)}</div></Page> }[page] ?? <Home />;
+  const inMore = !['home', 'transactions', 'shared'].includes(page);
+  return <DataCtx.Provider value={data}><ActCtx.Provider value={act}>
+    <a className="skip" href="#main" onClick={e => { e.preventDefault(); document.getElementById('main')!.focus(); }}>Skip to content</a>
+    <nav className="side" aria-label="Main"><p className="brand"><img src="./icon.svg" alt="" width="28" height="28" />ExFin</p><button className="primary" onClick={() => act.add()}><Icon n="plus" size={18} /> Add transaction</button>
+      {NAV.map(([k, l, i]) => <a key={k} href={`#/${k}`} aria-current={page === k ? 'page' : undefined}><Icon n={i} />{l}</a>)}</nav>
+    <main id="main" tabIndex={-1}>
+      {update && <div className="banner"><span>A new version of ExFin is ready.</span><button onClick={() => { navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true }); update.postMessage('update'); }}>Update</button></div>}
+      {due && page !== 'backup' && <div className="banner"><span>Your Google Drive backup is due.</span><button onClick={async () => { if (await drive.token()) drive.backupNow().then(() => { setDue(false); toast('Backed up to Google Drive.'); }, fail); else drive.signIn('backup').catch(fail); }}>Back up</button><button className="link" onClick={() => setDue(false)}>Later</button></div>}
+      {body}</main>
+    <nav className="tabs" aria-label="Main">{([['home', 'Home', 'home'], ['transactions', 'Activity', 'list']] as const).map(([k, l, i]) => <a key={k} href={`#/${k}`} aria-current={page === k ? 'page' : undefined}><Icon n={i} />{l}</a>)}
+      <button className="fab" aria-label="Add transaction" onClick={() => act.add()}><Icon n="plus" size={26} /></button>
+      <a href="#/shared" aria-current={page === 'shared' ? 'page' : undefined}><Icon n="people" />Shared</a><a href="#/more" aria-current={inMore ? 'page' : undefined}><Icon n="more" />More</a></nav>
+    {form && <TxForm tx={form.tx} preset={form.preset} onClose={() => setForm(null)} />}{bulk && <BulkForm onClose={() => setBulk(false)} />}
+    <Toasts /></ActCtx.Provider></DataCtx.Provider>;
+}
+const STARTER: [string, string[]][] = [['Food', ['Groceries', 'Eating out']], ['Home', ['Rent', 'Utilities']], ['Transport', []], ['Shopping', []], ['Health', []], ['Fun', []], ['Travel', []], ['Salary', []]];
+function Welcome() {
+  const guess = (() => { const r = new Intl.Locale(navigator.language).region; return ({ US: 'USD', GB: 'GBP', IN: 'INR', AU: 'AUD', CA: 'CAD', SG: 'SGD', AE: 'AED', JP: 'JPY', CH: 'CHF', NZ: 'NZD', DE: 'EUR', FR: 'EUR', ES: 'EUR', IT: 'EUR', NL: 'EUR', IE: 'EUR' } as Record<string, string>)[r ?? ''] ?? 'USD'; })();
+  const [cur, setCur] = useState(guess), [tags, setTags] = useState(true);
+  const start = async (to: string) => { try { await db.transaction('rw', db.settings, db.tags, async () => {
+    await db.settings.put({ ...DEFAULT_SETTINGS, baseCurrency: cur });
+    if (tags && to !== 'backup') for (const [name, kids] of STARTER) { const id = uid(); await db.tags.add({ id, name }); for (const k of kids) await db.tags.add({ id: uid(), name: k, parentId: id }); } }); go(to); } catch (e) { fail(e); } };
+  return <main className="welcome"><img src="./icon.svg" alt="" width="64" height="64" /><h1>ExFin</h1><p>Track your accounts, budgets and shared bills. Everything stays on this device, with backups to your own Google Drive.</p>
+    {IOS && !matchMedia('(display-mode: standalone)').matches && <p><b>On iPhone and iPad, install ExFin first.</b> Open the menu beside the address, tap Share, then Add to Home Screen. The installed app keeps its own data, separate from Safari.</p>}
+    <form className="card" onSubmit={e => { e.preventDefault(); void start('home'); }}><Field label="Main currency"><select value={cur} onChange={e => setCur(e.target.value)}>{CURRENCIES.map(c => <option key={c}>{c}</option>)}</select></Field><label className="check"><input type="checkbox" checked={tags} onChange={e => setTags(e.target.checked)} /> Start with common tags, such as Food and Rent</label><div className="actions"><button className="primary">Start</button><button type="button" onClick={() => void start('backup')}>Restore a backup</button></div></form></main>;
+}
