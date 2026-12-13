@@ -140,6 +140,15 @@ test('two tabs stay in step', async ({ page, context }) => {
   await addAccount(page, 'Bank', '10');
   await expect(b.locator('main')).toContainText('£10.00');
 });
+test('a paused tab that keeps the storage to itself is explained, not a blank page', async ({ page }) => {
+  await page.addInitScript(() => {
+    void navigator.locks.request('exfin-vault', () => new Promise(done => Object.assign(window, { release: done })));
+  });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Still opening' })).toBeVisible({ timeout: 9000 });
+  await page.evaluate(() => (window as any).release());
+  await expect(page.getByLabel('Main currency')).toBeVisible();
+});
 test('hostile text is shown as text', async ({ page }) => {
   await start(page);
   await addAccount(page, '<img src=x onerror="window.hacked=1">', '1');

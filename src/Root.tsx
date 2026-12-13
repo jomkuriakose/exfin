@@ -29,7 +29,22 @@ export function Root({ back }: { back: string }) {
   if (state.at === 'open') return <App signIn={state.signIn} />;
   if (state.at === 'locked') return <LockScreen onOpen={() => void enter().catch(failed)} />;
   if (state.at === 'failed') return <Failed error={state.error} />;
-  return null;
+  return <Starting />;
+}
+/** Shown only when opening takes long. A tab that the phone has paused can keep ExFin's storage to itself. */
+function Starting() {
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setLong(true), 5000);
+    return () => clearTimeout(t);
+  }, []);
+  if (!long) return null;
+  return (
+    <main className="fatal" role="status">
+      <h1>Still opening</h1>
+      <p>ExFin may be waiting for another tab or window. Close the others, and this page continues by itself.</p>
+    </main>
+  );
 }
 /** Starting over is the surest way to take everything readable out of memory. */
 function lockNow() {

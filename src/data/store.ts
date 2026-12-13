@@ -146,7 +146,9 @@ const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastCh
 if (channel)
   channel.onmessage = e => {
     if (e.data === 'erased') globalThis.location?.reload?.();
-    else if (isOpen()) void refresh().catch(() => {});
+    // A tab in the background waits until it is looked at again (App.tsx). An iPhone may pause it at any moment,
+    // and paused while it reads, it would keep every other tab waiting.
+    else if (isOpen() && globalThis.document?.visibilityState !== 'hidden') void refresh().catch(() => {});
   };
 
 /* ---------- Reading ---------- */
