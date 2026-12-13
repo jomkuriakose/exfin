@@ -8,6 +8,9 @@ import { NeedWords } from './backup/file';
 import { DataCtx, fail, Field, go, Icon, Page, toast, Toasts, useRoute, IOS } from './ui/common';
 import { ActCtx } from './ui/TxList';
 import { BulkForm, TxForm, type TxPreset } from './ui/TxForm';
+import { startSync } from './sync/engine';
+import { signInWithGoogle, whoAmI } from './sync/api';
+import { AccountPage, Fetching } from './pages/account';
 import { Accounts } from './pages/accounts';
 import { BackupPage } from './pages/backup';
 import { Budgets } from './pages/budgets';
@@ -43,6 +46,7 @@ const NAV: [string, string, string][] = [
   ['import', 'Import and export', 'file'],
   ['backup', 'Backup', 'cloud'],
   ['security', 'Security', 'lock'],
+  ['account', 'Account', 'user'],
   ['settings', 'Settings', 'gear'],
 ];
 
@@ -140,6 +144,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
       document.removeEventListener('visibilitychange', onShow);
     };
   }, []);
+  useEffect(startSync, []);
   const theme = data.settings.theme;
   useEffect(() => {
     if (!theme || theme === 'auto') delete document.documentElement.dataset.theme;
@@ -151,7 +156,15 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
   if (!data.ready)
     return (
       <>
-        <Welcome />
+        {data.device.account || (data.device.expired && data.device.wordsSaved) ? (
+          <Fetching />
+        ) : page === 'account' ? (
+          <main className="welcome">
+            <AccountPage />
+          </main>
+        ) : (
+          <Welcome />
+        )}
         <Toasts />
       </>
     );
@@ -172,6 +185,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
     import: <ImportPage />,
     backup: <BackupPage />,
     security: <SecurityPage />,
+    account: <AccountPage />,
     settings: (
       <SettingsPage
         install={
@@ -252,6 +266,15 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
             <div className="banner">
               <span>Save your recovery words so ExFin can back up your data.</span>
               <button onClick={() => go('security')}>Set up</button>
+            </div>
+          )}
+          {data.device.expired && page !== 'account' && (
+            <div className="banner">
+              <span>This device is signed out, so it is no longer in step with your others.</span>
+              <button onClick={() => go('account')}>Sign in</button>
+              <button className="link" onClick={() => void local.del('expired')}>
+                Stay signed out
+              </button>
             </div>
           )}
           {due && words && page !== 'backup' && (
@@ -345,6 +368,15 @@ function Welcome() {
   })();
   const [cur, setCur] = useState(guess),
     [tags, setTags] = useState(true);
+  const [login, setLogin] = useState(false);
+  useEffect(
+    () =>
+      void whoAmI().then(
+        m => setLogin(m.ready),
+        () => {},
+      ),
+    [],
+  );
   const start = async (to: string) => {
     try {
       await change(w => {
@@ -366,8 +398,7 @@ function Welcome() {
       <img src="./icon.svg" alt="" width="64" height="64" />
       <h1>ExFin</h1>
       <p>
-        Track your accounts, budgets and shared bills. Everything is encrypted and stays on this device, with encrypted
-        backups to your own Google Drive.
+        Track your accounts, budgets and shared bills. Everything is encrypted on this device, and so is every backup.
       </p>
       {IOS && !matchMedia('(display-mode: standalone)').matches && (
         <p>
@@ -400,6 +431,12 @@ function Welcome() {
           </button>
         </div>
       </form>
+      {login && (
+        <div className="row wrap">
+          <span>Already use ExFin on another device?</span>
+          <button onClick={signInWithGoogle}>Sign in with Google</button>
+        </div>
+      )}
     </main>
   );
 }

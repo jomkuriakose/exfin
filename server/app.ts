@@ -1,0 +1,426 @@
+/**
+ * ExFin's server: Google sign-in, the list of signed-in devices, and a store of encrypted records.
+ * It never receives a key, a recovery word, an amount or a name. Nothing from a request is ever logged.
+ */
+export interface Statement {
+  bind(...v: unknown[]): Statement;
+  first<T>(): Promise<T | null>;
+  all<T>(): Promise<{ results: T[] }>;
+  run(): Promise<unknown>;
+}
+export interface Database {
+  prepare(sql: string): Statement;
+  batch(s: Statement[]): Promise<{ results: any[] }[]>;
+}
+export interface Env {
+  DB?: Database;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  /** Long and random. Scrambles Google IDs, so a stolen database does not say who has an account. */
+  AUTH_SECRET?: string;
+  MAX_USERS?: string;
+  /** Tests only, and ignored unless ExFin runs on this computer. */
+  GOOGLE_STANDIN?: string;
+}
+interface Session {
+  id: string;
+  user: string;
+  joined: number;
+  created: number;
+  seen: number;
+}
+
+const DAY = 864e5,
+  SESSION = 90 * DAY,
+  FRESH = 10 * 60_000,
+  MAX_BODY = 2_000_000,
+  MAX_RECORD = 350_000,
+  MAX_RECORDS = 100_000,
+  MAX_FILES = 300_000_000,
+  PAGE = 300;
+
+class Refused extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+const utf8 = new TextEncoder();
+const b64url = (u: Uint8Array) =>
+  btoa(String.fromCharCode(...u))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+const random = () => b64url(crypto.getRandomValues(new Uint8Array(32)));
+const sha256 = async (s: string) => b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', utf8.encode(s))));
+async function keyedHash(secret: string, s: string) {
+  const key = await crypto.subtle.importKey('raw', utf8.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, [
+    'sign',
+  ]);
+  return b64url(new Uint8Array(await crypto.subtle.sign('HMAC', key, utf8.encode(s))));
+}
+
+const HEADERS = {
+  'Cache-Control': 'no-store',
+  'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'Strict-Transport-Security': 'max-age=31536000',
+};
+const json = (body: unknown, status = 200, cookies: string[] = []) => {
+  const h = new Headers({ ...HEADERS, 'Content-Type': 'application/json' });
+  for (const c of cookies) h.append('Set-Cookie', c);
+  return new Response(JSON.stringify(body), { status, headers: h });
+};
+const redirect = (to: string, cookies: string[] = []) => {
+  const h = new Headers({ ...HEADERS, Location: to });
+  for (const c of cookies) h.append('Set-Cookie', c);
+  return new Response(null, { status: 302, headers: h });
+};
+
+const isLocal = (u: URL) => u.hostname === 'localhost' || u.hostname === '127.0.0.1';
+/** Browsers accept a `__Host-` cookie only over HTTPS, which this computer's own address does not have. */
+const cookieName = (u: URL, n: string) => (u.protocol === 'https:' ? `__Host-exfin-${n}` : `exfin-${n}`);
+const cookie = (u: URL, n: string, value: string, seconds: number) =>
+  `${cookieName(u, n)}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${u.protocol === 'https:' ? '; Secure' : ''}`;
+const readCookie = (req: Request, u: URL, n: string) =>
+  (req.headers.get('Cookie') ?? '')
+    .split(/;\s*/)
+    .find(c => c.startsWith(cookieName(u, n) + '='))
+    ?.slice(cookieName(u, n).length + 1);
+
+async function bodyText(req: Request, max = MAX_BODY) {
+  if (Number(req.headers.get('Content-Length') ?? 0) > max) throw new Refused(413, 'Too large.');
+  const s = await req.text();
+  if (s.length > max) throw new Refused(413, 'Too large.');
+  return s;
+}
+async function body(req: Request): Promise<Record<string, unknown>> {
+  try {
+    const v = JSON.parse(await bodyText(req));
+    if (v && typeof v === 'object' && !Array.isArray(v)) return v;
+  } catch (e) {
+    if (e instanceof Refused) throw e;
+  }
+  throw new Refused(400, 'Not understood.');
+}
+/** Base64 of at most `max` characters. */
+const coded = (v: unknown, max: number): string => {
+  if (typeof v !== 'string' || !v || v.length > max || !/^[A-Za-z0-9+/]+={0,2}$/.test(v))
+    throw new Refused(400, 'Not understood.');
+  return v;
+};
+const whole = (v: unknown, max = Number.MAX_SAFE_INTEGER): number => {
+  if (!Number.isSafeInteger(v) || (v as number) < 0 || (v as number) > max) throw new Refused(400, 'Not understood.');
+  return v as number;
+};
+const lockOf = (v: unknown): string => {
+  const l = (v ?? {}) as Record<string, unknown>;
+  return JSON.stringify({ salt: coded(l.salt, 64), box: coded(l.box, 200), seal: coded(l.seal, 400) });
+};
+
+export async function handle(req: Request, env: Env): Promise<Response> {
+  const url = new URL(req.url),
+    path = url.pathname.replace(/^\/api/, ''),
+    at = `${req.method} ${path}`;
+  try {
+    if (!env.DB || !env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || (env.AUTH_SECRET ?? '').length < 32)
+      return path === '/me' ? json({ ready: false }) : json({ error: 'Login is not set up on this server.' }, 503);
+    const db = env.DB;
+    if (at === 'GET /auth/google') return startSignIn(url, env);
+    if (at === 'GET /auth/callback') return await finishSignIn(req, url, env, db);
+
+    // Another website can make the browser send a request here, but not with this address or this header.
+    if (req.method !== 'GET' && (req.headers.get('Origin') !== url.origin || req.headers.get('X-ExFin') !== '1'))
+      throw new Refused(403, 'Refused.');
+
+    const me = await session(req, url, db);
+    if (at === 'GET /me') {
+      const email = readCookie(req, url, 'email'),
+        user =
+          me && (await db.prepare('SELECT proof FROM users WHERE id = ?').bind(me.user).first<{ proof: string }>());
+      return json(
+        {
+          ready: true,
+          user: me?.user ?? null,
+          joined: !!me?.joined,
+          account: !!user?.proof,
+          email: (me && email && decodeURIComponent(email)) || undefined,
+        },
+        200,
+        email ? [cookie(url, 'email', '', 0)] : [],
+      );
+    }
+    if (!me) throw new Refused(401, 'Sign in again.');
+
+    if (at === 'POST /auth/signout') {
+      await db.prepare('DELETE FROM sessions WHERE id = ?').bind(me.id).run();
+      return json({}, 200, [cookie(url, 'session', '', 0)]);
+    }
+    if (at === 'GET /account') {
+      const u = await db.prepare('SELECT lock FROM users WHERE id = ?').bind(me.user).first<{ lock: string | null }>();
+      return json({ lock: u?.lock ? JSON.parse(u.lock) : null });
+    }
+    if (at === 'POST /account') {
+      const b = await body(req),
+        lock = lockOf(b.lock),
+        proof = await sha256(coded(b.proof, 64)),
+        name = coded(b.name, 1000);
+      // Only the first device to get here creates the account. A second one has to join it.
+      const made = await db
+        .prepare('UPDATE users SET lock = ?, proof = ? WHERE id = ? AND proof IS NULL RETURNING id')
+        .bind(lock, proof, me.user)
+        .first();
+      if (!made) throw new Refused(409, 'This account is already in use on another device.');
+      await db.prepare('UPDATE sessions SET joined = 1, name = ? WHERE id = ?').bind(name, me.id).run();
+      return json({});
+    }
+    if (at === 'POST /account/join') {
+      const b = await body(req),
+        proof = await sha256(coded(b.proof, 64)),
+        name = coded(b.name, 1000);
+      const ok = await db.prepare('SELECT id FROM users WHERE id = ? AND proof = ?').bind(me.user, proof).first();
+      if (!ok) throw new Refused(403, 'This device does not have the key to the account.');
+      await db.prepare('UPDATE sessions SET joined = 1, name = ? WHERE id = ?').bind(name, me.id).run();
+      return json({});
+    }
+    // Possible without the key, for someone who has lost their words. It reveals nothing.
+    if (at === 'DELETE /account') {
+      if (Date.now() - me.created > FRESH) throw new Refused(428, 'Sign in again first, to show it is you.');
+      await db.batch(
+        ['files', 'records', 'sessions']
+          .map(t => db.prepare(`DELETE FROM ${t} WHERE user = ?`).bind(me.user))
+          .concat(db.prepare('DELETE FROM users WHERE id = ?').bind(me.user)),
+      );
+      return json({}, 200, [cookie(url, 'session', '', 0)]);
+    }
+
+    // Everything below needs the account key, not just a Google login. One check, for all of it.
+    if (!me.joined) throw new Refused(403, 'This device has not joined the account yet.');
+    if (at === 'PUT /account/lock') {
+      await db
+        .prepare('UPDATE users SET lock = ? WHERE id = ?')
+        .bind(lockOf((await body(req)).lock), me.user)
+        .run();
+      return json({});
+    }
+    if (at === 'GET /devices') {
+      const { results } = await db
+        .prepare('SELECT id, name, created, seen FROM sessions WHERE user = ? AND joined = 1 ORDER BY seen DESC')
+        .bind(me.user)
+        .all<object>();
+      return json({ devices: results, here: me.id });
+    }
+    if (at === 'DELETE /devices') {
+      const id = url.searchParams.get('id') ?? '';
+      await db.prepare('DELETE FROM sessions WHERE id = ? AND user = ?').bind(id, me.user).run();
+      return json({});
+    }
+    if (at === 'POST /sync') return json(await sync(db, me.user, await body(req)));
+    if (path === '/file') return await file(req, url, db, me.user);
+    throw new Refused(404, 'Not found.');
+  } catch (e) {
+    if (e instanceof Refused) return json({ error: e.message }, e.status);
+    console.error('request failed', at, (e as Error)?.name); // never the message: it may quote data
+    return json({ error: 'The server had a problem. Try again later.' }, 500);
+  }
+}
+
+/* ---------- Signing in with Google ---------- */
+const google = (url: URL, env: Env) =>
+  env.GOOGLE_STANDIN && isLocal(url)
+    ? { start: `${env.GOOGLE_STANDIN}/auth`, token: `${env.GOOGLE_STANDIN}/token` }
+    : { start: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token' };
+const back = (url: URL) => `${url.origin}/api/auth/callback`;
+
+async function startSignIn(url: URL, env: Env) {
+  const [state, verifier, nonce] = [random(), random(), random()];
+  const q = new URLSearchParams({
+    client_id: env.GOOGLE_CLIENT_ID!,
+    redirect_uri: back(url),
+    response_type: 'code',
+    scope: 'openid email',
+    state,
+    nonce,
+    code_challenge: await sha256(verifier),
+    code_challenge_method: 'S256',
+    prompt: 'select_account',
+  });
+  return redirect(`${google(url, env).start}?${q}`, [cookie(url, 'start', `${state}.${verifier}.${nonce}`, 600)]);
+}
+async function finishSignIn(req: Request, url: URL, env: Env, db: Database) {
+  const done = [cookie(url, 'start', '', 0)],
+    problem = (p: string) => redirect(`/#/account?problem=${p}`, done);
+  const [state, verifier, nonce] = (readCookie(req, url, 'start') ?? '').split('.');
+  const q = url.searchParams;
+  if (!state || q.get('state') !== state) return problem('expired');
+  if (!q.get('code')) return problem('denied');
+
+  const res = await fetch(google(url, env).token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      code: q.get('code')!,
+      client_id: env.GOOGLE_CLIENT_ID!,
+      client_secret: env.GOOGLE_CLIENT_SECRET!,
+      redirect_uri: back(url),
+      grant_type: 'authorization_code',
+      code_verifier: verifier,
+    }).toString(),
+  });
+  if (!res.ok) return problem('google');
+  // This reply comes straight from Google over HTTPS, so Google's standard allows trusting it without
+  // checking the signature. Everything else about it is checked.
+  let who: Record<string, unknown>;
+  try {
+    const { id_token } = (await res.json()) as { id_token: string };
+    const part = id_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    who = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(part), c => c.charCodeAt(0))));
+  } catch {
+    return problem('google');
+  }
+  if (
+    !['https://accounts.google.com', 'accounts.google.com'].includes(who.iss as string) ||
+    who.aud !== env.GOOGLE_CLIENT_ID ||
+    who.nonce !== nonce ||
+    typeof who.exp !== 'number' ||
+    who.exp * 1000 < Date.now() ||
+    typeof who.sub !== 'string' ||
+    !who.sub
+  )
+    return problem('google');
+
+  const hash = await keyedHash(env.AUTH_SECRET!, `google/${who.sub}`),
+    now = Date.now();
+  let user = await db.prepare('SELECT id FROM users WHERE google = ?').bind(hash).first<{ id: string }>();
+  if (!user) {
+    const n = await db.prepare('SELECT count(*) AS n FROM users').first<{ n: number }>();
+    if ((n?.n ?? 0) >= Number(env.MAX_USERS || 100)) return problem('full');
+    await db
+      .prepare('INSERT INTO users (id, google, created) VALUES (?, ?, ?) ON CONFLICT (google) DO NOTHING')
+      .bind(crypto.randomUUID(), hash, now)
+      .run();
+    user = (await db.prepare('SELECT id FROM users WHERE google = ?').bind(hash).first<{ id: string }>())!;
+  }
+  // Signing in again on the same device replaces its earlier session.
+  const old = readCookie(req, url, 'session'),
+    token = random();
+  await db.batch([
+    db.prepare('DELETE FROM sessions WHERE hash = ? OR seen < ?').bind(old ? await sha256(old) : '', now - SESSION),
+    db
+      .prepare('INSERT INTO sessions (id, hash, user, created, seen) VALUES (?, ?, ?, ?, ?)')
+      .bind(crypto.randomUUID(), await sha256(token), user.id, now, now),
+  ]);
+  // The address is not stored here. The device picks it up once, and keeps it encrypted.
+  const email = typeof who.email === 'string' ? encodeURIComponent(who.email.slice(0, 320)) : '';
+  return redirect('/#/account', [
+    ...done,
+    cookie(url, 'session', token, SESSION / 1000),
+    cookie(url, 'email', email, 300),
+  ]);
+}
+async function session(req: Request, url: URL, db: Database): Promise<Session | null> {
+  const token = readCookie(req, url, 'session');
+  if (!token) return null;
+  const now = Date.now(),
+    s = await db
+      .prepare('SELECT id, user, joined, created, seen FROM sessions WHERE hash = ?')
+      .bind(await sha256(token))
+      .first<Session>();
+  if (!s || s.seen < now - SESSION) return null;
+  if (s.seen < now - DAY / 24) await db.prepare('UPDATE sessions SET seen = ? WHERE id = ?').bind(now, s.id).run();
+  return s;
+}
+
+/* ---------- Records ---------- */
+/**
+ * Takes a device's changes and returns what it has not seen. A change counts only if it was based on the
+ * latest version; otherwise the device gets that version back and decides.
+ * One statement handles the whole batch, because the free plan limits statements, not rows, per request.
+ */
+async function sync(db: Database, user: string, b: Record<string, unknown>) {
+  const after = b.after as unknown[],
+    push = b.push as Record<string, unknown>[];
+  if (!Array.isArray(after) || !Array.isArray(push) || push.length > 1000 || typeof after[1] !== 'string')
+    throw new Refused(400, 'Not understood.');
+  const from = whole(after[0]),
+    rows = push.map(p => ({ k: coded(p?.k, 40), b: whole(p?.b), v: coded(p?.v, MAX_RECORD) }));
+  if (rows.some(r => r.b === 0)) {
+    const n = await db.prepare('SELECT count(*) AS n FROM records WHERE user = ?').bind(user).first<{ n: number }>();
+    if (n!.n + rows.length > MAX_RECORDS) throw new Refused(507, 'This account is full.');
+  }
+  const steps = rows.length
+    ? [
+        db.prepare('UPDATE users SET rev = rev + 1 WHERE id = ?').bind(user),
+        db
+          .prepare(
+            `INSERT INTO records (user, k, r, base, v)
+             SELECT ?1, value->>'k', (SELECT rev FROM users WHERE id = ?1), value->>'b', value->>'v'
+             FROM json_each(?2) WHERE true
+             ON CONFLICT (user, k) DO UPDATE SET r = excluded.r, base = excluded.base, v = excluded.v
+             WHERE records.r = excluded.base`,
+          )
+          .bind(user, JSON.stringify(rows)),
+      ]
+    : [];
+  const out = await db.batch([
+    ...steps,
+    db.prepare('SELECT rev, lock FROM users WHERE id = ?').bind(user),
+    db
+      .prepare('SELECT k FROM records WHERE user = ?1 AND r = (SELECT rev FROM users WHERE id = ?1) AND ?2')
+      .bind(user, rows.length ? 1 : 0),
+    db
+      .prepare('SELECT k, r, v FROM records WHERE user = ? AND (r, k) > (?, ?) ORDER BY r, k LIMIT ?')
+      .bind(user, from, after[1], PAGE + 1),
+  ]);
+  const [u, mine, theirs] = out.slice(-3).map(x => x.results),
+    rev: number = u[0].rev,
+    more = theirs.length > PAGE,
+    page = theirs.slice(0, PAGE),
+    accepted = new Set(mine.map((m: { k: string }) => m.k)),
+    last = page.at(-1);
+  return {
+    rev,
+    lock: JSON.parse(u[0].lock),
+    accepted: [...accepted],
+    // The device already has what it has just sent.
+    rows: page.filter((p: { k: string; r: number }) => !(p.r === rev && accepted.has(p.k))),
+    after: more ? [last.r, last.k] : [rev, '~'],
+    more,
+  };
+}
+
+/* ---------- Receipts ---------- */
+async function file(req: Request, url: URL, db: Database, user: string) {
+  const k = coded(url.searchParams.get('k'), 40),
+    part = whole(Number(url.searchParams.get('part') ?? 0), 99);
+  if (req.method === 'GET') {
+    const f = await db
+      .prepare('SELECT parts, v FROM files WHERE user = ? AND k = ? AND part = ?')
+      .bind(user, k, part)
+      .first<object>();
+    if (!f) throw new Refused(404, 'Not found.');
+    return json(f);
+  }
+  if (req.method === 'DELETE') {
+    await db.prepare('DELETE FROM files WHERE user = ? AND k = ?').bind(user, k).run();
+    return json({});
+  }
+  if (req.method !== 'PUT') throw new Refused(404, 'Not found.');
+  const parts = whole(Number(url.searchParams.get('parts')), 100),
+    v = coded(await bodyText(req), 1_500_000);
+  if (part >= parts) throw new Refused(400, 'Not understood.');
+  const used = await db
+    .prepare('SELECT coalesce(sum(size), 0) AS n FROM files WHERE user = ?')
+    .bind(user)
+    .first<{ n: number }>();
+  if (used!.n + v.length > MAX_FILES) throw new Refused(507, 'There is no more room for receipts in this account.');
+  await db
+    .prepare('INSERT OR REPLACE INTO files (user, k, part, parts, size, v) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(user, k, part, parts, v.length, v)
+    .run();
+  return json({});
+}

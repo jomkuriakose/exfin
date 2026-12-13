@@ -10,7 +10,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Attachment, Data, Settings } from '../lib/types';
 import { hiddenName, open, seal, text, type Bytes } from '../crypto/box';
-import { currentKeys, destroy, isOpen, vault, type Row } from './vault';
+import { currentKeys, destroy, isOpen, vault, type FileRow, type Row } from './vault';
 
 /** In backups. `device` is for this device only: the Google connection and backup times. */
 export const TABLES = [
@@ -26,7 +26,7 @@ export const TABLES = [
   'attachments',
   'settings',
 ] as const;
-interface DeviceRow {
+export interface DeviceRow {
   id: string;
   value: unknown;
 }
@@ -69,6 +69,7 @@ type Maps = { [T in Table]: Map<string, Records[T]> };
 const empty = () => Object.fromEntries(ALL.map(t => [t, new Map()])) as unknown as Maps;
 let maps = empty(),
   names = new Map<string, [Table, string]>(), // stored name -> record
+  times = new Map<string, number>(), // stored name -> when it was last changed
   seen = 0,
   unreadable = new Set<string>();
 
@@ -101,10 +102,12 @@ const publish = (changed: Iterable<Table>) => {
   listeners.forEach(f => f());
 };
 export const getData = () => snapshot;
-const subscribe = (f: () => void) => {
+export const subscribe = (f: () => void) => {
   listeners.add(f);
   return () => void listeners.delete(f);
 };
+/** Everything was replaced: other open tabs start over. */
+export const tellReplaced = () => channel?.postMessage('erased');
 export const useStore = () => useSyncExternalStore(subscribe, getData);
 
 /* ---------- One change at a time, across all open tabs ---------- */
@@ -126,12 +129,19 @@ if (channel)
 /* ---------- Reading ---------- */
 const decoder = new TextDecoder();
 /** Padding hides the exact length. JSON allows spaces at the end. */
-const pad = (s: string) => {
+export const pad = (s: string) => {
   const bytes = text(s),
     out = new Uint8Array(Math.ceil((bytes.length + 1) / 128) * 128).fill(32);
   out.set(bytes);
   return out;
 };
+/** What is inside a row: a record, or a note that one is gone. `at` decides which of two versions is newer. */
+export type Content = { t: Table; at?: number } & (
+  { d: any; gone?: undefined } | { gone: 1; id: string; d?: undefined }
+);
+export const contentOf = async (key: CryptoKey, row: { k: string; v: Bytes }) =>
+  JSON.parse(decoder.decode(await open(key, row.v, row.k))) as Content;
+export const tableOf = (k: string): Table | undefined => names.get(k)?.[0];
 async function take(rows: Row[]): Promise<Set<Table>> {
   const { data } = currentKeys(),
     changed = new Set<Table>();
@@ -139,7 +149,7 @@ async function take(rows: Row[]): Promise<Set<Table>> {
     rows.map(async row => {
       if (!row.v) return null;
       try {
-        return JSON.parse(decoder.decode(await open(data, row.v, row.k))) as { t: Table; d: any };
+        return await contentOf(data, row as Row & { v: Bytes });
       } catch {
         return undefined;
       }
@@ -150,13 +160,15 @@ async function take(rows: Row[]): Promise<Set<Table>> {
     seen = Math.max(seen, row.r);
     unreadable.delete(row.k);
     if (rec === undefined) unreadable.add(row.k);
-    else if (rec) {
+    else if (rec?.d) {
       names.set(row.k, [rec.t, rec.d.id]);
+      times.set(row.k, rec.at ?? 0);
       (maps[rec.t] as Map<string, any>)?.set(rec.d.id, rec.d);
       changed.add(rec.t);
     } else {
-      const [t, id] = names.get(row.k) ?? [];
-      if (t) {
+      if (rec) times.set(row.k, rec.at ?? 0);
+      const [t, id] = rec?.gone ? [rec.t, rec.id] : (names.get(row.k) ?? []);
+      if (t && maps[t]) {
         maps[t].delete(id!);
         changed.add(t);
       }
@@ -168,6 +180,7 @@ async function take(rows: Row[]): Promise<Set<Table>> {
 export async function load() {
   maps = empty();
   names = new Map();
+  times = new Map();
   unreadable = new Set();
   seen = 0;
   await exclusive(async () => {
@@ -175,7 +188,7 @@ export async function load() {
     publish(ALL);
   });
 }
-async function catchUp() {
+export async function catchUp() {
   const rows = await vault.rows.where('r').above(seen).toArray();
   if (rows.length) publish(await take(rows));
 }
@@ -248,28 +261,42 @@ async function commit(w: Writer) {
     ops = [...w.ops.values()].filter(o => o.rec || maps[o.t].has(o.id));
   const rows = await Promise.all(
     ops.map(async o => {
-      const k = await hiddenName(index, `${o.t}/${o.id}`);
-      return { k, r: 0, v: o.rec ? await seal(data, pad(JSON.stringify({ t: o.t, d: o.rec })), k) : null };
+      const k = await hiddenName(index, `${o.t}/${o.id}`),
+        at = Math.max(Date.now(), (times.get(k) ?? 0) + 1), // later than what it replaces, even if a clock is wrong
+        content: Content = o.rec ? { t: o.t, at, d: o.rec } : { t: o.t, at, gone: 1, id: o.id };
+      return {
+        k,
+        r: 0,
+        at,
+        d: (o.t === 'device' ? 0 : 1) as 0 | 1,
+        v: await seal(data, pad(JSON.stringify(content)), k),
+      };
     }),
   );
   const files = await Promise.all(
     [...w.files].map(async ([name, bytes]) => {
       const k = await hiddenName(index, `file/${name}`);
-      return { k, v: bytes && (await seal(data, bytes, k)) };
+      const d = (name.startsWith('receipt/') ? 1 : 0) as 0 | 1;
+      return { k, d, v: bytes && (await seal(data, bytes, k)) };
     }),
   );
   const rev = await vault.transaction('rw', vault.rows, vault.files, vault.meta, async () => {
     const r = ((await vault.meta.get('rev'))?.value ?? 0) + 1;
     await vault.meta.put({ key: 'rev', value: r });
-    await vault.rows.bulkPut(rows.map(x => ({ ...x, r })));
-    await vault.files.bulkPut(files.filter(f => f.v) as { k: string; v: Bytes }[]);
-    await vault.files.bulkDelete(files.filter(f => !f.v).map(f => f.k));
+    const old = await vault.rows.bulkGet(rows.map(x => x.k));
+    await vault.rows.bulkPut(rows.map(({ k, v, d }, i) => ({ k, v, d, r, b: old[i]?.b ?? 0 })));
+    // A deleted receipt leaves a note for the server, if there is an account.
+    const tell = !!(await vault.meta.get('sync')),
+      keep = (f: FileRow) => !!f.v || (tell && !!f.d);
+    await vault.files.bulkPut(files.filter(keep));
+    await vault.files.bulkDelete(files.filter(f => !keep(f)).map(f => f.k));
     return r;
   });
   seen = rev;
   const changed = new Set<Table>();
   ops.forEach((o, i) => {
     names.set(rows[i].k, [o.t, o.id]);
+    times.set(rows[i].k, rows[i].at);
     if (o.rec) (maps[o.t] as Map<string, any>).set(o.id, o.rec);
     else maps[o.t].delete(o.id);
     changed.add(o.t);
@@ -289,8 +316,17 @@ export async function readFile(name: string): Promise<Bytes | null> {
   const { data, index } = currentKeys(),
     k = await hiddenName(index, `file/${name}`),
     f = await vault.files.get(k);
-  return f ? open(data, f.v, k) : null;
+  if (f) return f.v && open(data, f.v, k);
+  const far = await elsewhere?.(k);
+  if (!far) return null;
+  const bytes = await open(data, far, k);
+  await keepFile({ k, v: far, d: 0 });
+  return bytes;
 }
+const keepFile = (f: FileRow) => exclusive(() => vault.files.add(f).catch(() => {})); // another tab may have been first
+/** Where to look for a receipt added on another device. Null: there is none. Throws when it cannot be reached. */
+let elsewhere: ((k: string) => Promise<Bytes | null>) | undefined;
+export const lookElsewhere = (f: typeof elsewhere) => void (elsewhere = f);
 /** Values for this device only. Never in a backup. */
 export const local = {
   get: async <T>(key: string) => maps.device.get(key)?.value as T | undefined,
@@ -308,6 +344,7 @@ export async function erase() {
 export function forget() {
   maps = empty();
   names = new Map();
+  times = new Map();
   seen = 0;
   publish(ALL);
 }

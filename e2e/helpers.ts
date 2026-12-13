@@ -9,7 +9,8 @@ export const test = base.extend<{ watch: void }, { deviceContext: BrowserContext
       if (!onDevice(info.project.name)) return use(null);
       const [device] = await _android.devices();
       if (!device) throw new Error('No Android device or emulator is connected.');
-      execFileSync(process.env.ADB ?? 'adb', ['-s', device.serial(), 'reverse', 'tcp:5198', 'tcp:5198']);
+      for (const port of ['5196', '5197', '5198'])
+        execFileSync(process.env.ADB ?? 'adb', ['-s', device.serial(), 'reverse', `tcp:${port}`, `tcp:${port}`]);
       const context = await device.launchBrowser({ locale: 'en-GB', baseURL: 'http://localhost:5198' });
       await use(context);
       await context.close();
@@ -27,10 +28,11 @@ export const test = base.extend<{ watch: void }, { deviceContext: BrowserContext
       return;
     }
     info.setTimeout(info.timeout * 3);
-    const c = await context.newCDPSession(page),
-      origin = 'http://localhost:5198';
+    const c = await context.newCDPSession(page);
     await context.setOffline(false);
-    await c.send('Storage.clearDataForOrigin', { origin, storageTypes: 'all' });
+    for (const port of ['5197', '5198'])
+      await c.send('Storage.clearDataForOrigin', { origin: `http://localhost:${port}`, storageTypes: 'all' });
+    await context.clearCookies();
     await use(page);
     await page.close();
     for (const p of context.pages().slice(1)) await p.close();
@@ -51,8 +53,8 @@ export const test = base.extend<{ watch: void }, { deviceContext: BrowserContext
 });
 export { expect };
 export const dlg = (p: Page) => p.getByRole('dialog');
-export async function start(p: Page, currency = 'GBP') {
-  await p.goto('/');
+export async function start(p: Page, currency = 'GBP', at = '/') {
+  await p.goto(at);
   await p.getByLabel('Main currency').selectOption(currency);
   await p.getByRole('button', { name: 'Start' }).click();
   await expect(p.getByRole('heading', { name: 'Welcome to ExFin' })).toBeVisible();
@@ -327,6 +329,7 @@ export const PAGES = [
   'import',
   'backup',
   'security',
+  'account',
   'settings',
   'more',
 ];

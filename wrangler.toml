@@ -1,3 +1,10 @@
 name = "exfin"
 compatibility_date = "2026-06-01"
 pages_build_output_dir = "dist"
+
+# Login and sync. `npx wrangler@4.173.1 d1 create exfin` prints the real database_id (README, "Turn on login").
+[[d1_databases]]
+binding = "DB"
+database_name = "exfin"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"

@@ -1,6 +1,6 @@
 # Plan: login, encryption and shared bills
 
-Status (13 Dec 2026): **phases 0 and 1 are built**: the data layer, encryption on the device, recovery words, app lock and encrypted backups. **Login, sync and shared bills (phases 2 to 4) are not built.** Known weaknesses in this plan and in today's app are in [SECURITY-AND-STRUCTURE-REVIEW.md](SECURITY-AND-STRUCTURE-REVIEW.md).
+Status (13 Dec 2026): **phases 0 to 2 are built**: encryption on the device and in backups, recovery words, app lock, Google login, and sync between your own devices. **Shared bills (phase 3) are not built.** You chose Google only, so there is no email sign-in and no domain name is needed. Known weaknesses in this plan and in today's app are in [SECURITY-AND-STRUCTURE-REVIEW.md](SECURITY-AND-STRUCTURE-REVIEW.md).
 
 ## 1. What you asked for, and the answer
 
@@ -224,7 +224,7 @@ Each phase ends with something usable. Do not start a phase until the one before
 |---|---|---|
 | **0. Foundations (done)** | Put the project in git. Fix the confirmed flaws in the review (done, except those that need phase 1). Move all saving out of the screens into one data layer. Shared "who owes whom" calculation (done). Split the biggest files | All current tests pass; both-sides test finds no differences in 10,000 random bills |
 | **1. Encryption on the device (done)** | Keys, 12 words, app lock, encrypted local storage, `EXFIN2` backups, moving existing data over | Searching the browser's storage and backup files for known text finds none; old backups still restore; 10,000 transactions still open quickly |
-| **2. Accounts and your own devices** | Server, email and Google sign-in, sync, devices page, account deletion | Two devices stay in step, including after being offline; searching a full copy of the server's database for known text finds none |
+| **2. Accounts and your own devices (done, Google only)** | Server, email and Google sign-in, sync, devices page, account deletion | Two devices stay in step, including after being offline; searching a full copy of the server's database for known text finds none |
 | **3. Shared bills** | Private/shared split, invites, spaces, editing together, history | Two people on different phones see matching balances after random edits, conflicts, removals and time offline |
 | **4. Before inviting others** | Independent security review, privacy notice, rate-limit and recovery drills | Reviewer's serious findings are fixed |
 
@@ -236,14 +236,26 @@ Phases 0 and 1 improve the app even if you stop there, and need no server or pay
 
 **Speed:** decrypting 10,000 records took about 0.08 seconds on this Mac. Opening the whole app with 10,000 transactions took about 0.9 seconds in desktop Chrome and 0.9 to 1.2 seconds in Chrome on the Android emulator. Real phones have not been measured. ExFin now keeps decrypted data in memory and updates only what changed.
 
-**Left for later phases:** making new recovery words keeps the same account key, so someone with the *old* words and an *old* backup can still work out the key to newer ones. The app says to delete earlier backups in that case. Phase 2 needs a true key change anyway, for lost devices, and that will close this.
+**Left for later phases:** making new recovery words keeps the same account key, so someone with the *old* words and an *old* backup can still work out the key to newer ones. The app says to delete earlier backups in that case. A true key change, which lost devices would also benefit from, will close this.
+
+### What was built differently in phase 2
+
+| Plan | Built | Why |
+|---|---|---|
+| Email code or Google | Google only | Your decision |
+| Better Auth library | About 150 lines of our own (`server/app.ts`) | With Google only, a library would add more code than it saves. Forged sign-ins are tested |
+| Receipts in R2 | In the D1 database, encrypted, in parts | R2 asks for a payment card, D1 does not. Limit: about 220 MB of receipts per account, and 500 MB for everyone together on the free plan |
+| Deleting an account waits 7 days | Immediate, after a sign-in in the last 10 minutes | Every device keeps its own full copy, so a thief with the Google login cannot destroy the data |
+| Hashed email stored | Not stored at all | Not needed until friends are invited (phase 3) |
+| QR code for a new device | 12 words only | Can be added later |
+| New account key after losing a device | The device is signed out, the key stays | It fetches nothing more, unless its browser is still signed in to Google and it signs back in. A key change would close that, and is worth adding before phase 3 |
 
 ## 10. Decisions for you
 
 | Decision | Recommended | Alternative |
 |---|---|---|
 | If someone loses all devices and the 12 words | Data is lost, and the app says so plainly. **Built this way; can still change before phase 2** | The server keeps a spare key. Easier, but then a hack can expose data |
-| Domain name | Buy one before phase 2 | Stay on `pages.dev` with Google sign-in only, and no email sign-in |
+| Domain name | **Decided: `pages.dev`, Google sign-in only** | Buy one later. A new address means signing in again and typing the words on each device |
 | Who can edit a shared bill | Everyone connected in it, as you asked | Only the person who added it, with others suggesting changes |
 | Earlier bills when someone joins | Share all, after showing you the list | Only new bills |
 

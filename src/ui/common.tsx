@@ -60,6 +60,7 @@ const P: Record<string, string> = {
   search: 'M11 18a7 7 0 100-14 7 7 0 000 14M21 21l-5-5',
   alert: 'M12 3l10 18H2zM12 10v5M12 18h.01',
   check: 'M4 12l6 6L20 6',
+  user: 'M12 12a4 4 0 100-8 4 4 0 000 8M4 21v-1a6 6 0 016-6h4a6 6 0 016 6v1',
   lock: 'M6 11h12v10H6zM8.5 11V7.500a3.500 3.500 0 017 0V11M12 15v2',
   share: 'M12 15V3M8 7l4-4 4 4M5 12v9h14v-9',
 };

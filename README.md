@@ -2,11 +2,11 @@
 
 A finance and shared-expense tracker that runs in the browser and installs on Android, iPhone and desktop. It tracks accounts, spending, budgets, investments and bills split with friends.
 
-**How it works today:** your data lives on your device. There is no ExFin server and no login. Backups go to your own Google Drive, or to a file.
+**How it works today:** your data lives on your device. Signing in with Google is optional: it keeps your own devices in step through a small server that stores only encrypted data. Backups go to your own Google Drive, or to a file.
 
 **Encryption:** everything ExFin saves on the device is encrypted, and so is every backup. Two steps are yours: open **Security**, write down your 12 recovery words, and turn on app lock. If you lose the words and the device, nobody can recover your data. The [review](docs/SECURITY-AND-STRUCTURE-REVIEW.md) lists every known weakness.
 
-**Planned, not built:** login by email or Google, keeping your own devices in step, and bills that friends can see and edit. See the [plan](docs/PLAN-LOGIN-AND-SHARING.md).
+**Planned, not built:** bills that friends can see and edit. See the [plan](docs/PLAN-LOGIN-AND-SHARING.md).
 
 | Contents | |
 |---|---|
@@ -14,6 +14,7 @@ A finance and shared-expense tracker that runs in the browser and installs on An
 | [How it is built](#how-it-is-built) | Structure, data, calculations, backup, offline use |
 | [Run it on this computer](#run-it-on-this-computer) | Setup and tests |
 | [Put it on your phone](#put-it-on-your-phone) | Publishing and installing |
+| [Turn on login](#turn-on-login) | One-time setup of the server and Google sign-in |
 | [Connect Google Drive](#connect-google-drive) | Backup setup |
 | [Security today](#security-today) | What is and isn't protected |
 | [What's next](#whats-next) | Plan and known problems |
@@ -37,6 +38,7 @@ Other documents: [feature list and design decisions](docs/FEATURES-AND-ARCHITECT
 | **Import and export** | CSV, OFX, QFX and QIF in, without adding the same row twice. CSV out | `pages/import.tsx`, `lib/importers.ts` |
 | **Backup** | Google Drive (newest seven kept) or a file; always encrypted; undo a restore | `pages/backup.tsx`, `backup/file.ts`, `backup/drive.ts` |
 | **Security** | 12 recovery words; app lock with a passphrase, and fingerprint or face where the browser supports it; locks by itself | `pages/security.tsx`, `ui/Lock.tsx`, `data/vault.ts` |
+| **Account** | Sign in with Google, keep your devices in step, see and sign out devices, delete the account | `pages/account.tsx`, `src/sync/`, `server/app.ts` |
 | **Settings** | Currency and rates, week and month start, alerts, light or dark, erase | `pages/settings.tsx` |
 
 Not included: bank connections, email or push alerts, live share prices and exchange rates. Each needs a server or a paid data service.
@@ -74,10 +76,15 @@ src/
     store.ts          Data in memory, saving changes, keeping open tabs in step
     actions.ts        Changes that touch several records: repeating entries, tags, receipts
     check.ts          Checks on every restored record
+    outbox.ts         What has to be sent, and settling conflicts between devices
     migrate.ts        Moves data from version 1.0, which was not encrypted
   backup/
     file.ts           Backup file format, restore, undo
     drive.ts          Google sign-in for Drive, upload, list, rotate
+  sync/               Login and sync. Sees only encrypted data
+    api.ts            Requests to the server
+    engine.ts         When to send and fetch
+    account.ts        Creating, joining and leaving an account
   lib/                Calculations only
     types.ts          Shape of every record
     ledger.ts         Balances, debts, net worth
@@ -88,6 +95,9 @@ src/
     importers.ts      Bank statement formats, CSV export
   pages/              One file per screen
   ui/                 Shared parts: forms, split editor, charts, dialogs, Back button, lock and crash screens
+server/app.ts         The server: Google sign-in, devices, encrypted records
+functions/api/        Connects server/ to Cloudflare Pages
+migrations/           The server's database tables
 public/               Icons, app manifest, security rules (_headers)
 tests/                Unit tests
 e2e/                  Whole-app tests in real browsers
@@ -134,6 +144,20 @@ flowchart TD
 - With several tags on a transaction, budgets match any of them; reports use the first.
 - Amounts in a currency with no exchange rate are left out of totals, and the app says so.
 
+### Login and sync
+
+Signing in and unlocking are separate. **Google shows who you are; the 12 words unlock the data.** A Google login alone, even a stolen one, gets no data: the server also asks the device for proof that it holds the account key.
+
+- **First device:** sign in, save the words, and an encrypted copy goes to the account.
+- **Another device:** sign in, type the 12 words. If it already has data, choose to add that to the account or delete it.
+- **Same device again:** Google only, because it still has the key.
+- Changes are sent about a second after you make them. Each device looks for new ones when it opens, when it comes back to the front or online, and every minute.
+- If two devices change the same record, the later change wins. The times are inside the encrypted records, so the server cannot see or use them.
+- A record that is altered, swapped, rolled back or invented by the server is refused, and the device puts its own version back.
+- Receipts are fetched the first time they are opened on another device.
+
+The server stores: a scrambled Google ID, when the account and its devices were added and last used, the account key locked with the words, and encrypted records and receipts. It does not store your email address. Anyone holding a copy can count records, see their rough size and when devices were active, and nothing else.
+
 ### Backup file
 
 `EXFIN2`, then a short header, then compressed and encrypted data. The header carries the account key locked with the recovery words, so **the file and the 12 words are enough** on any device. On the device that made it, a backup opens without the words. Changing any byte makes it fail to open.
@@ -165,8 +189,9 @@ Open http://localhost:5199. To try the real build, including offline use, run `n
 ### Tests
 
 - `npm test` checks the calculations, imports, encryption, locks, moving old data, and backup.
+- `npm run local` runs ExFin with its server at http://localhost:5197, with a stand-in for Google, so you can try login without any setup. Type any address to be that person.
 - `npm run check` runs formatting, type checks and those tests. Run it before every commit. `npm run format` fixes formatting.
-- `npm run test:e2e` drives the whole app in your installed Chrome at desktop, Android and iPhone sizes, with a stand-in for Google Drive.
+- `npm run test:e2e` drives the whole app in your installed Chrome at desktop, Android and iPhone sizes, with stand-ins for Google sign-in and Google Drive, and ExFin's server on Cloudflare's local runtime.
 - To add Safari's engine (about 300 MB on disk), run `npx playwright install webkit` once, then `E2E_WEBKIT=1 npm run test:e2e`.
 - To use real Chrome on Android, start the emulator (about 6.5 GB on disk), wait for its home screen, then run the tests:
 
@@ -198,20 +223,58 @@ The project is set up for Cloudflare Pages, which is free for this use. Only the
    npx wrangler@4.173.1 pages project create exfin --production-branch main
    ```
 
-3. Build and publish.
+3. Do the one-time setup in [Turn on login](#turn-on-login). To publish without login, delete the `[[d1_databases]]` part of `wrangler.toml` instead.
+4. Build and publish.
 
    ```bash
    npm run deploy
    ```
 
    Use the main `….pages.dev` address. Each publish also prints a longer, one-off address; don't enter data there, because every address keeps its own data.
-4. Open the address on your phone.
+5. Open the address on your phone.
    - **Android (Chrome):** menu, then Install app.
    - **iPhone (Safari):** open the menu beside the address, then Share, View More, Add to Home Screen. Install it **before** you add your accounts. iPhones keep the installed app's data separate from Safari's, so it starts empty. If you already have data in Safari, use Backup > Download backup there, then Restore a backup in the app.
 
 Anyone who finds the address can open the app, but they get their own empty ExFin, not yours.
 
 Pick an address you will keep. Data belongs to the address it was entered at, so a new address starts empty until you restore a backup there. On iPhone, the installed app and the Safari tab also keep separate data: install first, then add your accounts.
+
+## Turn on login
+
+Once, after creating the project and before publishing. Everything here fits Cloudflare's free plan. `ADDRESS` below is your `….pages.dev` address.
+
+1. Create the database. Copy the `database_id` it prints into `wrangler.toml`.
+
+   ```bash
+   npx wrangler@4.173.1 d1 create exfin
+   ```
+
+2. Create its tables.
+
+   ```bash
+   npx wrangler@4.173.1 d1 migrations apply exfin --remote
+   ```
+
+3. In the [Google Cloud console](https://console.cloud.google.com/auth/clients), set up the consent screen if asked (audience: External), then create a client of type **Web application**. Under **Authorized redirect URIs** add `https://ADDRESS/api/auth/callback`. While the app's status is **Testing**, only the people you list as test users can sign in.
+4. Store three secrets. Each command asks for a value; paste the client ID, then the client secret. The third makes its own value.
+
+   ```bash
+   npx wrangler@4.173.1 pages secret put GOOGLE_CLIENT_ID --project-name exfin
+   ```
+
+   ```bash
+   npx wrangler@4.173.1 pages secret put GOOGLE_CLIENT_SECRET --project-name exfin
+   ```
+
+   ```bash
+   openssl rand -base64 48 | npx wrangler@4.173.1 pages secret put AUTH_SECRET --project-name exfin
+   ```
+
+   Never put these in a file in the project. Don't replace `AUTH_SECRET` later: existing accounts would no longer be found, and each person would have to start a new one from a device that still has their data.
+
+The free plan allows 500 MB for the whole database, shared by everyone who signs in. Receipts use most of it.
+
+Then publish. At most 100 people can create an account; set a `MAX_USERS` variable to change that.
 
 ## Connect Google Drive
 
@@ -226,7 +289,7 @@ Google requires every app that uses Drive to have its own free ID. Open **Backup
 
 - A backup holds everything: accounts, transactions, shared bills, budgets, rules, settings and receipts. The Google connection and app lock stay on the device.
 - Restoring **replaces** what is on the device. One restore can be undone.
-- It is backup, not sync. Two phones do not merge their changes. To move devices, back up on one and restore on the other.
+- It is a safety copy. To keep two phones in step, sign in on both. If you are signed in, restoring changes your other devices too.
 - Automatic backups run only while ExFin is open. Google access lasts about an hour, so ExFin may show a banner asking you to tap when a backup is due.
 - The first backup asks you to save your 12 recovery words. Without them, nobody can open a backup on another device.
 - If you make new words, earlier backups still open with the earlier ones. If someone has seen those, make a new backup and delete the earlier backups.
@@ -239,7 +302,9 @@ Google requires every app that uses Drive to have its own free ID. Open **Backup
 | Data, receipts and the Google access token are encrypted on the device | With app lock **off**, the key is on the same device, so anyone who can open your device can open ExFin |
 | Every backup is encrypted. Google cannot read it | Anyone who has your 12 words *and* a backup |
 | With app lock on, the data needs your passphrase, fingerprint or face, or the 12 words | Someone using the device while ExFin is open, or malware on it |
-| No server holds your data | CSV exports are readable files |
+| ExFin's server holds only encrypted data, and only if you sign in | CSV exports are readable files |
+| A stolen Google login gives no data without the 12 words | It can delete the server's copy. Your devices and backups keep theirs |
+| You can sign out a lost device from another one | That device keeps the data it already has. If it is still signed in to Google, it can sign back in: remove it in your Google account too |
 | No third-party scripts; strict browser security rules | Someone who takes over the website and changes the app's code |
 | Google access limited to ExFin's own hidden folder | The number and rough size of records |
 | Restored files are checked record by record | Traces of old, deleted files may stay on a disk until it reuses the space |
@@ -254,7 +319,7 @@ Full list, with priorities: [review](docs/SECURITY-AND-STRUCTURE-REVIEW.md).
 
 1. ~~Groundwork: git, one data layer, one file per screen.~~ Done.
 2. ~~Encryption on the device and of every backup.~~ Done.
-3. Login by email or Google, and sync between your own devices. Needs a server, and a domain name for email codes.
+3. ~~Google login, and sync between your own devices.~~ Built and tested on this computer. It needs the setup in [Turn on login](#turn-on-login), and has not been tried with real Google sign-in.
 4. Bills shared with friends, who can edit them too.
 
 Design, costs and decisions: [plan](docs/PLAN-LOGIN-AND-SHARING.md).

@@ -249,6 +249,7 @@ export function BackupPage() {
 }
 function RestoreSheet({ blob, label, onClose }: { blob: Blob; label: string; onClose: () => void }) {
   const d = useData(),
+    synced = !!useStore().device.account,
     [doc, setDoc] = useState<BackupDoc | null>(null),
     [words, setWords] = useState<Bytes | undefined>(),
     [err, setErr] = useState(''),
@@ -299,6 +300,7 @@ function RestoreSheet({ blob, label, onClose }: { blob: Blob; label: string; onC
           <p>
             This replaces what is on this device now ({count(d.transactions.length, 'transaction')},{' '}
             {count(d.accounts.length, 'account')}). You can undo it from the Backup page.
+            {synced && ' You are signed in, so your other devices change too.'}
           </p>
           <div className="actions">
             <button

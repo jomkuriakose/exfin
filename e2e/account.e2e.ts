@@ -1,0 +1,158 @@
+import type { Browser, Page } from '@playwright/test';
+import { addAccount, dlg, expect, newTx, open, saveTx, start, takeWords, test } from './helpers';
+
+/** ExFin with its server and a stand-in for Google (e2e/local.mjs). */
+const SITE = 'http://localhost:5197';
+test.use({ baseURL: SITE });
+test.beforeEach(({}, info) => {
+  const two = /two devices|own data/.test(info.title);
+  test.skip(two && info.project.name === 'android-device', 'Needs a second, separate browser.');
+});
+
+const someone = () => `${crypto.randomUUID()}@example.com`;
+async function google(p: Page, email: string) {
+  await p.getByRole('button', { name: 'Sign in with Google' }).click();
+  await p.getByLabel('Email').fill(email);
+  await p.getByRole('button', { name: 'Continue' }).click();
+  await expect(p).toHaveURL(/localhost:5197/);
+}
+async function firstDevice(p: Page, email: string) {
+  await start(p, 'GBP', SITE);
+  await addAccount(p, 'Bank', '100');
+  await open(p, 'account');
+  await google(p, email);
+  await expect(p.getByText(`Signed in as ${email}. This account is new.`)).toBeVisible();
+  await p.getByRole('button', { name: 'Save words and turn on' }).click();
+  const words = await takeWords(p);
+  await expect(p.getByText(/Up to date/)).toBeVisible();
+  await expect(p.getByText(`Google account: ${email}`)).toBeVisible();
+  return words;
+}
+const another = async (browser: Browser) => (await browser.newContext({ locale: 'en-GB', baseURL: SITE })).newPage();
+async function join(p: Page, email: string, words: string) {
+  await p.goto(SITE);
+  await google(p, email);
+  await p.getByLabel('Your 12 recovery words').fill(words);
+  await p.getByRole('button', { name: 'Add this device' }).click();
+}
+
+test('login: two devices stay in step', async ({ page, browser }) => {
+  const email = someone(),
+    words = await firstDevice(page, email),
+    other = await another(browser);
+  // No word of this in any address, then or later.
+  expect(page.url()).not.toContain('@');
+  await join(other, email, 'abandon '.repeat(11) + 'about');
+  await expect(other.getByText('not the recovery words for this account')).toBeVisible();
+  await other.getByLabel('Your 12 recovery words').fill(words);
+  await other.getByRole('button', { name: 'Add this device' }).click();
+  await expect(other.getByText('£100.00').first()).toBeVisible();
+
+  await newTx(other);
+  await dlg(other).getByLabel('Amount').fill('30');
+  await dlg(other).getByLabel('Description').fill('Lunch');
+  await saveTx(other);
+  await other.waitForTimeout(2500); // sends by itself, a moment after the change
+  await open(page, 'account');
+  await page.getByRole('button', { name: 'Sync now' }).click();
+  await open(page, 'transactions');
+  await expect(page.locator('main')).toContainText('Lunch');
+
+  // Offline on one, then back.
+  await page.context().setOffline(true);
+  await addAccount(page, 'Cash', '8');
+  await open(page, 'account');
+  await expect(page.getByText(/Offline\. 1 change will be sent/)).toBeVisible();
+  await page.context().setOffline(false);
+  await expect(page.getByText(/Up to date/)).toBeVisible();
+  await open(other, 'account');
+  await other.getByRole('button', { name: 'Sync now' }).click();
+  await open(other, 'accounts');
+  await expect(other.locator('main')).toContainText('Cash');
+
+  // Signing the other device out from here.
+  await page
+    .getByRole('listitem')
+    .filter({ hasNotText: 'This device' })
+    .getByRole('button', { name: 'Sign out' })
+    .click();
+  await dlg(page).getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(1);
+  await other.reload();
+  await expect(other.getByText(/This device is signed out/)).toBeVisible();
+  await expect(other.locator('main')).toContainText('Cash');
+  // It still has the key, so coming back takes Google only.
+  await open(other, 'account');
+  await google(other, email);
+  await expect(other.getByText(/Up to date/)).toBeVisible();
+  await other.context().close();
+});
+test('login: works after the app is installed for offline use, and with app lock', async ({ page }) => {
+  await start(page, 'GBP', SITE);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload(); // from here on the offline copy answers
+  const email = someone();
+  await firstDeviceFrom(page, email);
+  await open(page, 'security');
+  await page.getByRole('button', { name: 'Turn on app lock' }).click();
+  await dlg(page).getByLabel('New passphrase').fill('correct horse');
+  await dlg(page).getByLabel('Type it again').fill('correct horse');
+  await page.waitForTimeout(500); // Android's keyboard is still moving the button
+  await dlg(page).getByRole('button', { name: 'Turn on' }).click();
+  await expect(dlg(page)).toBeHidden();
+  await open(page, 'account');
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await google(page, email);
+  await page.getByLabel('Passphrase').fill('correct horse');
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await expect(page.getByText(/Up to date/)).toBeVisible();
+});
+async function firstDeviceFrom(p: Page, email: string) {
+  await open(p, 'account');
+  await google(p, email);
+  await p.getByRole('button', { name: 'Save words and turn on' }).click();
+  await takeWords(p);
+  await expect(p.getByText(/Up to date/)).toBeVisible();
+}
+test('login: a device with its own data chooses; cancelling Google; deleting the account', async ({
+  page,
+  browser,
+}) => {
+  const email = someone(),
+    words = await firstDevice(page, email),
+    other = await another(browser);
+  await start(other, 'GBP', SITE);
+  await addAccount(other, 'Piggy bank', '5');
+  await open(other, 'account');
+  await other.getByRole('button', { name: 'Sign in with Google' }).click();
+  await other.getByRole('link', { name: 'Cancel' }).click();
+  await expect(other.getByText('Google sign-in was cancelled.')).toBeVisible();
+  await google(other, email);
+  await other.getByLabel('Your 12 recovery words').fill(words);
+  await expect(other.getByRole('button', { name: 'Add this device' })).toBeDisabled();
+  await other.getByLabel(/This device already has/).selectOption({ label: 'Add them to my account' });
+  await other.getByRole('button', { name: 'Add this device' }).click();
+  await expect(other.getByText('£105.00').first()).toBeVisible();
+
+  await page.getByRole('button', { name: 'Delete account' }).click();
+  await dlg(page).getByRole('button', { name: 'Delete account' }).click();
+  await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
+  await open(page, 'accounts');
+  await expect(page.locator('main')).toContainText('Bank');
+  await other.context().close();
+});
+test('login: a new device without an account is told to set up first', async ({ page }) => {
+  await page.goto(SITE);
+  await google(page, someone());
+  await expect(page.getByText('If you expected to find your data')).toBeVisible();
+  await page.getByRole('button', { name: 'Set up ExFin' }).click();
+  await expect(page.getByRole('button', { name: 'Start' })).toBeVisible();
+});
+test('login: without a server, ExFin says so and works as before', async ({ page }) => {
+  await page.goto('http://localhost:5198/');
+  await expect(page.getByRole('button', { name: 'Start' })).toBeVisible();
+  await expect(page.getByText('Already use ExFin')).toHaveCount(0);
+  await start(page, 'GBP', 'http://localhost:5198/');
+  await open(page, 'account');
+  await expect(page.getByText('Login is not set up at this address')).toBeVisible();
+});

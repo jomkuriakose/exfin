@@ -30,7 +30,7 @@
 **Frontend: installable web app (PWA), React + TypeScript + Vite.** One codebase for Android,
 iPhone and desktop; installs from the browser; no app stores.
 
-**Backend: none.** Data lives on the device, encrypted, in IndexedDB (via Dexie). Nothing requested needs a
+**Backend (original decision: none; a small optional one was added for login and sync, see the README).** Data lives on the device, encrypted, in IndexedDB (via Dexie). Nothing requested needs a
 server, and leaving it out means no hosting bill, full offline use, and no third party holding
 financial records. The build output is static files that any HTTPS host can serve.
 
@@ -40,7 +40,7 @@ file. This is the same place WhatsApp-style backups live. Files are compressed a
 before leaving the device. The 12 recovery words open them anywhere.
 
 ### What this costs you
-- **Backup is not sync.** Two devices do not merge. Move between them with backup, then restore.
+- **Sync needs signing in.** Without an account, move between devices with backup, then restore.
 - **Friends do not see your ledger.** You track balances and send a summary by share sheet.
 - **Automatic backup runs when the app is open.** Google access lasts about an hour at a time
   without a server, so a due backup may need one tap. WhatsApp avoids this by being a native app.

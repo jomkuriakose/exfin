@@ -1,14 +1,15 @@
+import { signOut } from '../sync/account';
 import { useState } from 'react';
 import { type Settings } from '../lib/types';
 import { CURRENCIES, rescale } from '../lib/money';
 import { missingRates } from '../lib/ledger';
 import * as drive from '../backup/drive';
-import { Amount, Card, Confirm, count, fail, Field, Icon, Page, useData } from '../ui/common';
+import { Amount, Card, Confirm, count, fail, Field, Icon, Page } from '../ui/common';
 import { Num } from '../ui/SplitEditor';
-import { change, DEFAULT_SETTINGS } from '../data/store';
+import { change, DEFAULT_SETTINGS, useStore } from '../data/store';
 
 export function SettingsPage({ install }: { install: (() => void) | null }) {
-  const d = useData(),
+  const d = useStore(),
     s = d.settings,
     cur = s.baseCurrency,
     [wipe, setWipe] = useState(false),
@@ -201,10 +202,11 @@ export function SettingsPage({ install }: { install: (() => void) | null }) {
       {wipe && (
         <Confirm
           title="Erase everything?"
-          text={`This deletes ${count(d.transactions.length, 'transaction')} and ${count(d.accounts.length, 'account')} from this device. It can’t be undone unless you have a backup.`}
+          text={`This deletes ${count(d.transactions.length, 'transaction')} and ${count(d.accounts.length, 'account')} from this device. ${d.device.account ? 'Your account and your other devices are not touched, but changes not yet synced are lost.' : 'It can’t be undone unless you have a backup.'}`}
           label="Erase everything"
           onClose={() => setWipe(false)}
           onYes={async () => {
+            await signOut().catch(() => {});
             await drive.eraseDevice();
             location.hash = '/home';
             location.reload();

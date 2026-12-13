@@ -2,12 +2,15 @@
 
 Reviewed 13 Dec 2026: today's code, how it is organised, and the [login and sharing plan](PLAN-LOGIN-AND-SHARING.md). This was done by the same author as the code, so it does not replace an independent review before other people use ExFin.
 
-**Updated the same day:** every flaw in section 1 is fixed, each with a test. Of the structure findings, C1, C2, C5, C7, C9 and C12 are done and C8 is partly done. The weak points of the plan (B) still apply to login and sharing, which are not built. File names below are from the time of the review; the [README](../README.md#folders) shows today's layout.
+**Updated the same day:** every flaw in section 1 is fixed, each with a test. Of the structure findings, C1, C2, C5, C7, C9 and C12 are done and C8 is partly done. Google login and sync are now built; the weak points of the plan (B) apply to them. B8 is closed for a device that holds the newer version: it refuses older records and puts its own back. B10 does not apply without email sign-in. Sharing is not built. File names below are from the time of the review; the [README](../README.md#folders) shows today's layout.
 
 **Limits that remain after encryption:**
 - With app lock off, the key is on the same device as the data. That protects a copied database file only if the browser's own key storage is not copied with it.
 - New recovery words do not change the account key, so old words plus an old backup still lead to it. The app says to delete earlier backups.
 - Deleted or replaced data can stay on a disk until the space is reused. No web app can prevent that.
+- With only a Google login, a thief can delete the server's copy, but not read it or change it.
+- A device you sign out keeps the data and the key it has. If its browser is still signed in to Google, it can sign back in. Remove it in your Google account too. Changing the account key would close this.
+- Real Google sign-in and the published server have not been tried.
 - Real fingerprint and face readers have not been tried, only a simulated one.
 
 ## 1. Flaws found in the app
@@ -58,7 +61,7 @@ The table describes each flaw as it was found. "Tested" means shown by running t
 ### What works well
 - Calculations (`ledger`, `split`, `planning`, `money`, `dates`) are separate from screens and storage, and well tested.
 - Few dependencies: four packages reach the user.
-- 90 unit tests, plus whole-app tests on desktop, Android and Safari's engine.
+- 110 unit tests, plus whole-app tests on desktop, Android and Safari's engine.
 
 ### What to improve
 

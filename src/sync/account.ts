@@ -1,0 +1,119 @@
+/** Setting an account up, joining it from another device, and leaving it. */
+import { fromWords } from '../crypto/words';
+import {
+  lockFrom,
+  moveToAccount,
+  openText,
+  pendingCount,
+  proofOf,
+  sealedLock,
+  sealText,
+  syncInfo,
+  turnOnSync,
+  type SealedLock,
+} from '../data/outbox';
+import { change } from '../data/store';
+import { keysFromWords, lockState } from '../data/vault';
+import { api, ServerError, type Me } from './api';
+import { syncNow } from './engine';
+
+/** Shown in the list of devices. Encrypted before it is sent. */
+export function deviceName(ua = navigator.userAgent) {
+  const os = /iPhone/.test(ua)
+      ? 'iPhone'
+      : /iPad/.test(ua)
+        ? 'iPad'
+        : /Android/.test(ua)
+          ? 'Android'
+          : /Mac/.test(ua)
+            ? 'Mac'
+            : /Windows/.test(ua)
+              ? 'Windows'
+              : /Linux/.test(ua)
+                ? 'Linux'
+                : 'this device',
+    app = /Edg/.test(ua)
+      ? 'Edge'
+      : /Firefox|FxiOS/.test(ua)
+        ? 'Firefox'
+        : /Chrome|CriOS/.test(ua)
+          ? 'Chrome'
+          : /Safari/.test(ua)
+            ? 'Safari'
+            : 'Browser';
+  return `${app} on ${os}`;
+}
+async function signedIn(me: Me, lock?: SealedLock) {
+  await turnOnSync(me.user!);
+  await change(w => {
+    w.put('device', { id: 'account', value: me.user });
+    w.remove('device', 'expired');
+    if (me.email) w.put('device', { id: 'email', value: me.email });
+    if (lock) w.put('device', { id: 'sentLock', value: lock.box });
+  });
+  await syncNow();
+}
+/** The first device. Needs recovery words, which are what lets the next one in. */
+export async function createAccount(me: Me) {
+  const lock = await sealedLock();
+  await api('POST', '/account', { lock, proof: await proofOf(), name: await sealText(deviceName()) });
+  await signedIn(me, lock);
+}
+/** True if this device already has the account's key, so the words are not needed. */
+export async function rejoin(me: Me): Promise<boolean> {
+  try {
+    await api('POST', '/account/join', { proof: await proofOf(), name: await sealText(deviceName()) });
+  } catch (e) {
+    if (e instanceof ServerError && e.status === 403) return false;
+    throw e;
+  }
+  await signedIn(me);
+  return true;
+}
+export class WrongForAccount extends Error {}
+/** Another device. The page must start again afterwards, because the key has changed. */
+export async function joinWithWords(me: Me, typed: string, keep: boolean) {
+  if ((await lockState()).on)
+    throw new Error('App lock is on. Turn it off in Security first. You can turn it on again straight afterwards.');
+  const secret = await fromWords(typed),
+    { lock } = await api<{ lock: SealedLock }>('GET', '/account');
+  const { keys, locks } = await keysFromWords(secret, lockFrom(lock)).catch(() => {
+    throw new WrongForAccount('These are not the recovery words for this account.');
+  });
+  await api('POST', '/account/join', { proof: await proofOf(keys), name: await sealText(deviceName(), keys) });
+  if (me.email) await change(w => void w.put('device', { id: 'email', value: me.email }));
+  await moveToAccount(me.user!, keys, locks, keep);
+}
+
+export interface Device {
+  id: string;
+  name: string;
+  seen: number;
+  here: boolean;
+}
+export async function devices(): Promise<Device[]> {
+  const r = await api<{ devices: { id: string; name: string; seen: number }[]; here: string }>('GET', '/devices');
+  return Promise.all(
+    r.devices.map(async d => ({
+      ...d,
+      name: await openText(d.name).catch(() => 'Unknown device'),
+      here: d.id === r.here,
+    })),
+  );
+}
+export const signOutDevice = (id: string) => api('DELETE', `/devices?id=${encodeURIComponent(id)}`);
+/** Data stays on this device. It can sign in again later without the words. */
+export async function signOut() {
+  await api('POST', '/auth/signout').catch(e => {
+    if (!(e instanceof ServerError && e.status === 401)) throw e;
+  });
+  await change(w => void w.remove('device', 'account'));
+  await syncNow();
+}
+export async function deleteAccount() {
+  await api('DELETE', '/account');
+  await change(w => void w.remove('device', 'account', 'email', 'sentLock'));
+  await syncNow();
+}
+/** Changes that exist only on this device. */
+export const unsent = async () => ((await syncInfo()) ? pendingCount() : 0);

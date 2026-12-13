@@ -1,7 +1,7 @@
 /** Changes that involve more than one record. */
 import type { ID } from '../lib/types';
 import { dueDates, recurringTx } from '../lib/planning';
-import { change, getData, records, uid } from './store';
+import { change, getData, local, records, uid } from './store';
 
 /** Name of the file that holds a receipt. */
 export const receipt = (id: ID) => `receipt/${id}`;
@@ -28,15 +28,21 @@ export async function postDue() {
 /** Drops receipts nothing points to any more. Runs at start-up, once an Undo is no longer on offer. */
 export async function cleanReceipts() {
   if (!records('attachments').length) return;
+  // With other devices about, wait a day: one of them may still undo, or send the transaction it belongs to.
+  const wait = (await local.get('account')) ? 864e5 : 0;
   await change(w => {
+    const loose = (w.get('device', 'loose')?.value ?? {}) as Record<ID, number>,
+      still: Record<ID, number> = {};
     const used = new Set(
       [...w.all('transactions'), ...w.all('recurring').map(r => r.template)].map(t => t.attachmentId),
     );
     for (const a of w.all('attachments'))
-      if (!used.has(a.id)) {
+      if (!used.has(a.id) && Date.now() - (loose[a.id] ?? Date.now()) < wait) still[a.id] = loose[a.id] ?? Date.now();
+      else if (!used.has(a.id)) {
         w.remove('attachments', a.id);
         w.removeFile(receipt(a.id));
       }
+    if (JSON.stringify(still) !== JSON.stringify(loose)) w.put('device', { id: 'loose', value: still });
   });
 }
 export const deleteTag = (id: ID) =>

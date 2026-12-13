@@ -1,0 +1,69 @@
+/**
+ * Runs ExFin with its server on this computer, at http://localhost:5197. Build first (`npm run local` does both).
+ * Google is replaced by a page where you type any address, so no Google account or setup is needed.
+ * Data is kept in .wrangler/local. With --fresh it starts empty.
+ */
+import { spawn, spawnSync } from 'node:child_process';
+import { rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+
+const fresh = process.argv.includes('--fresh'),
+  store = fresh ? '.wrangler/test' : '.wrangler/local',
+  wrangler = ['--yes', 'wrangler@4.173.1'];
+if (fresh) rmSync(store, { recursive: true, force: true });
+
+const people = new Map();
+createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost:5196'),
+    q = url.searchParams;
+  if (url.pathname === '/auth') {
+    const hidden = ['redirect_uri', 'state', 'nonce'].map(
+      k => `<input type="hidden" name="${k}" value="${encodeURI(q.get(k))}">`,
+    );
+    res.setHeader('Content-Type', 'text/html');
+    res.end(`<!doctype html><meta name="viewport" content="width=device-width"><h1>Stand-in for Google</h1>
+      <form action="/yes">${hidden.join('')}<label>Email <input name="email" value="me@example.com"></label>
+      <button>Continue</button></form><a href="${encodeURI(q.get('redirect_uri'))}?error=access_denied&state=${encodeURI(q.get('state'))}">Cancel</a>`);
+  } else if (url.pathname === '/yes') {
+    const code = crypto.randomUUID();
+    people.set(code, { email: q.get('email'), nonce: q.get('nonce') });
+    res.writeHead(302, { Location: `${q.get('redirect_uri')}?code=${code}&state=${q.get('state')}` }).end();
+  } else if (url.pathname === '/token') {
+    let body = '';
+    for await (const c of req) body += c;
+    const who = people.get(new URLSearchParams(body).get('code'));
+    if (!who) return res.writeHead(400).end();
+    const claims = {
+      iss: 'https://accounts.google.com',
+      aud: 'local',
+      exp: Date.now() / 1000 + 300,
+      sub: who.email,
+      ...who,
+    };
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ id_token: `x.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.x` }));
+  } else res.writeHead(404).end();
+}).listen(5196, 'localhost');
+
+const made = spawnSync('npx', [...wrangler, 'd1', 'migrations', 'apply', 'exfin', '--local', '--persist-to', store], {
+  stdio: 'inherit',
+  env: { ...process.env, CI: '1' },
+});
+if (made.status) process.exit(made.status);
+const bind = {
+  GOOGLE_CLIENT_ID: 'local',
+  GOOGLE_CLIENT_SECRET: 'local',
+  AUTH_SECRET: 'only-for-this-computer-'.repeat(2),
+  GOOGLE_STANDIN: 'http://localhost:5196',
+};
+const child = spawn(
+  'npx',
+  [
+    ...wrangler,
+    ...['pages', 'dev', '--port', '5197', '--persist-to', store],
+    ...Object.entries(bind).flatMap(([k, v]) => ['--binding', `${k}=${v}`]),
+  ],
+  { stdio: 'inherit' },
+);
+child.on('exit', c => process.exit(c ?? 0));
+for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => child.kill(s));

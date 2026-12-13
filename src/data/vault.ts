@@ -16,29 +16,42 @@ import {
 } from '../crypto/box';
 import { fromWords, toWords } from '../crypto/words';
 
-/** r: the change that wrote this row. v: null once deleted, so other tabs (and later, other devices) learn of it. */
+/**
+ * r: the change on this device that wrote this row, so other tabs can pick it up.
+ * A deleted record keeps its row, holding an encrypted note that it is gone (null in rows from before sync).
+ * d: 1 while it still has to be sent to the server. b: the server's version it is based on.
+ */
 export interface Row {
   k: string;
   r: number;
   v: Bytes | null;
+  d?: 0 | 1;
+  b?: number;
+}
+/** v is null once deleted here, until the server has been told. */
+export interface FileRow {
+  k: string;
+  v: Bytes | null;
+  d?: 0 | 1;
 }
 class VaultDB extends Dexie {
   rows!: Store<Row, string>;
-  files!: Store<{ k: string; v: Bytes }, string>;
+  files!: Store<FileRow, string>;
   meta!: Store<{ key: string; value: any }, string>;
   constructor() {
     super('exfin-vault');
     this.version(1).stores({ rows: 'k, r', files: 'k', meta: 'key' });
+    this.version(2).stores({ rows: 'k, r, d', files: 'k, d' });
   }
 }
 export const vault = new VaultDB();
 
-interface Lock {
+export interface Lock {
   salt: Bytes;
   box: Bytes;
 }
 /** The account key, locked in one or more ways. `device` opens by itself; it goes away when app lock is on. */
-interface Locks {
+export interface Locks {
   device?: { key: CryptoKey; box: Bytes };
   passphrase?: Lock;
   finger?: Lock & { credential: Bytes };
@@ -215,6 +228,17 @@ export async function setWords(secret: Bytes, proof?: Proof) {
 export const wordsLock = async (): Promise<Lock | undefined> => (await getLocks())?.words;
 export const openWordsLock = async (secret: Bytes, lock: Lock) =>
   openKeys(await unlockWith(await keyFromSecret(secret, lock.salt, 'exfin/words'), lock.box, 'words'));
+/** Puts a lock made on another of your devices in use here. The caller checks that it is genuine. */
+export const useWordsLock = async (words: Lock) => putLocks({ ...(await getLocks())!, words });
+/** For joining an account from another device: its keys, and the locks this device will use for them. */
+export async function keysFromWords(secret: Bytes, words: Lock): Promise<{ keys: Keys; locks: Locks }> {
+  const account = await unlockWith(await keyFromSecret(secret, words.salt, 'exfin/words'), words.box, 'words'),
+    key = await deviceKey();
+  return {
+    keys: await openKeys(account),
+    locks: { device: { key, box: await lockWith(key, account, 'device') }, words },
+  };
+}
 export { toWords };
 
 /** Removes the data and every lock on it. What is left in storage cannot be read without the key. */

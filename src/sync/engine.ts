@@ -1,0 +1,160 @@
+/** Keeps this device in step with the account: after each change, on return to the app, and every minute. */
+import { useSyncExternalStore } from 'react';
+import { b64, unb64 } from '../crypto/box';
+import {
+  fileDone,
+  nextBatch,
+  nextFile,
+  pendingCount,
+  sealedLock,
+  settle,
+  syncInfo,
+  takeLock,
+  turnOnSync,
+  type Reply,
+  type SealedLock,
+} from '../data/outbox';
+import { change, local, lookElsewhere, subscribe } from '../data/store';
+import { wordsLock } from '../data/vault';
+import { api, Offline, ServerError } from './api';
+
+export interface SyncState {
+  /** off: not signed in on this device. out: signed in before, and has to sign in again. */
+  is: 'off' | 'working' | 'done' | 'offline' | 'out' | 'failed';
+  at?: number;
+  waiting: number;
+  error?: string;
+}
+let state: SyncState = { is: 'off', waiting: 0 };
+const listeners = new Set<() => void>();
+const set = (s: Partial<SyncState>) => {
+  state = { ...state, ...s };
+  listeners.forEach(f => f());
+};
+export const useSync = () =>
+  useSyncExternalStore(
+    f => {
+      listeners.add(f);
+      return () => void listeners.delete(f);
+    },
+    () => state,
+  );
+
+const PART = 900_000; // characters of base64: one database row holds two million bytes at most
+type Answer = Reply & { more: boolean; lock: SealedLock };
+
+let running: Promise<void> | null = null,
+  again = false;
+export function syncNow(): Promise<void> {
+  if (running) {
+    again = true;
+    return running;
+  }
+  running = (async () => {
+    do {
+      again = false;
+      await once();
+    } while (again && state.is === 'done');
+  })().finally(() => (running = null));
+  return running;
+}
+async function once() {
+  if (!(await syncInfo())) return set({ is: 'off' });
+  if (!(await local.get('account'))) return set({ is: 'out' });
+  set({ is: 'working', error: undefined });
+  try {
+    // One tab at a time is enough: the others see its changes.
+    if (navigator.locks) await navigator.locks.request('exfin-sync', exchange);
+    else await exchange();
+    set({ is: 'done', at: (await syncInfo())?.at, waiting: 0 });
+  } catch (e) {
+    const out = e instanceof ServerError && (e.status === 401 || e.status === 403);
+    if (out)
+      await change(w => {
+        w.remove('device', 'account');
+        w.put('device', { id: 'expired', value: true });
+      }).catch(() => {});
+    set({
+      is: out ? 'out' : e instanceof Offline ? 'offline' : 'failed',
+      error: (e as Error).message,
+      waiting: await pendingCount().catch(() => 0),
+    });
+  }
+}
+async function exchange() {
+  for (;;) {
+    const { after, push, sent } = await nextBatch(),
+      r = await api<Answer>('POST', '/sync', { after, push });
+    if (r.rev < after[0]) {
+      // The server went back to an earlier state. Send everything again; the later version of each record wins.
+      await turnOnSync((await syncInfo())!.user, true);
+      continue;
+    }
+    await settle(sent, r);
+    await matchLock(r.lock);
+    if (!r.more && !(await nextBatch()).push.length) break;
+  }
+  for (let f = await nextFile(); f; f = await nextFile()) {
+    const q = `/file?k=${encodeURIComponent(f.k)}`;
+    if (f.v) {
+      const v = b64(f.v),
+        parts = Math.ceil(v.length / PART);
+      for (let i = 0; i < parts; i++)
+        await api('PUT', `${q}&part=${i}&parts=${parts}`, v.slice(i * PART, (i + 1) * PART));
+    } else await api('DELETE', q);
+    await fileDone(f.k, !f.v);
+  }
+}
+/** New recovery words, made here or on another device, are used on all of them. */
+async function matchLock(theirs: SealedLock) {
+  const ours = await wordsLock();
+  if (!ours || b64(ours.box) === theirs.box) return;
+  if ((await local.get('sentLock')) === b64(ours.box)) {
+    if (await takeLock(theirs)) await local.set('sentLock', theirs.box);
+    else await sendLock();
+  } else await sendLock();
+}
+async function sendLock() {
+  const lock = await sealedLock();
+  await api('PUT', '/account/lock', { lock });
+  await local.set('sentLock', lock.box);
+}
+
+/** A receipt added on another device is fetched the first time it is needed. */
+async function fetchFile(k: string) {
+  if (!(await syncInfo())) return null;
+  const get = (part: number) =>
+    api<{ parts: number; v: string }>('GET', `/file?k=${encodeURIComponent(k)}&part=${part}`);
+  try {
+    const first = await get(0);
+    let v = first.v;
+    for (let i = 1; i < first.parts; i++) v += (await get(i)).v;
+    return unb64(v);
+  } catch (e) {
+    if (e instanceof ServerError && e.status === 404) return null;
+    throw new Error('This receipt is on another device and could not be fetched. Connect to the internet and sign in.');
+  }
+}
+lookElsewhere(fetchFile);
+export function startSync() {
+  let soon: ReturnType<typeof setTimeout>;
+  const now = () => void syncNow(),
+    visible = () => document.visibilityState === 'visible' && now(),
+    stop = subscribe(() => {
+      clearTimeout(soon);
+      soon = setTimeout(async () => {
+        if ((await syncInfo().catch(() => null)) && (await pendingCount())) now();
+      }, 1200);
+    }),
+    every = setInterval(visible, 60_000);
+  addEventListener('online', now);
+  document.addEventListener('visibilitychange', visible);
+  now();
+  return () => {
+    stop();
+    clearTimeout(soon);
+    clearInterval(every);
+    removeEventListener('online', now);
+    document.removeEventListener('visibilitychange', visible);
+  };
+}

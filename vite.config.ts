@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 
 /** Host settings, not app files. Hosts do not serve _headers, and one missing file would stop the whole offline install. */
-const NOT_CACHED = ['_headers', '404.html', '.DS_Store'];
+const NOT_CACHED = ['_headers', '_routes.json', '404.html', '.DS_Store'];
 /** ignoreVary matters: hosts that send "Vary: Origin" would otherwise miss the cache for module scripts.
  *  Emits sw.js with the list of files this build needs, so the installed app opens offline. */
 const serviceWorker = () => ({
@@ -34,7 +34,7 @@ self.addEventListener('message', e => { if (e.data === 'update') self.skipWaitin
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('exfin-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
-  if (e.request.method !== 'GET' || u.origin !== location.origin) return;
+  if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith('/api/')) return;
   e.respondWith(caches.open(CACHE).then(async c => (await c.match(e.request.mode === 'navigate' ? './' : e.request, { ignoreSearch: true, ignoreVary: true })) || fetch(e.request)));
 });`,
     });

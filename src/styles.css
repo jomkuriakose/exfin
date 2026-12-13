@@ -1292,7 +1292,8 @@ select {
 }
 
 /* Lock screen */
-.welcome .card form {
+.welcome .card form,
+form.stack {
   display: grid;
   gap: 1rem;
 }

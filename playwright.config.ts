@@ -11,7 +11,11 @@ export default defineConfig({
   expect: { timeout: 6000 },
   reporter: 'line',
   use: { baseURL: 'http://localhost:5198', locale: 'en-GB', actionTimeout: 8000, screenshot: 'only-on-failure' },
-  webServer: { command: 'npm run build && npm run preview', url: 'http://localhost:5198', reuseExistingServer: true },
+webServer: [
+    { command: 'npm run build && npm run preview', url: 'http://localhost:5198', reuseExistingServer: true },
+    // ExFin with its server, on a new empty database, and a stand-in for Google.
+    { command: 'node e2e/local.mjs --fresh', url: 'http://localhost:5197/api/me', reuseExistingServer: true, timeout: 120_000 },
+  ],
   projects: [
     { name: 'desktop', use: { viewport: { width: 1280, height: 860 }, channel: 'chrome' } },
     { name: 'android', use: { ...devices['Pixel 7'], channel: 'chrome' } },
