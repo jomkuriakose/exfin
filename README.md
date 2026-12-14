@@ -9,7 +9,8 @@ A finance and shared-expense tracker that runs in the browser and installs on An
 | Contents | |
 |---|---|
 | [Features](#features) | What ExFin does, and where each part is in the code |
-| [How it is built](#how-it-is-built) | Structure, data, calculations, backup, offline use |
+| [Design](#design) | Decisions and what they cost, the whole system, folders |
+| [Implementation](#implementation) | Storage, encryption, calculations, sync, sharing, server, backup |
 | [Run it on this computer](#run-it-on-this-computer) | Setup and tests |
 | [Put it on your phone](#put-it-on-your-phone) | Publishing and installing |
 | [Turn on login](#turn-on-login) | One-time setup of the server and Google sign-in |
@@ -19,56 +20,153 @@ A finance and shared-expense tracker that runs in the browser and installs on An
 
 Other documents: [feature list and design decisions](docs/FEATURES-AND-ARCHITECTURE.md). ## Features
 
+File names are inside `src/`.
+
+### Everyday money
+
+**Home** (`pages/home.tsx`)
+- Net worth with a 12-month chart, this month's spending and income, and what friends owe you or you owe them.
+- Accounts, top spending, budgets, what repeats in the next 14 days, and recent transactions.
+- Alerts: a budget is over or at 90%, an account is low or forecast to run low within 30 days, a card is near its limit, a large expense in the last week, a repeating entry is due, an exchange rate is missing.
+- Shared bills that need a decision from you.
+
+**Accounts** (`pages/accounts.tsx`)
+- Ten types: bank, savings, cash, wallet, card, loan, investment, house, vehicle and other. Each has its own currency.
+- Optional credit limit (cards), interest rate (savings) and low-balance warning.
+- **Correct balance** adds an entry for the difference, which does not count as spending or income.
+- Archiving hides an account but still counts it in net worth. Deleting one keeps its transactions.
+
+**Transactions** (`pages/transactions.tsx`, `ui/TxForm.tsx`)
+- Eight types: expense, income, refund, transfer, investment (buy, sell, dividend), shared bill, loan and settlement.
+- Tags, a split of one amount over several tags, a note, a link, a receipt (photo or PDF), and a status: cleared, pending or reconciled.
+- Transfers between currencies suggest the amount that arrives, from your exchange rate.
+- Tags are suggested from your rules, or from the last transaction with the same description.
+- Search by description, note, tag, person, account, group or amount. Filter by type, account, person, dates, status, tag, or untagged.
+- Enter several at once, tag or delete many at once, and undo a delete.
+
+**Tags** (`pages/tags.tsx`)
+- Nested, such as Food / Groceries. Deleting one moves its sub-tags up and removes it from transactions and rules, along with its budgets.
+
+**Rules** (`pages/rules.tsx`, `lib/rules.ts`)
+- Conditions on description (contains, phrase, starts with, equals, wildcard), amount, date, account or type. All of them must match.
+- Actions: add tags, change the description, remove words, set the type or status, or make it a transfer.
+- Rules run on imported statements, and suggest tags as you type. They can also be applied to past transactions.
+
+### Shared bills and friends
+
+**Splitting** (`ui/SplitEditor.tsx`, `lib/split.ts`)
+- Six ways: equally, by amount, percent, shares, adjustment, or item by item. With items, tax and tip are spread in proportion.
+- Several people can pay one bill. Shared bills can repeat, such as rent.
+
+**People and groups** (`pages/shared.tsx`)
+- Friends don't need an account. Add a name, and ExFin tracks who owes what, in each currency.
+- Groups show each person's balance and the suggested payments that settle everyone.
+- **Settle up** fills in the payment for you. Send a reminder or a summary as text.
+
+**Sharing with a friend's own ExFin** (`ui/Friends.tsx`, `sync/share.ts`, `data/shared.ts`)
+- Invite by email address. You both then see, edit and delete the bills you are both in, and everything in shared groups.
+- The last 10 earlier versions, who changed a bill last, deleted bills brought back for 30 days, and a warning when you both changed the amounts.
+- Stop sharing or leave a group at any time. See [Sharing bills with friends](#sharing-bills-with-friends).
+
+### Planning
+
 | Feature | What it does | Where |
 |---|---|---|
-| **Home** | Net worth, this month's spending and income, money owed, budgets, what is coming up, alerts | `pages/home.tsx` |
-| **Accounts** | Bank, savings, cash, wallet, card, loan, investment, house, vehicle, other. Any currency. Archive, correct a balance | `pages/accounts.tsx` |
-| **Transactions** | Expense, income, refund, transfer, investment, shared bill, loan, settlement. Tags, notes, links, receipts, status, search, filters, bulk changes, undo | `pages/transactions.tsx`, `ui/TxForm.tsx` |
-| **Shared bills** | Split equally, by amount, percent, shares, adjustment or item. Several payers, groups, fewest payments to settle up, send a reminder as text | `ui/SplitEditor.tsx`, `lib/split.ts`, `pages/shared.tsx` |
-| **Sharing with friends** | Invite someone by email. You both see and edit the bills you are both in. Earlier versions, deleted bills brought back, leave or stop at any time | `ui/Friends.tsx`, `src/sync/share.ts`, `data/shared.ts` |
-| **Budgets** | Weekly, monthly or yearly; spending or income; roll over what is left; include sub-tags | `pages/budgets.tsx`, `lib/planning.ts` |
-| **Insights** | Breakdown by tag, biggest changes, 12-month trend, net worth, where assets are | `pages/insights.tsx`, `ui/charts.tsx` |
-| **Repeating** | Daily to yearly, on a calendar, added automatically or when you confirm | `pages/recurring.tsx`, `lib/dates.ts` |
-| **Forecast** | Expected balance from repeating entries and budgets, with low-balance warnings | `pages/forecast.tsx`, `lib/planning.ts` |
-| **Investments** | Holdings, gain or loss, allocation. You type the prices | `pages/investments.tsx` |
-| **Retirement** | Projects savings in today's money | `pages/retirement.tsx` |
-| **Rules** | When a transaction matches, tag it, rename it or make it a transfer | `pages/rules.tsx`, `lib/rules.ts` |
-| **Tags** | Nested, such as Food / Groceries | `pages/tags.tsx` |
-| **Import and export** | CSV, OFX, QFX and QIF in, without adding the same row twice. CSV out | `pages/import.tsx`, `lib/importers.ts` |
-| **Backup** | Google Drive (newest seven kept) or a file; always encrypted; undo a restore | `pages/backup.tsx`, `backup/file.ts`, `backup/drive.ts` |
-| **Security** | 12 recovery words; app lock with a passphrase, and fingerprint or face where the browser supports it; locks by itself | `pages/security.tsx`, `ui/Lock.tsx`, `data/vault.ts` |
-| **Account** | Sign in with Google, keep your devices in step, see and sign out devices, change the key when one is lost, delete the account | `pages/account.tsx`, `src/sync/`, `server/app.ts` |
-| **Settings** | Currency and rates, week and month start, alerts, light or dark, erase | `pages/settings.tsx` |
+| **Budgets** | Spending limits or income targets, per week, month or year, for one tag (with its sub-tags) or everything. Can carry over what is left or overspent. Shows how much income is not budgeted yet | `pages/budgets.tsx` |
+| **Repeating** | Daily, weekly, every 2 weeks, monthly, every 3 months, yearly, with an optional end. Added automatically, or with **Add** or **Skip**. Calendar view | `pages/recurring.tsx` |
+| **Forecast** | Expected balance for 30 days to 1 year, the lowest point, and which account will run low | `pages/forecast.tsx` |
+| **Insights** | By week, month or year: breakdown by tag with drill-down, comparison with the same point last period, biggest changes, 12-month trend, net worth, where assets are | `pages/insights.tsx`, `ui/charts.tsx` |
+| **Investments** | Holdings with quantity, price and cost; gain or loss; allocation. You type the prices | `pages/investments.tsx` |
+| **Retirement** | Projects savings year by year in today's money, with tax, return, inflation and one-off costs. Says if the money runs out | `pages/retirement.tsx` |
 
-Not included: bank connections, email or push alerts, live share prices and exchange rates. Each needs a server or a paid data service.
+The calculations behind these are in `lib/planning.ts`.
 
-## How it is built
+### Data, backup and safety
 
-A static web app (PWA) in React 19 and TypeScript, built with Vite. Data is stored in the browser's IndexedDB through Dexie. React, React DOM and Dexie are the only packages that reach the user.
+**Import and export** (`pages/import.tsx`, `lib/importers.ts`)
+- Reads CSV, OFX, QFX and QIF. Finds the columns and date order itself, and asks when the file doesn't make it clear.
+- Shows a preview, skips rows already imported, can turn categories into tags, and can be undone.
+- Exports all transactions as CSV. That file is **not** encrypted.
+
+**Backup** (`pages/backup.tsx`, `backup/`)
+- To your own Google Drive, or to a file. Always encrypted.
+- Automatic daily, weekly or monthly Drive backups while ExFin is open. The newest seven are kept.
+- A restore shows what is inside first, leaves out damaged records, and can be undone once.
+
+**Security** (`pages/security.tsx`, `ui/Lock.tsx`, `ui/Words.tsx`, `data/vault.ts`)
+- 12 recovery words. ExFin asks for three of them to check that you wrote them down.
+- App lock with a passphrase of at least 8 characters, and fingerprint or face where the browser supports it.
+- Locks after 0, 1, 5 or 30 minutes in the background. If you forget the passphrase, the words let you choose a new one.
+
+**Account** (`pages/account.tsx`, `sync/`)
+- Optional Google sign-in keeps your devices in step.
+- Sync status, a list of your devices with **Sign out** for each, **I lost a device**, and **Delete account**.
+
+**Settings** (`pages/settings.tsx`)
+- Main currency and exchange rates, week start, month start (such as your payday), alert levels, light or dark, install, and erase this device.
+
+**Works like an app**
+- Installs on Android, iPhone and desktop, works offline, and says when a new version is ready.
+- The phone's Back button closes an open form. Forms stay above the keyboard.
+- Charts have text labels, and line and column charts can be read as a table. Colours follow the device's light or dark setting.
+- If a page crashes, you can still save a backup.
+
+Not included: bank connections, email or push alerts, live share prices and live exchange rates. Each needs a paid data service or a larger server.
+
+## Design
+
+### Decisions
+
+| Decision | Why | What it costs |
+|---|---|---|
+| **One web app (PWA)**, no app stores | One codebase for Android, iPhone and desktop | Whoever controls the website could change the code. Background work is limited |
+| **Data lives on the device** | Works offline, opens quickly, no account needed | Without sign-in or backups, losing the device loses the data |
+| **The server cannot read anything** | If the server is hacked, the data is still locked | No password reset: without the words, nobody can help. No search or reports on the server |
+| **Google sign-in and unlocking are separate** | A stolen Google login opens no data | A new device needs the 12 words too |
+| **12 words instead of a password** | 128 random bits cannot be guessed, unlike a chosen password | People have to write them down |
+| **Only built-in browser encryption** | No encryption library to trust or update | Limited to what all browsers offer: AES-GCM, HKDF, PBKDF2, ECDH P-256 |
+| **Everything decrypted into memory at start** | Screens stay simple and fast, and 10,000 transactions open and save quickly | Memory use grows with the data. Encryption happens on every save |
+| **The server only numbers the versions** | It can stay small, and needs no knowledge of the data | Conflicts are settled on the devices |
+| **Three packages reach the user** | Less code from others to trust | More of our own code to maintain |
+
+The feature list, with notes: [features and architecture](docs/FEATURES-AND-ARCHITECTURE.md).
+
+### The whole system
 
 ```mermaid
-flowchart LR
-  S[Screens: pages, ui] -->|change| D[All data in memory: data/store]
-  D -->|encrypt, then save| DB[(Encrypted database on the device)]
-  DB -->|decrypt once, when ExFin opens| D
-  D --> C[Calculations: lib]
-  C --> S
-  D --> B[Backup file: compressed, encrypted]
-  B --> G[Your Google Drive]
-  B --> F[A file]
+flowchart TD
+  subgraph Device[Your device]
+    S[Screens: pages, ui] -->|change| D[All data in memory: data/store]
+    D -->|encrypt, then save| DB[(Encrypted database)]
+    DB -->|decrypt once, at start| D
+    D --> C[Calculations: lib]
+    C --> S
+    Y[Sync: sync/engine] <-->|encrypted records| DB
+  end
+  Y <-->|encrypted records| SRV[ExFin server: Cloudflare Pages + D1]
+  SRV <-->|encrypted records| O[Your other devices and friends]
+  D -->|encrypted backup| G[Your Google Drive, or a file]
+  SRV -.->|who are you?| GO[Google sign-in]
 ```
+
+| Part | Built with |
+|---|---|
+| App | React 19, TypeScript, Vite 8. React, React DOM and Dexie are the only packages that reach the user |
+| Storage on the device | IndexedDB through Dexie |
+| Server | One Cloudflare Pages Function in TypeScript, without packages. Database: D1 (SQLite) |
+| Tests | Vitest, Playwright, axe |
 
 ### Folders
 
 ```text
 index.html            Page shell
 src/
-  main.tsx            Start-up; takes the Google sign-in reply out of the address first
+  main.tsx            Start-up; takes the Google Drive sign-in reply out of the address first
   Root.tsx            Opens the encrypted storage, lock screen, locks again after time away
   App.tsx             Navigation, welcome screen, automatic backup, update notice
   styles.css          All styling, light and dark
   crypto/             All encryption. Imports nothing from the rest of the app
-    box.ts            Keys, encrypt, decrypt
+    box.ts            Keys, encrypt, decrypt, key pairs
     words.ts          The 12 recovery words (standard list in wordlist.ts)
   data/               The only code that reads or saves data
     vault.ts          The encrypted database, and what can unlock its key
@@ -91,7 +189,7 @@ src/
   lib/                Calculations only
     types.ts          Shape of every record
     ledger.ts         Balances, debts, net worth
-    split.ts          Splitting a bill; fewest payments
+    split.ts          Splitting a bill; suggested payments
     sharing.ts        Which part of a bill is shared, with whom, and how two changes are merged
     planning.ts       Budgets, forecast, insights, retirement, alerts
     money.ts dates.ts Currencies, amounts, calendar periods
@@ -115,19 +213,70 @@ wrangler.toml         Cloudflare Pages settings
 
 A test enforces three rules: only `data/` touches the database, `lib/` and `crypto/` import no screens or storage, and only `crypto/` uses the browser's encryption functions.
 
-### Data
+## Implementation
 
-There are eleven kinds of record: `accounts`, `transactions`, `people`, `groups`, `tags`, `budgets`, `recurring`, `rules`, `holdings`, `attachments` and `settings`. All go into backups. A twelfth, `device`, holds things for this device only, such as the Google connection.
+### From start to screen
 
-With sharing there are four more, kept in step between your own devices but not in backups: `links` (friends you are connected to), `spaces` (the keys of what you share), `self` (your own pair of keys) and `gone` (deleted bills on their way out). `mirror` holds the latest version of each shared bill, on this device only.
+1. `main.tsx` removes a Google Drive token from the address, if there is one, before anything is shown.
+2. `Root.tsx` opens the vault. With app lock on, the lock screen comes first. Data from version 1.0 is moved if it is still there.
+3. `data/store.ts` decrypts all records into memory. Receipts stay encrypted on disk until opened.
+4. `App.tsx` shows the page named in the address (`#/page/id?filters`). It then adds repeating entries that are due, starts sync, and checks whether a backup is due.
 
-They are stored together in one database, `exfin-vault`, each record encrypted separately under a scrambled name. Reading the database shows only how many records there are, roughly how big they are, and the order they were saved in.
+If opening takes more than 5 seconds, ExFin shows **Still opening** and asks you to close other ExFin tabs.
+
+### Records
+
+| Record | Holds |
+|---|---|
+| `accounts` | Name, type, currency, starting balance, limits |
+| `transactions` | Type, date, amount, currency, accounts, tags, status, note, link, receipt, and for shared bills who paid and who owes |
+| `people`, `groups` | Friends and the groups they are in |
+| `tags`, `budgets`, `rules` | Tag tree, limits and targets, conditions and actions |
+| `recurring` | A transaction to copy, how often, and how far it has been added |
+| `holdings` | Investment account, symbol, quantity, price, cost |
+| `attachments` | Receipt name and type. The file is stored apart |
+| `settings` | Currency, rates, calendar, alerts, theme, retirement plan |
+
+These eleven go into backups and to your other devices. The rest do not go into backups:
+
+| Record | Holds | Goes to your other devices |
+|---|---|---|
+| `links` | Friends you are connected to, and open invitations | Yes |
+| `spaces` | The keys of what you share | Yes |
+| `self` | Your own pairs of keys | Yes |
+| `gone` | Deleted shared bills on their way out | Yes |
+| `mirror` | The latest version of each shared bill | No |
+| `device` | The Google connection, backup times, sign-in state | No |
 
 - **Amounts are whole numbers** in the currency's smallest unit (₹12.50 is `1250`), so rounding never loses money.
 - **A shared bill** is a transaction with `payers` (who paid what) and `shares` (who owes what). You are always `me`.
 - **IDs** are random, except for repeating entries, whose ID comes from the series and date. Two open tabs therefore cannot add the same one twice.
 
-To save something, call `change(w => …)` from `data/store.ts`. Everything inside is saved together or not at all. The function must not wait for anything, because a browser database transaction ends while it waits; `change` refuses one that does.
+The exact shape of each record is in `lib/types.ts`, `lib/sharing.ts` and `data/store.ts`.
+
+### Storage on the device
+
+One IndexedDB database, `exfin-vault`:
+
+| Table | Holds |
+|---|---|
+| `rows` | One encrypted record each, under a scrambled name, with a change number and whether it still has to be sent |
+| `files` | Encrypted receipts, and the copy that undoes a restore |
+| `meta` | The locked account key, the change counter, how far sync has got |
+
+Records are padded to steps of 128 bytes. Reading the database shows only how many records there are, roughly how big they are, and the order they were saved in. A deleted record leaves an encrypted note, so that other devices hear of it.
+
+### Saving a change
+
+Call `change(w => …)` from `data/store.ts`. Everything inside is saved together or not at all.
+
+1. Wait for the browser lock `exfin-vault`, so that only one tab saves at a time, and read what other tabs have changed.
+2. Run the function on the copy in memory. It must not wait for anything, and `change` refuses one that does.
+3. Note what friends have to be told (`data/track.ts`).
+4. Encrypt. This happens **before** the database transaction opens, because a transaction ends while it waits.
+5. Write everything in one transaction, update the screens, and tell other tabs.
+
+A tab in the background does not react until you return to it. Phones can pause a background tab at any moment, and one paused while holding the lock would stop every other tab from saving.
 
 ### Encryption
 
@@ -142,15 +291,22 @@ flowchart TD
 ```
 
 - Encryption is AES-256-GCM, using only what the browser provides. Each record has its own random nonce and is tied to its name, so records cannot be altered or swapped unnoticed.
-- The passphrase is slowed down with PBKDF2-SHA-256, 600,000 rounds.
-- The 12 words are 128 random bits in the standard BIP-39 form.
+- The separate keys are made from the account key with HKDF-SHA-256. Names are scrambled with HMAC-SHA-256.
+- The passphrase is slowed down with PBKDF2-SHA-256, 600,000 rounds. Fingerprint and face use a secret from the device's reader (WebAuthn PRF).
+- With app lock off, the key that unlocks the account key is stored in the browser in a form scripts can use but not read out. Turning on app lock deletes it.
+- The 12 words are 128 random bits in the standard BIP-39 form. The last word includes a check, so most typing mistakes are noticed.
 
 ### Calculation rules
 
 - Only **your share** of a shared bill counts as spending. What you paid for others is owed to you.
-- Transfers, loans and settlements are never spending or income. Refunds reduce spending.
+- Transfers, loans and settlements are never spending or income. Refunds reduce spending. Dividends are income; buying and selling investments is neither.
 - Splits always add up to the exact total; leftover pennies go to the largest remainders.
+- Debts within a group are combined: whoever owes most pays whoever is owed most, until everyone is even. Ties go by ID, so everyone sees the same plan.
 - With several tags on a transaction, budgets match any of them; reports use the first.
+- A budget for a sub-tag is not counted again when its parent tag also has one.
+- The forecast starts from everyday accounts and cards. It adds future and repeating entries, what is left in each budget spread over its days, and savings interest. Repeating entries that a budget covers are not counted twice.
+- An account with holdings is worth what they are worth.
+- Monthly entries on the 31st use the last day of shorter months, and go back to the 31st afterwards.
 - Amounts in a currency with no exchange rate are left out of totals, and the app says so.
 
 ### Login and sync
@@ -160,9 +316,26 @@ Signing in and unlocking are separate. **Google shows who you are; the 12 words 
 - **First device:** sign in, save the words, and an encrypted copy goes to the account.
 - **Another device:** sign in, type the 12 words. If it already has data, choose to add that to the account or delete it.
 - **Same device again:** Google only, because it still has the key.
-- Changes are sent about a second after you make them. Each device looks for new ones when it opens, when it comes back to the front or online, and every minute.
+
+```mermaid
+sequenceDiagram
+  participant A as Phone
+  participant S as Server
+  participant B as Laptop
+  A->>A: Save a change, encrypted
+  A->>S: Encrypted record, based on version 4
+  S->>S: Version 4 is the latest, so this becomes 5
+  S-->>A: Accepted as version 5
+  B->>S: Anything after version 4?
+  S-->>B: Encrypted record, version 5
+  B->>B: Decrypt, check, keep the later change
+```
+
+- Changes are sent about a second after you make them. Each device looks for new ones when it opens, when it comes back to the front or online, and every minute while it is in front.
+- The server accepts a change only if it was based on the latest version. Otherwise the device gets that version back and decides.
 - If two devices change the same record, the later change wins. The times are inside the encrypted records, so the server cannot see or use them.
-- A record that is altered, swapped, rolled back or invented by the server is refused, and the device puts its own version back.
+- A record that is altered, swapped, rolled back or invented by the server is refused, and the device puts its own version back. A brand-new device cannot tell whether the server gives it an old copy.
+- If the server is restored from an old copy, devices notice and send what it lost.
 - Receipts are fetched the first time they are opened on another device.
 
 **If you lose a device,** open **Account > I lost a device** on one you still have. Turn app lock off first, and have paper ready.
@@ -173,8 +346,6 @@ Signing in and unlocking are separate. **Google shows who you are; the 12 words 
 4. Every group and friend you share bills with gets a new key too. Friends do nothing.
 
 This cannot erase the lost device. What is on it is protected only by app lock and the device's own lock. Earlier backups still open with the earlier words: if someone may have those, make a new backup and delete the old ones.
-
-The server stores: a scrambled Google ID, when the account and its devices were added and last used, the account key locked with the words, and encrypted records and receipts. It stores your email address only in a scrambled form, so that an invitation can find you. Anyone holding a copy can count records, see their rough size, when devices were active and which accounts share with each other, and nothing else.
 
 ### Sharing bills with friends
 
@@ -196,15 +367,70 @@ The server stores: a scrambled Google ID, when the account and its devices were 
 - **If you had both typed in the same bills before connecting,** they count twice. Delete one of each.
 - **Restoring a backup** never undoes what friends changed since.
 
-How it is protected: each group, and each set of people who share bills, has its own random key. Every person also has a pair of keys, one public and one private (ECDH on the P-256 curve, built into browsers). A group's key is sent to each member in a box only that member can open. Public keys are themselves locked with a key that came with the link or the group, so the server cannot swap in its own. The secret part of the link comes after `#`, which browsers never send to a server, and the app removes it from the address at once. Each version carries its author inside the encryption, and the server adds who really sent it; if the two differ, it is refused. When someone leaves or is removed, the first of the others to sync makes a new key for those who remain, and the server then refuses anything locked with the old one. Everything from a friend is checked field by field before it is used.
+**How it is protected**
+
+- **Keys:** each group, and each set of people who share bills, is a *space* with its own random key. Every person also has a pair of keys, one public and one private (ECDH on the P-256 curve). A space's key is sent to each member in a box only that member can open.
+- **The link:** its secret part comes after `#`, which browsers never send to a server, and the app removes it from the address at once. Public keys are locked with a key that came with the link or the space, so the server cannot swap in its own.
+- **Who changed what:** each version carries its author inside the encryption, and the server adds who really sent it. If the two differ, it is refused.
+- **When someone leaves or is removed:** the first of the others to sync makes a new key for those who remain. The server then refuses anything locked with the old one.
+- **Friends' data is not trusted:** every field is checked before it is used, and only fields ExFin knows are kept.
+
+### The server
+
+One function answers everything under `/api`. The app itself is plain files. ExFin's code logs only which kind of request failed, never what was in it.
+
+| Table | Holds |
+|---|---|
+| `users` | Scrambled Google ID, the account key locked with the words, a hash that proves a device has the key |
+| `sessions` | Signed-in devices: hash of the cookie, encrypted device name, scrambled email address, when last used |
+| `records`, `files` | Encrypted records and receipts |
+| `invites` | Open invitations: scrambled address of the friend, encrypted contents, end date |
+| `links` | Pairs of people who share bills, and their encrypted public keys |
+| `spaces`, `members`, `shared` | Who is in which space, their encrypted keys, and the encrypted bills |
+
+Someone holding a copy can count records, see their rough size, when devices were active and which accounts share with each other. They cannot read names, amounts, emails or keys. Google IDs and emails are scrambled with HMAC and `AUTH_SECRET`, which is not in the database.
+
+| Requests (after `/api`) | For |
+|---|---|
+| `GET /auth/google`, `GET /auth/callback`, `POST /auth/signout` | Google sign-in and sign-out |
+| `GET /me` | Whether login is set up, and who is signed in |
+| `GET`, `POST`, `DELETE /account`; `POST /account/join`, `POST /account/key`, `PUT /account/lock` | Set up, join, change the key or words, delete |
+| `GET`, `DELETE /devices` | List devices, sign one out |
+| `POST /sync`; `GET`, `PUT`, `DELETE /file` | Records and receipts |
+| `GET`, `POST`, `DELETE /invites`; `POST /invites/accept`; `DELETE /links` | Connecting with a friend, and stopping |
+| `POST /spaces`; `POST`, `DELETE /spaces/members`; `POST /spaces/key`; `POST /pubs` | Who shares what, and their keys |
+| `POST /spaces/push`, `POST /shared` | Send and fetch shared bills |
+
+**Checks on every request**
+- Sign-in uses Google's authorization code flow with PKCE, a state and a nonce. It asks only for your ID and email.
+- The session cookie cannot be read by scripts, and only its hash is stored. A device that has not been used for 90 days is signed out.
+- Requests that change something must come from ExFin's own address and carry its own header.
+- Anything touching data needs a device that has proved it holds the account key. Anything touching a space needs a current member.
+- Deleting the account or changing its key needs a sign-in from the last 10 minutes.
+
+**Limits**
+
+| What | Limit |
+|---|---|
+| Accounts on this server | 100 (`MAX_USERS`) |
+| Records, and receipts, per account | 100,000 records, about 225 MB of receipts |
+| People you can connect to | 200 |
+| Open invitations | 20, each for 7 days |
+| Spaces per person, and from any one friend | 500, and 100 |
+| People in a space who use ExFin | 20 |
+| Shared bills in a space | 50,000 |
+
+Cloudflare's free plan allows 500 MB for the whole database, so a few people with many receipts can fill it before they reach their own limit.
 
 ### Backup file
 
-`EXFIN2`, then a short header, then compressed and encrypted data. The header carries the account key locked with the recovery words, so **the file and the 12 words are enough** on any device. On the device that made it, a backup opens without the words. Changing any byte makes it fail to open.
+`EXFIN2`, then a short header, then compressed (gzip) and encrypted data. The header carries the account key locked with the recovery words, so **the file and the 12 words are enough** on any device. On the device that made it, a backup opens without the words. Changing any byte makes it fail to open.
 
 Files from version 1.0 (`EXFIN1`, plain or with a passphrase) can still be restored. Plain ones show a warning first.
 
-A restore checks every record, leaves out damaged ones and tells you how many, then replaces everything in one step. If it fails, your data stays as it was.
+A restore checks every record, leaves out damaged ones and tells you how many, then replaces everything in one step. If it fails, your data stays as it was. A file that unpacks to something unreasonably large is refused.
+
+Drive backups go to a hidden folder only ExFin can reach. Older ones are deleted only after the new one has arrived complete.
 
 ### Moving from version 1.0
 
@@ -212,7 +438,23 @@ This happens by itself the first time the new version opens. ExFin encrypts a co
 
 ### Offline use and updates
 
-The build creates `sw.js`, which saves every app file on first visit. ExFin then opens without a connection. A new version waits until the person taps **Update**.
+The build creates `sw.js`, which saves every app file on first visit. ExFin then opens without a connection. A new version waits until the person taps **Update**. ExFin looks for one when it opens and each time it comes back to the front.
+
+### Browser security rules
+
+`public/_headers` sets them, and the local preview uses the same content policy.
+
+- Scripts only from ExFin's own address, and no script addresses built from text (Trusted Types).
+- Connections only to ExFin itself and the Google Drive paths it needs.
+- No embedding in other sites, no plug-ins, HTTPS only, and no camera, microphone or location.
+
+### Adding a feature
+
+1. Put the calculation in `lib/`, with a unit test.
+2. Save through `change` in `data/store.ts`. Encryption, sync and keeping other tabs in step are then taken care of.
+3. Add the screen in `pages/`, and its route and menu entry in `App.tsx`.
+4. A new kind of record also goes into `lib/types.ts`, `TABLES` in `data/store.ts`, and `data/check.ts`, or restores will leave it out.
+5. If friends should see a new field of a bill, add it in `lib/sharing.ts`: what is sent, how it is merged, and how it is checked. Anything not listed there stays private.
 
 ## Run it on this computer
 
@@ -227,6 +469,15 @@ npm run dev
 Open http://localhost:5199. To try the real build, including offline use, run `npm run build` and then `npm run preview`, which opens at http://localhost:5198.
 
 ### Tests
+
+| Where | What it covers | Last full run (14 Dec 2026) |
+|---|---|---|
+| Unit tests | Calculations, encryption, backup, sync, sharing, hostile servers and friends | 139 passed |
+| Browser tests on this computer | Every page at desktop, Android and iPhone size, and in Safari's engine | 204 passed, 7 skipped |
+| Android 15 emulator, real Chrome | The same tests on one device | 48 passed, 5 skipped |
+| iPhone 17 simulator, real Safari | The same tests, sent in through a temporary tool that is not part of this project. Typing, dates, saving and offline use were also checked with real taps | 49 passed, 5 skipped, and 1 that failed because of that tool, then passed on its own |
+
+Skipped tests need something that device doesn't have, such as a second browser. Real Google sign-in, a live server and real phones have not been tested.
 
 - `npm test` checks the calculations, imports, encryption, locks, moving old data, backup, sync and sharing. One test lets three friends on four devices make random changes, often offline, and compares their balances. `ROUNDS=400 npm test` makes it longer.
 - `npm run local` runs ExFin with its server at http://localhost:5197, with a stand-in for Google, so you can try login and sharing without any setup. Type any address to be that person; use a second browser, or a private window, to be a friend.
@@ -311,8 +562,6 @@ Once, after creating the project and before publishing. Everything here fits Clo
    ```
 
    Never put these in a file in the project. Don't replace `AUTH_SECRET` later: existing accounts would no longer be found, and each person would have to start a new one from a device that still has their data.
-
-The free plan allows 500 MB for the whole database, shared by everyone who signs in. Receipts use most of it.
 
 Then publish. At most 100 people can create an account; set a `MAX_USERS` variable to change that.
 
