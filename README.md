@@ -495,7 +495,7 @@ npm run check
 
 This runs formatting, type checks and the 139 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes.
 
-On 14 December 2026 all 139 unit tests and 225 browser tests passed, including in Safari's engine, and so did 53 in real Safari on an iPhone simulator. An earlier run on an Android emulator is described in the README for the tests. Real Google sign-in, a live server and real phones have not been tested.
+On 14 December 2026 all 139 unit tests and 225 browser tests passed, including in Safari's engine, and so did 53 in real Safari on an iPhone simulator. An earlier run on an Android emulator is described in the README for the tests. A first real Google sign-in on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 
@@ -503,7 +503,7 @@ To try login and sharing by hand without any setup, use `npm run local`. It runs
 
 ## Put it on your phone
 
-**ExFin is published at https://exfin.pages.dev** (14 December 2026). Steps 1 to 3 below are done, so go to step 5 to install it, or use step 4 to publish a change. Google login is not set up there yet: the database and its tables exist, and steps 3 and 4 of [Turn on login](#turn-on-login) remain.
+**ExFin is published at https://exfin.pages.dev** (14 December 2026). Steps 1 to 3 below are done, so go to step 5 to install it, or use step 4 to publish a change. Google login is set up there too. Google's side is still in **Testing**, so only people listed there as test users can sign in.
 
 Phones only install web apps from an `https://` address, so ExFin has to be hosted somewhere first.
 
@@ -618,7 +618,7 @@ Full list, with priorities: [review](docs/SECURITY-AND-STRUCTURE-REVIEW.md).
 
 1. ~~Groundwork: git, one data layer, one file per screen.~~ Done.
 2. ~~Encryption on the device and of every backup.~~ Done.
-3. ~~Google login, and sync between your own devices.~~ Built and tested on this computer. It needs the setup in [Turn on login](#turn-on-login), and has not been tried with real Google sign-in.
+3. ~~Google login, and sync between your own devices.~~ Built and tested on this computer. Set up on the published site, where a first real Google sign-in worked. Syncing two devices there has not been tried.
 4. ~~Bills shared with friends, who can edit them too.~~ Built and tested on this computer, with stand-ins for Google.
 5. Run the checks by themselves on GitHub on every push. Not set up yet.
 6. Before inviting people: an outside security review, and a privacy notice. New keys when someone is removed or a device is lost are done.

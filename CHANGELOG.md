@@ -10,7 +10,7 @@ Nothing yet.
 
 ## Released 14 December 2026
 
-First published, at https://exfin.pages.dev, without Google login for now. It holds everything below.
+First published, at https://exfin.pages.dev. Google login was turned on the same day. It holds everything below.
 
 ### 14 December 2026
 
