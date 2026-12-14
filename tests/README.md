@@ -1,0 +1,139 @@
+# Tests
+
+How ExFin is tested, how to run the tests, and how to add one. About the app itself: [main README](../README.md).
+
+There are two sets:
+
+| Set | Folder | Tests | Time | What it does |
+|---|---|---|---|---|
+| **Unit tests** | `tests/` | 139 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
+| **Browser tests** | `e2e/` | 217, plus 7 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
+
+## Run them
+
+You need Node.js 22.13 or later, Google Chrome, and `npm install` done once. The first browser run also downloads Wrangler, Cloudflare's tool for running the server.
+
+| Command | What it runs |
+|---|---|
+| `npm run check` | Formatting, type checks and unit tests. **Run it before every commit** |
+| `npm test` | Unit tests only |
+| `npm run test:e2e` | Builds the app, then runs the browser tests at desktop, Android and iPhone size |
+| `npx vitest run tests/core.test.ts` | One file of unit tests |
+| `npx playwright test -g "split a bill"` | Browser tests whose name contains these words. Run `npm run build` first |
+| `npx playwright test --project=desktop` | One screen size: `desktop`, `android` or `iphone-size` |
+
+`npm run format` fixes formatting. The browser tests start their own servers on ports 5196, 5197 and 5198. **If something already runs there, they use it**, so stop an older copy first.
+
+No account, password or internet service is needed. Google sign-in and Google Drive are replaced by stand-ins, and the server runs on this computer with an empty database each time.
+
+### Safari's engine
+
+Needs about 300 MB, once:
+
+```bash
+npx playwright install webkit
+```
+
+```bash
+E2E_WEBKIT=1 npm run test:e2e
+```
+
+### Real Chrome on Android
+
+Start an emulator or connect a phone, and wait for its home screen. The emulator on the original computer is called `exfin`:
+
+```bash
+~/Library/Android/sdk/emulator/emulator -avd exfin -no-snapshot
+```
+
+```bash
+npm run build && ADB=~/Library/Android/sdk/platform-tools/adb E2E_ANDROID=1 npx playwright test --project=android-device --workers=1
+```
+
+**This erases what ExFin has stored** at `localhost:5197` and `localhost:5198` in that phone's Chrome. A new emulator also needs this once:
+
+```bash
+adb shell am set-debug-app --persistent com.android.chrome
+```
+
+### Try it by hand
+
+`npm run local` runs the app with its server at http://localhost:5197. Type any address at the stand-in for Google to be that person. Use a private window to be a friend.
+
+## What is covered
+
+### Unit tests
+
+| File | Tests | Covers |
+|---|---|---|
+| `core.test.ts` | 36 | Splits, balances, budgets, forecast, repeating entries, rules, statement formats, currencies |
+| `share.test.ts` | 29 | Bills shared with friends: who sees what, two people changing one bill, leaving, new keys, false data from a friend or the server |
+| `sync.test.ts` | 20 | Login and sync: offline work, lost replies, a server that tampers or goes back in time, stolen sign-ins |
+| `crypto.test.ts` | 17 | Recovery words, app lock, nothing readable on disk, moving data from version 1.0, several tabs. Also the [rules about folders](../README.md#folders) |
+| `backup.test.ts` | 15 | Backup files, restoring, undo, Google Drive, old formats |
+| `stress.test.ts` | 12 | Thousands of random bills, dates, currencies and files, checked against rules that must always hold |
+| `review.test.ts` | 10 | Flaws found in the [security review](../docs/SECURITY-AND-STRUCTURE-REVIEW.md), by their number there |
+
+Helpers: `helpers.ts` (sample records), `vault.ts` (a fresh encrypted database), `server.ts` (the real server code, a stand-in for Google, and as many devices as a test needs).
+
+### Browser tests
+
+| File | Covers |
+|---|---|
+| `flows.e2e.ts` | Everyday use: accounts, transactions, splits, groups, budgets, rules, repeating, search |
+| `platform.e2e.ts` | Screen sizes, accessibility, offline use, installing, updates, Back button, keyboard, hostile text, crash screen, 10,000 transactions |
+| `data.e2e.ts` | Import, export, backup, restore, Google Drive |
+| `security.e2e.ts` | App lock, fingerprint (simulated), moving from version 1.0, two tabs |
+| `account.e2e.ts` | Sign-in, two devices, losing a device, deleting the account |
+| `sharing.e2e.ts` | Two people with two browsers: invite, edit, conflict, groups, leaving |
+
+Helpers: `helpers.ts` (common steps such as adding an account), `local.mjs` (the local server and the stand-in for Google).
+
+**Every browser test also fails if the page logs an error or crashes**, whatever the test was about.
+
+## Latest results
+
+Last full run: 14 December 2026, version `802664d`.
+
+| Where | Passed | Skipped | Failed |
+|---|---|---|---|
+| Unit tests | 139 | 0 | 0 |
+| Chrome at desktop, Android and iPhone size, and Safari's engine | 217 | 7 | 0 |
+
+Older runs, around version `ce4f473`, **before forms asked about discarding**:
+
+| Where | Passed | Skipped | Failed |
+|---|---|---|---|
+| Android 15 emulator, real Chrome 124 | 48 | 5 | 0 |
+| iPhone 17 simulator (iOS 27.2), real Safari | 49 | 5 | 1, caused by the temporary tool used there. It passed 3 times out of 3 on its own |
+
+The iPhone run used a temporary tool that is not part of this project, so it cannot be repeated with a command from here.
+
+**Why tests are skipped:** each needs something that browser doesn't have, such as a simulated fingerprint reader, a phone menu, or a second separate browser.
+
+**By hand, with real taps:**
+- Android emulator, on 14 December at `802664d`: installed from Chrome with its icon, updated, used in flight mode, restarted, all pages opened, Back button.
+- iPhone simulator, around `ce4f473`: keypad, calendar, saving, opening with the server off.
+
+## Not tested
+
+- Real Google sign-in, real Google Drive, and the published server.
+- Real phones, and real fingerprint or face readers.
+- ExFin installed on an iPhone's Home Screen.
+- Whether a person outside the project can break the security.
+
+## Add a test
+
+1. **A calculation or rule:** add it to the matching file in `tests/`. Try the awkward values: zero, odd pennies, the 31st, a currency without decimals.
+2. **Something people do on screen:** add it to `e2e/`. Start with `start(page)` and use the helpers. Find things by their visible name, as a person would, for example `getByRole('button', { name: 'Split a bill' })`.
+3. **A bug:** write the test first and see it fail, then fix the bug.
+4. If the test needs the computer to itself, add `@alone` to its name.
+
+Never use real names, accounts or keys. Addresses end in `@example.com`.
+
+### Finding out why one failed
+
+- The message names the line. A browser test also saves a picture in `test-results/`.
+- Add `--headed` to watch the browser, or `--debug` to go step by step.
+- `ROUNDS=400 npm test` makes the random test with three friends and four devices longer.
+- The random tests in `stress.test.ts` use the same numbers every time, so a failure repeats. Those in other files use new ones, so run them several times.

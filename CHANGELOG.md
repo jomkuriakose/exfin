@@ -1,0 +1,37 @@
+# Changes
+
+What changed in ExFin, newest first. Every change is also in the git history (`git log`). The code in brackets is its commit.
+
+**When you change something:** add a line under **Not released yet**, in words a user would understand. When you publish, replace that heading with the date.
+
+## Not released yet
+
+ExFin has not been published, so everything below is waiting for the first release.
+
+### 14 December 2026
+
+**Added**
+- Forms ask before they discard what you entered, for Back, Escape and the X (`802664d`).
+- Documents: this list, a [README for the tests](tests/README.md), and every feature, the design and the implementation in the [main README](README.md) (`323f5a5`).
+
+**Changed**
+- The Android icon has more space around it (`802664d`).
+
+**Fixed**
+- In Safari, pressing a tag or a friend in the suggestion list chose nothing (`802664d`).
+- ExFin stopped saving when an iPhone had paused another of its tabs (`ce4f473`).
+
+### 13 December 2026
+
+**Added**
+- New keys when someone leaves a group or a device is lost (`f59587f`).
+- Bills shared with friends, who can see and edit them (`90d678f`).
+- Google login, and sync between your own devices (`82c541e`).
+- Encryption of everything on the device and in every backup, 12 recovery words, and app lock (`d7c6d59`).
+- The first version: accounts, transactions, shared bills, budgets, repeating entries, forecast, insights, investments, retirement, rules, import and export, and backup to Google Drive (`74d21ce`).
+
+**Changed**
+- Data saved by version 1.0, which was not encrypted, is moved into encrypted storage by itself (`d7c6d59`).
+
+**Fixed**
+- The flaws found in the [security review](docs/SECURITY-AND-STRUCTURE-REVIEW.md), A1 to A12 (`74d21ce`, `d7c6d59`).

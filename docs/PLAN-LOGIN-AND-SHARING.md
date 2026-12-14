@@ -1,6 +1,6 @@
 # Plan: login, encryption and shared bills
 
-Status (13 Dec 2026): **phases 0 to 3 are built**: encryption on the device and in backups, recovery words, app lock, Google login, sync between your own devices, and bills shared with friends. Phase 4 is open. Where the result differs from this plan, see the two lists of differences in section 9; the [README](../README.md#sharing-bills-with-friends) describes what exists. You chose Google only, so there is no email sign-in and no domain name is needed. Known weaknesses in this plan and in today's app are in [SECURITY-AND-STRUCTURE-REVIEW.md](SECURITY-AND-STRUCTURE-REVIEW.md).
+Status (14 Dec 2026): **phases 0 to 3 are built**: encryption on the device and in backups, recovery words, app lock, Google login, sync between your own devices, and bills shared with friends. Phase 4 is open. Where the result differs from this plan, see the two lists of differences in section 9; the [README](../README.md#sharing-bills-with-friends) describes what exists. You chose Google only, so there is no email sign-in and no domain name is needed. Known weaknesses in this plan and in today's app are in [SECURITY-AND-STRUCTURE-REVIEW.md](SECURITY-AND-STRUCTURE-REVIEW.md).
 
 ## 1. What you asked for, and the answer
 
@@ -225,7 +225,7 @@ Each phase ends with something usable. Do not start a phase until the one before
 | **0. Foundations (done)** | Put the project in git. Fix the confirmed flaws in the review (done, except those that need phase 1). Move all saving out of the screens into one data layer. Shared "who owes whom" calculation (done). Split the biggest files | All current tests pass; both-sides test finds no differences in 10,000 random bills |
 | **1. Encryption on the device (done)** | Keys, 12 words, app lock, encrypted local storage, `EXFIN2` backups, moving existing data over | Searching the browser's storage and backup files for known text finds none; old backups still restore; 10,000 transactions still open quickly |
 | **2. Accounts and your own devices (done, Google only)** | Server, email and Google sign-in, sync, devices page, account deletion | Two devices stay in step, including after being offline; searching a full copy of the server's database for known text finds none |
-| **3. Shared bills** | Private/shared split, invites, spaces, editing together, history | Two people on different phones see matching balances after random edits, conflicts, removals and time offline |
+| **3. Shared bills (done)** | Private/shared split, invites, spaces, editing together, history | Two people on different phones see matching balances after random edits, conflicts, removals and time offline |
 | **4. Before inviting others** | Independent security review, privacy notice, rate-limit and recovery drills | Reviewer's serious findings are fixed |
 
 Phases 0 and 1 improve the app even if you stop there, and need no server or payment. Phase 3 is the largest.
@@ -257,6 +257,8 @@ Phases 0 and 1 improve the app even if you stop there, and need no server or pay
 | Signatures, and a safety code to compare | The author is written inside the encryption and confirmed by the server. Public keys (added with the key changes below) are authenticated by the key in the invitation link | Less code to get wrong, and nothing for people to compare. Neither the server alone nor a friend alone can fake an author; **the two together could** |
 | New key when someone leaves or is removed | Built after phase 3: see below | |
 | Choose "share all" or "only new ones" | Always all bills you are both in, listed before you invite | Balances match only if both have all of them |
+| The last 20 versions of a bill | The last 10 | Keeps bills small |
+| Sync every 30 seconds while open | Every 60 seconds, and about a second after a change | Fewer requests on the free plan |
 | Shared notes and receipts, if you choose | Always private | Can be added later |
 | Bills that fail the checks are set aside and reported | Ignored, and the device keeps its own version. Not reported | Nothing is damaged, but you are not told |
 | Email changes and typing in the same bill twice | The app warns when accepting; it does not find duplicates | Guessing which bills are the same could delete a real one |

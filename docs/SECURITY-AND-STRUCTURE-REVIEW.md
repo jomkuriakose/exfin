@@ -2,14 +2,14 @@
 
 Reviewed 13 Dec 2026: today's code, how it is organised, and the [login and sharing plan](PLAN-LOGIN-AND-SHARING.md). This was done by the same author as the code, so it does not replace an independent review before other people use ExFin.
 
-**Updated the same day:** every flaw in section 1 is fixed, each with a test. Of the structure findings, C1, C2, C5, C7, C9 and C12 are done and C8 is partly done. Google login and sync are now built; the weak points of the plan (B) apply to them. B8 is closed for a device that holds the newer version: it refuses older records and puts its own back. B10 does not apply without email sign-in. Sharing is built too: C3, C4 and C6 are done, and the last column of section 2 says what remains. File names below are from the time of the review; the [README](../README.md#folders) shows today's layout.
+**Updated the same day:** every flaw in section 1 is fixed, each with a test. Of the structure findings, C1 to C9 and C12 are done. C10 and C11 are open. Google login and sync are now built; the weak points of the plan (B) apply to them. B8 is closed for a device that holds the newer version: it refuses older records and puts its own back. B10 does not apply without email sign-in. Sharing is built too, and the last column of section 2 says what remains. File names below are from the time of the review; the [README](../README.md#folders) shows today's layout.
 
 **Limits that remain after encryption:**
 - With app lock off, the key is on the same device as the data. That protects a copied database file only if the browser's own key storage is not copied with it.
 - New recovery words alone do not change the account key, so old words plus an old backup still lead to it. *Account > I lost a device* does change it.
 - Deleted or replaced data can stay on a disk until the space is reused. No web app can prevent that.
 - With only a Google login, a thief can delete the server's copy, but not read it or change it.
-- A device you sign out keeps the data and the key it has. If its browser is still signed in to Google, it can sign back in. Remove it in your Google account too. Changing the account key would close this.
+- A device you sign out keeps the data and the key it has. If its browser is still signed in to Google, it can sign back in. Remove it in your Google account too. *Account > I lost a device* closes this: it changes the account key.
 - Real Google sign-in and the published server have not been tried.
 - Real fingerprint and face readers have not been tried, only a simulated one.
 
@@ -60,29 +60,29 @@ The table describes each flaw as it was found. "Tested" means shown by running t
 
 ### What works well
 - Calculations (`ledger`, `split`, `planning`, `money`, `dates`) are separate from screens and storage, and well tested.
-- Few dependencies: four packages reach the user.
+- Few dependencies: three packages reach the user.
 - 139 unit tests, plus whole-app tests on desktop, Android and Safari's engine, some with two people at once.
 
 ### What to improve
 
 | # | Finding | Why it matters | Change |
 |---|---|---|---|
-| C1 | **Done.** **The project is not in git** | No history, no way back from a bad edit, and no reviewed releases, which B1 depends on | Create a repository first. |
+| C1 | **Done**, with a private copy on GitHub. **The project is not in git** | No history, no way back from a bad edit, and no reviewed releases, which B1 depends on | Create a repository first. |
 | C2 | **Done.** Screens save data directly: 48 places across 6 files | Encryption and sync would have to be added in all of them, and one missed place is a leak | One data layer (`src/data`) that every screen uses. **This must come before encryption** |
 | C3 | **Fixed.** You are stored as `me` in every bill | Meaningless on a friend's device | Permanent member IDs, turned into `me` on reading |
 | C4 | **Fixed.** Private and shared parts of a bill are one record | Sharing would leak account links, tags and notes | Two record types |
 | C5 | **Fixed.** "Who owes whom" depends on whose device works it out | Friends could see amounts one paisa apart, or different suggested payments | One calculation, ties broken by ID (`pairDebts` in `src/lib/ledger.ts`). It gives friends equal results only once C3 is done, because everyone is still `me` on their own device |
 | C6 | **Fixed** for friends with an account; others are still told apart by record. People are matched by name | Two friends called Ravi become one | Match by ID; ask when a name is already used |
 | C7 | **Done.** Every change reloads all tables | Fine now with 10,000 transactions; too slow once each record must be decrypted | Keep data in memory, update what changed |
-| C8 | **Partly done:** each record has a change number, and deletions leave a marker. Records have no version or change time, and deletions leave no trace | Sync cannot work without them | Add in phase 0 |
+| C8 | **Done.** Records have no version or change time, and deletions leave no trace | Sync cannot work without them | Add in phase 0 |
 | C9 | **Done.** Files are short but very dense: 121 lines in the screens are over 300 characters. `core.tsx` holds home, transactions, accounts *and* sharing | Hard to read, review and compare changes | Formatter plus one file per screen |
-| C10 | All screens load as one 480 KB file (146 KB compressed) | Slower first open on a phone | Load rarely used screens on demand. Offline use needs them all saved by the service worker, which it already does |
-| C11 | No automatic checks on each change | A broken or unsafe change can be published | Run type checks, tests and `npm audit` on every push; publish only from there |
+| C10 | **Open.** All screens load as one file: 480 KB then, 584 KB (about 180 KB compressed) on 14 Dec | Slower first open on a phone | Load rarely used screens on demand. Offline use needs them all saved by the service worker, which it already does |
+| C11 | **Open.** No automatic checks on each change | A broken or unsafe change can be published | Run type checks, tests and `npm audit` on every push; publish only from there |
 | C12 | **Done** (`src/data/migrate.ts`). No storage upgrade path has been needed so far | Phase 1 changes every stored record | Write and test upgrades with real old data |
 
 ### Suggested layout
 
-`data/`, `crypto/`, `backup/` and `ui/` now exist as described. `core/` is still called `lib/`, and `features/` is `pages/`, with one file per screen. `sync/`, `functions/` and `shared/` come with login.
+`data/`, `crypto/`, `backup/` and `ui/` now exist as described. `core/` is still called `lib/`, and `features/` is `pages/`, with one file per screen. `sync/` and `functions/` came with login. The server's code is in `server/`, and there is no `shared/`: the server only sees encrypted data, so it needs no record shapes.
 
 ```text
 src/
@@ -103,4 +103,4 @@ Two rules, enforced by a test since phase 1: only `data/` may touch the database
 ## 4. What to do first
 
 1. **Now:** open Security in ExFin, write down the 12 words, make a backup, and turn on app lock.
-2. **Before login is built:** decide on a domain name, and add automatic checks (C11).
+2. **Before publishing:** add automatic checks on GitHub (C11). The address is decided: `pages.dev`.

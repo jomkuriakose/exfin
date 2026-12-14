@@ -17,12 +17,13 @@
 | Forecast with low-balance warnings | Yes | No double counting of budgets and reminders |
 | Investments: holdings, gain/loss, allocation | Yes | Prices typed in by hand |
 | Retirement planner | Yes | |
-| Alerts | In-app only | Email/push alerts need a server |
+| Alerts | In-app only | Email and push alerts need a sending service |
 | Upload statements | CSV, OFX/QFX, QIF | Excel: save as CSV first |
 | Automatic backups | Google Drive | Restore, history, always encrypted |
 | Multiple currencies | Yes | Exchange rates typed in by hand |
 | Bank sync | No | Needs a paid bank-data provider and a server |
-| Access control, developer API | No | Needs a server |
+| Access control | In part | Friends see and edit only the bills you share with them. Nobody else can open your accounts |
+| Developer API | No | The server cannot read the data |
 | Favourites | No | Low value with this navigation |
 
 ## Decisions
@@ -45,8 +46,8 @@ before leaving the device. The 12 recovery words open them anywhere.
 - **Automatic backup runs when the app is open.** Google access lasts about an hour at a time
   without a server, so a due backup may need one tap. WhatsApp avoids this by being a native app.
 
-A server (for example Supabase) becomes worthwhile only if live sync between people is wanted.
-The calculation code in `src/lib` has no UI or storage dependency, so it could be reused.
+The calculation code in `src/lib` has no UI or storage dependency, so it can be reused, for example in a
+store-installed app.
 
 ## Accounting rules
 - Amounts are integers in the currency's smallest unit; splits always add up to the exact total.

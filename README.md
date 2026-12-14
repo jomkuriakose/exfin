@@ -18,7 +18,17 @@ A finance and shared-expense tracker that runs in the browser and installs on An
 | [Security today](#security-today) | What is and isn't protected |
 | [What's next](#whats-next) | Plan and known problems |
 
-Other documents: [feature list and design decisions](docs/FEATURES-AND-ARCHITECTURE.md). ## Features
+**Other documents**
+
+| Document | What is in it |
+|---|---|
+| [Changes](CHANGELOG.md) | What changed, newest first |
+| [Tests](tests/README.md) | How to run them, what they cover, latest results |
+| [Features and architecture](docs/FEATURES-AND-ARCHITECTURE.md) | The feature list and the first design decisions |
+| [Security and structure review](docs/SECURITY-AND-STRUCTURE-REVIEW.md) | Known weaknesses, and what was done about them |
+| [Plan for login and sharing](docs/PLAN-LOGIN-AND-SHARING.md) | The plan, and where the result differs |
+
+## Features
 
 File names are inside `src/`.
 
@@ -204,9 +214,10 @@ server/               The server
 functions/api/        Connects server/ to Cloudflare Pages
 migrations/           The server's database tables
 public/               Icons, app manifest, security rules (_headers)
-tests/                Unit tests
+tests/                Unit tests, and the README for all tests
 e2e/                  Whole-app tests in real browsers
 docs/                 Plan, review, design decisions
+CHANGELOG.md          What changed, newest first
 vite.config.ts        Build; also generates the offline service worker
 wrangler.toml         Cloudflare Pages settings
 ```
@@ -458,6 +469,14 @@ The build creates `sw.js`, which saves every app file on first visit. ExFin then
 
 ## Run it on this computer
 
+You need [Node.js](https://nodejs.org) 22.13 or later. On a computer that doesn't have the project yet, copy it first. The repository is private, so you have to be signed in to GitHub:
+
+```bash
+gh repo clone jomkuriakose/exfin
+```
+
+Then, in the project's folder:
+
 ```bash
 npm install
 ```
@@ -470,33 +489,17 @@ Open http://localhost:5199. To try the real build, including offline use, run `n
 
 ### Tests
 
-| Where | What it covers | Last full run (14 Dec 2026) |
-|---|---|---|
-| Unit tests | Calculations, encryption, backup, sync, sharing, hostile servers and friends | 139 passed |
-| Browser tests on this computer | Every page at desktop, Android and iPhone size, and in Safari's engine | 217 passed, 7 skipped |
-| Android 15 emulator, real Chrome | The same tests on one device | 48 passed, 5 skipped |
-| iPhone 17 simulator, real Safari | The same tests, sent in through a temporary tool that is not part of this project. Typing, dates, saving and offline use were also checked with real taps | 49 passed, 5 skipped, and 1 that failed because of that tool, then passed on its own |
+```bash
+npm run check
+```
 
-The two simulator runs are from before forms asked about discarding. On Android, installing ExFin as an app, using it in flight mode, and the Back button were checked by hand since then.
+This runs formatting, type checks and the 139 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes.
 
-Skipped tests need something that device doesn't have, such as a second browser. Real Google sign-in, a live server and real phones have not been tested.
+On 14 December 2026 all 139 unit tests and 217 browser tests passed, including in Safari's engine. Earlier runs on an Android emulator and an iPhone simulator are described in the README for the tests. Real Google sign-in, a live server and real phones have not been tested.
 
-- `npm test` checks the calculations, imports, encryption, locks, moving old data, backup, sync and sharing. One test lets three friends on four devices make random changes, often offline, and compares their balances. `ROUNDS=400 npm test` makes it longer.
-- `npm run local` runs ExFin with its server at http://localhost:5197, with a stand-in for Google, so you can try login and sharing without any setup. Type any address to be that person; use a second browser, or a private window, to be a friend.
-- `npm run check` runs formatting, type checks and those tests. Run it before every commit. `npm run format` fixes formatting.
-- `npm run test:e2e` drives the whole app in your installed Chrome at desktop, Android and iPhone sizes, with stand-ins for Google sign-in and Google Drive, and ExFin's server on Cloudflare's local runtime.
-- To add Safari's engine (about 300 MB on disk), run `npx playwright install webkit` once, then `E2E_WEBKIT=1 npm run test:e2e`.
-- To use real Chrome on Android, start the emulator (about 6.5 GB on disk), wait for its home screen, then run the tests:
+**[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 
-  ```bash
-  ~/Library/Android/sdk/emulator/emulator -avd exfin -no-snapshot
-  ```
-
-  ```bash
-  npm run build && ADB=~/Library/Android/sdk/platform-tools/adb E2E_ANDROID=1 npx playwright test --project=android-device --workers=1
-  ```
-
-  These tests erase what ExFin has stored at `localhost:5197` and `localhost:5198` in that phone's Chrome. A new emulator also needs `adb shell am set-debug-app --persistent com.android.chrome` once.
+To try login and sharing by hand without any setup, use `npm run local`. It runs ExFin with its server at http://localhost:5197, with a stand-in for Google. Type any address to be that person; use a private window to be a friend.
 
 ## Put it on your phone
 
@@ -615,7 +618,8 @@ Full list, with priorities: [review](docs/SECURITY-AND-STRUCTURE-REVIEW.md).
 2. ~~Encryption on the device and of every backup.~~ Done.
 3. ~~Google login, and sync between your own devices.~~ Built and tested on this computer. It needs the setup in [Turn on login](#turn-on-login), and has not been tried with real Google sign-in.
 4. ~~Bills shared with friends, who can edit them too.~~ Built and tested on this computer, with stand-ins for Google.
-5. Before inviting people: an outside security review, and a privacy notice. New keys when someone is removed or a device is lost are done.
+5. Run the checks by themselves on GitHub on every push. Not set up yet.
+6. Before inviting people: an outside security review, and a privacy notice. New keys when someone is removed or a device is lost are done.
 
 Design, costs and decisions: [plan](docs/PLAN-LOGIN-AND-SHARING.md).
 
@@ -625,4 +629,6 @@ Upload `dist` to any static HTTPS host. `public/_headers` (security policy and c
 
 ## Updating
 
-Run `npm run deploy` again. Open copies of ExFin show an Update button.
+1. Add a line to the [change log](CHANGELOG.md) and run `npm run check`.
+2. Save the change in git and push it to GitHub. Pushing only stores the code; it does not publish ExFin.
+3. Run `npm run deploy` to publish. Open copies of ExFin then show an Update button.
