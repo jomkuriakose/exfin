@@ -69,7 +69,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
     [bulk, setBulk] = useState(false),
     [due, setDue] = useState(false);
   const [install, setInstall] = useState<any>(null),
-    [update, setUpdate] = useState<ServiceWorker | null>(null);
+    [update, setUpdate] = useState<ServiceWorker | 'running' | null>(null);
   const act = useMemo(
     () => ({
       add: (preset?: TxPreset) => setForm({ preset }),
@@ -112,6 +112,16 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
           if (r.waiting && navigator.serviceWorker.controller) setUpdate(r.waiting);
           watch(r.installing);
           r.addEventListener('updatefound', () => watch(r.installing));
+          // An iPhone starting the installed app can switch to a new version before this page runs, and then no event says so.
+          // So compare the file this page came from with the one that opens next time.
+          const compare = async () => {
+            const a = await fetch('./'),
+              mine = import.meta.url.split('/').pop()!;
+            const next = a.ok ? /assets\/(index-[\w-]+\.js)/.exec(await a.text())?.[1] : undefined;
+            if (next && next !== mine) setUpdate(u => u ?? 'running');
+          };
+          void compare().catch(() => {});
+          navigator.serviceWorker.addEventListener('controllerchange', () => void compare().catch(() => {}));
           // Phones keep the app open in the background for days, so look again each time it comes back. Offline, this fails quietly.
           document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') void r.update().catch(() => {});
@@ -256,6 +266,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
               <span>A new version of ExFin is ready.</span>
               <button
                 onClick={() => {
+                  if (update === 'running') return location.reload();
                   navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
                   update.postMessage('update');
                 }}

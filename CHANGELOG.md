@@ -18,6 +18,8 @@ ExFin has not been published, so everything below is waiting for the first relea
 - The Android icon has more space around it (`802664d`).
 
 **Fixed**
+- In the app on an iPhone's Home Screen, the bar above the keyboard could cover the save button.
+- In that app, a new version could start late without the Update button being shown.
 - In Safari, pressing a tag or a friend in the suggestion list chose nothing (`802664d`).
 - ExFin stopped saving when an iPhone had paused another of its tabs (`ce4f473`).
 

@@ -248,6 +248,30 @@ test('offers a new version and switches to it without losing data @alone', async
     writeFileSync(file, real);
   }
 });
+test('says so when a new version took over before the page noticed', async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  // What the browser has stored for the next opening is another version than the one on screen.
+  const swap = (to: string) =>
+    page.evaluate(async to => {
+      const c = await caches.open((await caches.keys()).find(k => k.startsWith('exfin-'))!),
+        html = await (await c.match('./'))!.text(),
+        w = window as any;
+      w.real ??= html;
+      const body = to ? html.replace(/index-[\w-]+\.js/g, to) : w.real;
+      await c.put('./', new Response(body, { headers: { 'Content-Type': 'text/html' } }));
+      navigator.serviceWorker.dispatchEvent(new Event('controllerchange'));
+    }, to);
+  await swap('');
+  await page.waitForTimeout(500);
+  await expect(page.getByText('A new version of ExFin is ready.')).toHaveCount(0);
+  await swap('index-newer.js');
+  await expect(page.getByText('A new version of ExFin is ready.')).toBeVisible();
+  await swap('');
+  await page.getByRole('button', { name: 'Update' }).click();
+  await expect(page.getByText('A new version of ExFin is ready.')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Welcome to ExFin' })).toBeVisible();
+});
 test('Back closes the open form, and never needs an extra press', async ({ page }) => {
   await start(page);
   await addAccount(page, 'Bank', '10');
@@ -463,6 +487,30 @@ test('iPhone: says to install before adding data, as the installed app starts em
   await expect(page.locator('main')).toContainText('The installed app starts empty.');
   await page.getByRole('link', { name: 'Go to Backup' }).click();
   await expect(page.getByRole('button', { name: 'Download backup' })).toBeVisible();
+});
+test('iPhone app: the bar above the keyboard never hides the buttons', async ({ page }, info) => {
+  test.skip(info.project.name === 'android-device', 'pretends to be an iPhone');
+  await asIphone(page, true);
+  // Sizes measured on an iPhone 17: the page starts below the clock, so it is 62px shorter than the screen.
+  await page.addInitScript(() => {
+    const tall = () => document.documentElement.clientHeight,
+      w = window as any;
+    w.covered = 0;
+    Object.defineProperty(screen, 'height', { get: () => tall() + 62 });
+    Object.defineProperty(visualViewport, 'height', { get: () => tall() - w.covered });
+  });
+  await start(page);
+  await page.goto('/#/accounts');
+  await page.getByRole('button', { name: 'Add account' }).click();
+  const room = (covered: number) =>
+    page.evaluate(n => {
+      (window as any).covered = n;
+      visualViewport!.dispatchEvent(new Event('resize'));
+      return document.querySelector('dialog')!.style.paddingBottom;
+    }, covered);
+  expect(await room(328)).toBe('56px'); // the keyboard alone: leave room for the bar
+  expect(await room(396)).toBe(''); // the bar is already counted
+  expect(await room(0)).toBe('');
 });
 test('iPhone app: a backup goes to the share sheet, and cancelling says so', async ({ page }, info) => {
   test.skip(info.project.name === 'android-device', 'pretends to be an iPhone');

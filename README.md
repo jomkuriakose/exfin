@@ -449,7 +449,7 @@ This happens by itself the first time the new version opens. ExFin encrypts a co
 
 ### Offline use and updates
 
-The build creates `sw.js`, which saves every app file on first visit. ExFin then opens without a connection. A new version waits until the person taps **Update**. ExFin looks for one when it opens and each time it comes back to the front.
+The build creates `sw.js`, which saves every app file on first visit. ExFin then opens without a connection. A new version waits until the person taps **Update**. ExFin looks for one when it opens and each time it comes back to the front. An iPhone can switch to a new version by itself before ExFin's page has started. So ExFin also compares the file it is running with the one saved for next time, and shows **Update** if they differ.
 
 ### Browser security rules
 
@@ -495,7 +495,7 @@ npm run check
 
 This runs formatting, type checks and the 139 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes.
 
-On 14 December 2026 all 139 unit tests and 217 browser tests passed, including in Safari's engine. Earlier runs on an Android emulator and an iPhone simulator are described in the README for the tests. Real Google sign-in, a live server and real phones have not been tested.
+On 14 December 2026 all 139 unit tests and 225 browser tests passed, including in Safari's engine, and so did 53 in real Safari on an iPhone simulator. An earlier run on an Android emulator is described in the README for the tests. Real Google sign-in, a live server and real phones have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 

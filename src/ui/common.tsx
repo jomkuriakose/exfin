@@ -134,7 +134,8 @@ export const IOS =
  * From iOS 26, the bar with the arrows and tick floats above the keyboard. When Safari moves the page to show
  * the box being typed in, it counts the bar as covered. When the box was already visible, it doesn't, and the
  * bar hides the buttons. Keyboards alone cover up to about 350px of the screen, so less than 365px means the
- * bar was not counted. A wrong guess only leaves a gap. An installed app doesn't state its version.
+ * bar was not counted. A wrong guess only leaves a gap. An installed app may not state its version. Its page
+ * starts below the clock, so there the page's own height counts, not the screen's.
  */
 const FLOATING_BAR = IOS && Number(/Version\/(\d+)/.exec(navigator.userAgent)?.[1] ?? 26) >= 26;
 /** iPhones slide the keyboard over the page without resizing it, so lift the dialog above the keyboard. Android resizes the page itself. */
@@ -150,7 +151,11 @@ function fitAboveKeyboard(d: HTMLElement): () => void {
     d.style.paddingBottom =
       up &&
       FLOATING_BAR &&
-      screen.height - ((navigator as { standalone?: boolean }).standalone ? 0 : 60) - v.height < 365
+      ((navigator as { standalone?: boolean }).standalone
+        ? document.documentElement.clientHeight
+        : screen.height - 60) -
+        v.height <
+        365
         ? '56px'
         : '';
   };

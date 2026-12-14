@@ -7,7 +7,7 @@ There are two sets:
 | Set | Folder | Tests | Time | What it does |
 |---|---|---|---|---|
 | **Unit tests** | `tests/` | 139 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
-| **Browser tests** | `e2e/` | 217, plus 7 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
+| **Browser tests** | `e2e/` | 225, plus 7 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
 
 ## Run them
 
@@ -93,33 +93,32 @@ Helpers: `helpers.ts` (common steps such as adding an account), `local.mjs` (the
 
 ## Latest results
 
-Last full run: 14 December 2026, version `802664d`.
+Last full run: 14 December 2026, on the version that fixes the installed iPhone app.
 
 | Where | Passed | Skipped | Failed |
 |---|---|---|---|
 | Unit tests | 139 | 0 | 0 |
-| Chrome at desktop, Android and iPhone size, and Safari's engine | 217 | 7 | 0 |
+| Chrome at desktop, Android and iPhone size, and Safari's engine | 225 | 7 | 0 |
+| iPhone 17 simulator (iOS 27.2), real Safari | 53 | 5 | 0 |
 
-Older runs, around version `ce4f473`, **before forms asked about discarding**:
+On the iPhone, one of the 53 failed at first, because Safari had just been closed and took 30 seconds to open. It passed when its group was run again. The iPhone run uses a temporary tool that is not part of this project, so it cannot be repeated with a command from here.
+
+Older run, around version `ce4f473`, **before forms asked about discarding**:
 
 | Where | Passed | Skipped | Failed |
 |---|---|---|---|
 | Android 15 emulator, real Chrome 124 | 48 | 5 | 0 |
-| iPhone 17 simulator (iOS 27.2), real Safari | 49 | 5 | 1, caused by the temporary tool used there. It passed 3 times out of 3 on its own |
-
-The iPhone run used a temporary tool that is not part of this project, so it cannot be repeated with a command from here.
 
 **Why tests are skipped:** each needs something that browser doesn't have, such as a simulated fingerprint reader, a phone menu, or a second separate browser.
 
 **By hand, with real taps:**
 - Android emulator, on 14 December at `802664d`: installed from Chrome with its icon, updated, used in flight mode, restarted, all pages opened, Back button.
-- iPhone simulator, around `ce4f473`: keypad, calendar, saving, opening with the server off.
+- iPhone simulator, on 14 December: ExFin added to the Home Screen with its icon, typing, the question before discarding, signing in with the stand-in for Google, updating, and opening with the server off. This found two faults, both fixed: see the [change log](../CHANGELOG.md).
 
 ## Not tested
 
 - Real Google sign-in, real Google Drive, and the published server.
 - Real phones, and real fingerprint or face readers.
-- ExFin installed on an iPhone's Home Screen.
 - Whether a person outside the project can break the security.
 
 ## Add a test
