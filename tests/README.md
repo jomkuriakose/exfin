@@ -113,6 +113,7 @@ Older run, around version `ce4f473`, **before forms asked about discarding**:
 
 **By hand, with real taps:**
 - Android emulator, on 14 December at `802664d`: installed from Chrome with its icon, updated, used in flight mode, restarted, all pages opened, Back button.
+- The published site on the Android emulator, on 14 December, without signing in: 38 browser tests passed in real Chrome and 5 were skipped. The update test failed because it edits a file on this computer, so it cannot apply there. One other failed once through a fault in the test, since fixed. By hand in the installed app: adding an expense, the question before discarding, restarting in flight mode, and reaching Google's page for login and for Drive.
 - iPhone simulator, on 14 December: ExFin added to the Home Screen with its icon, typing, the question before discarding, signing in with the stand-in for Google, updating, and opening with the server off. This found two faults, both fixed: see the [change log](../CHANGELOG.md).
 
 ## Not tested

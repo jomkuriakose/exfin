@@ -1,19 +1,20 @@
 import type { Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {
-  getWords,
-  oldVersion,
   addAccount,
   backupFile,
   daysAgo,
   dlg,
   download,
   expect,
+  getWords,
   newTx,
+  oldVersion,
   open,
   PAGES,
   restore,
   sample,
+  saveTx,
   start,
   test,
 } from './helpers';
@@ -155,7 +156,7 @@ test('hostile text is shown as text', async ({ page }) => {
   const d = await newTx(page);
   await d.getByLabel('Amount').fill('1');
   await d.getByLabel('Description').fill('<script>window.hacked=1</script>');
-  await d.getByRole('button', { name: 'Add transaction' }).click();
+  await saveTx(page);
   await open(page, 'transactions');
   await expect(page.locator('main')).toContainText('<script>');
   expect(await page.evaluate(() => (window as any).hacked)).toBeUndefined();
