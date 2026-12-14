@@ -17,8 +17,8 @@ createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost:5196'),
     q = url.searchParams;
   if (url.pathname === '/auth') {
-    const hidden = ['redirect_uri', 'state', 'nonce'].map(
-      k => `<input type="hidden" name="${k}" value="${encodeURI(q.get(k))}">`,
+    const hidden = ['redirect_uri', 'state', 'nonce', 'scope'].map(
+      k => `<input type="hidden" name="${k}" value="${encodeURI(q.get(k) ?? '')}">`,
     );
     res.setHeader('Content-Type', 'text/html');
     res.end(`<!doctype html><meta name="viewport" content="width=device-width"><h1>Stand-in for Google</h1>
@@ -26,12 +26,18 @@ createServer(async (req, res) => {
       <button>Continue</button></form><a href="${encodeURI(q.get('redirect_uri'))}?error=access_denied&state=${encodeURI(q.get('state'))}">Cancel</a>`);
   } else if (url.pathname === '/yes') {
     const code = crypto.randomUUID();
-    people.set(code, { email: q.get('email'), nonce: q.get('nonce') });
+    people.set(code, { email: q.get('email'), nonce: q.get('nonce'), scope: q.get('scope') });
     res.writeHead(302, { Location: `${q.get('redirect_uri')}?code=${code}&state=${q.get('state')}` }).end();
   } else if (url.pathname === '/token') {
     let body = '';
     for await (const c of req) body += c;
-    const who = people.get(new URLSearchParams(body).get('code'));
+    const ask = new URLSearchParams(body),
+      who = people.get(ask.get('code')),
+      drive = { access_token: 'tok', expires_in: 3599 };
+    res.setHeader('Content-Type', 'application/json');
+    if (ask.get('refresh_token') === 'lasting') return res.end(JSON.stringify(drive));
+    if (who?.scope.includes('drive'))
+      return res.end(JSON.stringify({ ...drive, refresh_token: 'lasting', scope: who.scope }));
     if (!who) return res.writeHead(400).end();
     const claims = {
       iss: 'https://accounts.google.com',
@@ -41,7 +47,6 @@ createServer(async (req, res) => {
       email_verified: true,
       ...who,
     };
-    res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify({ id_token: `x.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.x` }));
   } else res.writeHead(404).end();
 }).listen(5196, 'localhost');

@@ -15,6 +15,7 @@ import {
 import type { Bytes } from '../crypto/box';
 import { local, useStore } from '../data/store';
 import { lockState } from '../data/vault';
+import { whoAmI } from '../sync/api';
 import { Card, Confirm, count, download, fail, Field, Page, Sheet, toast, useData } from '../ui/common';
 import { WordsSheet } from '../ui/Words';
 
@@ -24,14 +25,23 @@ const when = (t: number | string) =>
 export function BackupPage() {
   const l = useStore().device,
     cid = drive.clientIdNow(l),
-    hasToken = !!l.token && l.token.expires > Date.now() + 60_000;
+    hasToken = drive.connected(l);
   const [files, setFiles] = useState<drive.DriveFile[] | null>(null),
     [busy, setBusy] = useState(''),
     [open, setOpen] = useState<{ blob: Blob; label: string } | null>(null),
     [then, setThen] = useState<(() => void) | null>(null),
     [plain, setPlain] = useState<string[]>([]),
     [drop, setDrop] = useState(false),
-    [setup, setSetup] = useState(false);
+    [setup, setSetup] = useState(false),
+    [server, setServer] = useState(true);
+  // Without ExFin's server, for example on your own simple host, Google wants an ID from each person.
+  useEffect(() => {
+    if (!cid)
+      whoAmI().then(
+        m => setServer(m.ready),
+        () => {},
+      );
+  }, [cid]);
   const last = l.lastBackup as { at: number; size: number } | undefined;
   /** Backups need recovery words, so ask for them first if there are none. */
   const withWords = (f: () => void) => (l.wordsSaved ? f() : setThen(() => f));
@@ -57,7 +67,7 @@ export function BackupPage() {
   return (
     <Page title="Backup">
       <Card title="Google Drive">
-        {!cid ? (
+        {!cid && !server ? (
           <>
             <p>
               Connect your own Google Drive to keep backups there. It needs a one-time setup: a free Google client ID.
@@ -68,12 +78,15 @@ export function BackupPage() {
           </>
         ) : !l.driveConnected ? (
           <>
-            <p>Backups go to a private ExFin folder in your Drive. ExFin can’t see any of your other files.</p>
+            <p>
+              Sign in with Google and allow access, and ExFin keeps an encrypted backup in your Drive by itself. It goes
+              to a private ExFin folder. ExFin can’t see any of your other files.
+            </p>
             <div className="row wrap">
               <button className="primary" onClick={() => drive.signIn('connect').catch(fail)}>
                 Connect Google Drive
               </button>
-              <button onClick={() => setSetup(true)}>Change client ID</button>
+              {cid && <button onClick={() => setSetup(true)}>Change client ID</button>}
             </div>
           </>
         ) : (
@@ -114,7 +127,11 @@ export function BackupPage() {
             </div>
             <Field
               label="Back up automatically"
-              hint="Runs while ExFin is open. Google access lasts about an hour, so ExFin may ask you to tap once when a backup is due."
+              hint={
+                l.driveRefresh
+                  ? 'Runs by itself whenever ExFin is open and a backup is due.'
+                  : 'Runs while ExFin is open. Google access lasts about an hour, so ExFin may ask you to tap once when a backup is due.'
+              }
             >
               <select
                 value={l.frequency ?? 'off'}

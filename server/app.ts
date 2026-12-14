@@ -117,11 +117,14 @@ export async function handle(req: Request, env: Env): Promise<Response> {
       return path === '/me' ? json({ ready: false }) : json({ error: 'Login is not set up on this server.' }, 503);
     const db = env.DB;
     if (at === 'GET /auth/google') return startSignIn(url, env);
-    if (at === 'GET /auth/callback') return await finishSignIn(req, url, env, db);
+    if (at === 'GET /auth/drive') return startDrive(url, env);
+    if (at === 'GET /auth/callback') return driveReturn(req, url) ?? (await finishSignIn(req, url, env, db));
 
     // Another website can make the browser send a request here, but not with this address or this header.
     if (req.method !== 'GET' && (req.headers.get('Origin') !== url.origin || req.headers.get('X-ExFin') !== '1'))
       throw new Refused(403, 'Refused.');
+    if (at === 'POST /auth/drive') return await driveAccess(req, url, env);
+    if (at === 'POST /auth/drive/renew') return await renewDrive(url, env, await body(req));
 
     const me = await session(req, url, db);
     if (at === 'GET /me') {
@@ -360,6 +363,74 @@ async function finishSignIn(req: Request, url: URL, env: Env, db: Database) {
     cookie(url, 'email', email, 300),
   ]);
 }
+
+/* ---------- Access to the person's own Google Drive ---------- */
+/**
+ * A separate permission from signing in, for ExFin's own hidden folder only. The server is needed because Google wants
+ * its secret whenever access is given or renewed. It passes the result to the device and keeps and logs nothing.
+ */
+const DRIVE = 'https://www.googleapis.com/auth/drive.appdata';
+async function startDrive(url: URL, env: Env) {
+  const [state, verifier] = [random(), random()];
+  const q = new URLSearchParams({
+    client_id: env.GOOGLE_CLIENT_ID!,
+    redirect_uri: back(url),
+    response_type: 'code',
+    scope: DRIVE,
+    state,
+    code_challenge: await sha256(verifier),
+    code_challenge_method: 'S256',
+    // Without both of these Google gives access for one hour only.
+    access_type: 'offline',
+    prompt: 'consent',
+  });
+  return redirect(`${google(url, env).start}?${q}`, [cookie(url, 'drive', `${state}.${verifier}`, 600)]);
+}
+/** Google's answer, if it is about Drive. The one-time code is useless without the cookie and ExFin's secret. */
+function driveReturn(req: Request, url: URL): Response | null {
+  const [state] = (readCookie(req, url, 'drive') ?? '').split('.'),
+    q = url.searchParams;
+  if (!state || q.get('state') !== state) return null;
+  const code = q.get('code');
+  return redirect(`/#${new URLSearchParams(code ? { drive_code: code } : { error: q.get('error') ?? 'no_code' })}`);
+}
+async function driveAccess(req: Request, url: URL, env: Env) {
+  const [, verifier] = (readCookie(req, url, 'drive') ?? '').split('.'),
+    { code } = await body(req);
+  if (!verifier || typeof code !== 'string') throw new Refused(400, 'That took too long. Connect again.');
+  const t = await askGoogle(url, env, {
+    code,
+    redirect_uri: back(url),
+    grant_type: 'authorization_code',
+    code_verifier: verifier,
+  });
+  return json({ ...t.access, scope: t.scope, refresh: t.refresh }, 200, [cookie(url, 'drive', '', 0)]);
+}
+async function renewDrive(url: URL, env: Env, b: Record<string, unknown>) {
+  if (typeof b.refresh !== 'string' || b.refresh.length > 2000) throw new Refused(400, 'Not understood.');
+  return json((await askGoogle(url, env, { refresh_token: b.refresh, grant_type: 'refresh_token' })).access);
+}
+async function askGoogle(url: URL, env: Env, ask: Record<string, string>) {
+  const res = await fetch(google(url, env).token, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        ...ask,
+        client_id: env.GOOGLE_CLIENT_ID!,
+        client_secret: env.GOOGLE_CLIENT_SECRET!,
+      }).toString(),
+    }),
+    r = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  // Google's way of saying that the person, or time, has ended this access.
+  if (r.error === 'invalid_grant') throw new Refused(410, 'Google access has ended. Connect again.');
+  if (!res.ok || typeof r.access_token !== 'string') throw new Refused(502, 'Google had a problem. Try again later.');
+  return {
+    access: { value: r.access_token, seconds: Number(r.expires_in) || 0 },
+    scope: String(r.scope ?? ''),
+    refresh: typeof r.refresh_token === 'string' ? r.refresh_token : undefined,
+  };
+}
+
 async function session(req: Request, url: URL, db: Database): Promise<Session | null> {
   const token = readCookie(req, url, 'session');
   if (!token) return null;

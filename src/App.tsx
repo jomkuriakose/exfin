@@ -9,7 +9,7 @@ import { DataCtx, fail, Field, go, Icon, Page, toast, Toasts, useRoute, IOS } fr
 import { ActCtx } from './ui/TxList';
 import { BulkForm, TxForm, type TxPreset } from './ui/TxForm';
 import { startSync } from './sync/engine';
-import { signInWithGoogle, whoAmI } from './sync/api';
+import { Offline, signInWithGoogle, whoAmI } from './sync/api';
 import { AccountPage, Fetching } from './pages/account';
 import { JoinPage } from './ui/Friends';
 import { secretIn } from './sync/share';
@@ -95,7 +95,9 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
         .then(e => local.set('driveEmail', e))
         .catch(() => {})
         .then(async () => {
-          if (signIn.next === 'backup') {
+          // The first backup is made straight away, if there is something to back up and words to open it with.
+          const first = !(await local.get('lastBackup')) && !!(await local.get('wordsSaved')) && getData().ready;
+          if (signIn.next === 'backup' || first) {
             await drive.backupNow();
             toast('Backed up to Google Drive.');
           } else toast('Google Drive connected.');
@@ -131,15 +133,15 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
       );
     const check = async () => {
       if (!(await drive.backupDue())) return setDue(false);
-      if ((await drive.token()) && navigator.onLine) {
-        try {
-          await drive.backupNow();
-          setDue(false);
-        } catch (e) {
-          setDue(true);
-          if (!(e instanceof drive.SignInNeeded || e instanceof NeedWords)) fail(e);
-        }
-      } else setDue(true);
+      if (!navigator.onLine) return setDue(true);
+      try {
+        if (!(await drive.token())) return setDue(true);
+        await drive.backupNow();
+        setDue(false);
+      } catch (e) {
+        setDue(true);
+        if (!(e instanceof drive.SignInNeeded || e instanceof NeedWords || e instanceof Offline)) fail(e);
+      }
     };
     const onShow = () => {
       if (document.visibilityState === 'visible') {
@@ -305,18 +307,36 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
               </button>
             </div>
           )}
+          {data.device.account &&
+            words &&
+            !data.device.driveConnected &&
+            !data.device.driveAsked &&
+            page !== 'backup' && (
+              <div className="banner">
+                <span>Keep an encrypted backup in your Google Drive too?</span>
+                <button onClick={() => drive.signIn('connect').catch(fail)}>Connect</button>
+                <button className="link" onClick={() => void local.set('driveAsked', true)}>
+                  Not now
+                </button>
+              </div>
+            )}
           {due && words && page !== 'backup' && (
             <div className="banner">
               <span>Your Google Drive backup is due.</span>
               <button
-                onClick={async () => {
-                  if (await drive.token())
-                    drive.backupNow().then(() => {
+                onClick={() =>
+                  void drive
+                    .backupNow()
+                    .then(() => {
                       setDue(false);
                       toast('Backed up to Google Drive.');
-                    }, fail);
-                  else drive.signIn('backup').catch(fail);
-                }}
+                    })
+                    .catch(e => {
+                      if (e instanceof drive.SignInNeeded) return drive.signIn('backup');
+                      throw e;
+                    })
+                    .catch(fail)
+                }
               >
                 Back up
               </button>

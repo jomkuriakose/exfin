@@ -6,8 +6,8 @@ There are two sets:
 
 | Set | Folder | Tests | Time | What it does |
 |---|---|---|---|---|
-| **Unit tests** | `tests/` | 139 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
-| **Browser tests** | `e2e/` | 225, plus 7 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
+| **Unit tests** | `tests/` | 143 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
+| **Browser tests** | `e2e/` | 229, plus 7 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
 
 ## Run them
 
@@ -93,12 +93,12 @@ Helpers: `helpers.ts` (common steps such as adding an account), `local.mjs` (the
 
 ## Latest results
 
-Last full run: 14 December 2026, on the version that fixes the installed iPhone app.
+Last full run: 14 December 2026, on the version with one-button Google Drive backup. The iPhone row is from just before it.
 
 | Where | Passed | Skipped | Failed |
 |---|---|---|---|
-| Unit tests | 139 | 0 | 0 |
-| Chrome at desktop, Android and iPhone size, and Safari's engine | 225 | 7 | 0 |
+| Unit tests | 143 | 0 | 0 |
+| Chrome at desktop, Android and iPhone size, and Safari's engine | 229 | 7 | 0 |
 | iPhone 17 simulator (iOS 27.2), real Safari | 53 | 5 | 0 |
 
 On the iPhone, one of the 53 failed at first, because Safari had just been closed and took 30 seconds to open. It passed when its group was run again. The iPhone run uses a temporary tool that is not part of this project, so it cannot be repeated with a command from here.

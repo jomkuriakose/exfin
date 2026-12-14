@@ -389,3 +389,52 @@ it('cookies are out of reach of scripts and other sites, and the Google request 
   expect(await (await b.fetch('/api/me')).json()).toEqual({ ready: false });
   expect((await b.fetch('/api/auth/google')).status).toBe(503);
 });
+
+it('Drive: a separate permission for one folder, passed to the device and never kept on the server', async () => {
+  const b = new Browser(server),
+    POST = { method: 'POST', headers: { 'X-ExFin': '1' } },
+    go = async () => new URL((await b.fetch('/api/auth/drive')).headers.get('Location')!).searchParams;
+  let q = await go();
+  expect(q.get('scope')).toBe('https://www.googleapis.com/auth/drive.appdata');
+  expect([q.get('access_type'), q.get('prompt')]).toEqual(['offline', 'consent']);
+  expect(q.get('redirect_uri')).toBe(`${ORIGIN}/api/auth/callback`);
+  // Someone else's answer is not accepted.
+  expect((await b.fetch('/api/auth/callback?state=forged&code=abc')).headers.get('Location')).toContain('problem=');
+  expect(
+    (await b.fetch(`/api/auth/callback?state=${q.get('state')}&error=access_denied`)).headers.get('Location'),
+  ).toBe('/#error=access_denied');
+  expect((await b.fetch(`/api/auth/callback?state=${q.get('state')}&code=a%2Fb`)).headers.get('Location')).toBe(
+    '/#drive_code=a%2Fb',
+  );
+  let reply: object = { access_token: 'acc', expires_in: 3599, refresh_token: 'lasting', scope: q.get('scope') },
+    status = 200;
+  const sent: URLSearchParams[] = [];
+  vi.stubGlobal('fetch', async (u: string, i: RequestInit) => {
+    expect(u).toBe('https://oauth2.googleapis.com/token');
+    sent.push(new URLSearchParams(String(i.body)));
+    return Response.json(reply, { status });
+  });
+  const code = { ...POST, body: '{"code":"a/b"}' };
+  // Without the cookie of the browser that asked, the code is worth nothing.
+  expect((await new Browser(server).fetch('/api/auth/drive', code)).status).toBe(400);
+  expect((await b.fetch('/api/auth/drive', { ...code, headers: {} })).status).toBe(403);
+  expect(sent).toHaveLength(0);
+  const got = await b.fetch('/api/auth/drive', code);
+  expect(await got.json()).toEqual({ value: 'acc', seconds: 3599, refresh: 'lasting', scope: q.get('scope') });
+  expect(sent[0].get('code_verifier')).toBeTruthy();
+  expect(b.jar.size).toBe(0);
+  expect((await b.fetch('/api/auth/drive', code)).status).toBe(400);
+
+  reply = { access_token: 'acc2', expires_in: 3599 };
+  const renew = { ...POST, body: '{"refresh":"lasting"}' };
+  expect(await (await b.fetch('/api/auth/drive/renew', renew)).json()).toEqual({ value: 'acc2', seconds: 3599 });
+  [reply, status] = [{ error: 'invalid_grant' }, 400];
+  expect((await b.fetch('/api/auth/drive/renew', renew)).status).toBe(410);
+  [reply, status] = [{ error: 'invalid_client', error_description: 'sec' }, 401];
+  const bad = await b.fetch('/api/auth/drive/renew', renew);
+  expect(bad.status).toBe(502);
+  expect(await bad.text()).not.toContain('sec"');
+  const tables = server.sql.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[];
+  for (const t of tables)
+    expect(JSON.stringify(server.sql.prepare(`SELECT * FROM ${t.name}`).all())).not.toContain('lasting');
+});

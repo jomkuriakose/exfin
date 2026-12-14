@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { change, getData, local, put } from '../src/data/store';
 import { vault } from '../src/data/vault';
 import { decode, encode, encodeNow, isProtected, plainBackup, restore, snapshot } from '../src/backup/file';
-import { eraseDevice, signIn, surplus, unprotected } from '../src/backup/drive';
+import { disconnect, eraseDevice, signIn, surplus, unprotected } from '../src/backup/drive';
 import { clean, realDate } from '../src/data/check';
 import { fresh, giveWords, ids } from './vault';
 import { wildcard } from '../src/lib/rules';
@@ -33,6 +33,20 @@ it('A3: a sudden drop in size never costs the last full backup', () => {
     ),
   ).toEqual(['n7', 'n8']);
   expect(ids(surplus([file('big', 4900), ...small.slice(1), file('full', 5000)], 10))).toEqual(['full']);
+});
+it('disconnecting and erasing give up the lasting Google access, also when the hourly one has run out', async () => {
+  for (const leave of [disconnect, eraseDevice]) {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', async (u: string, i: any) => {
+      calls.push(`${u} ${i.body}`);
+      return new Response();
+    });
+    await local.set('token', { value: 'old', expires: 1 });
+    await local.set('driveRefresh', 'lasting');
+    await leave();
+    await vi.waitFor(() => expect(calls).toEqual(['https://oauth2.googleapis.com/revoke token=lasting']));
+    expect(await local.get('driveRefresh')).toBeUndefined();
+  }
 });
 it('A3, A4: erasing leaves nothing behind, and cuts off Google', async () => {
   const calls: string[] = [];
@@ -146,6 +160,7 @@ it('A11: asks Google for Drive access only', async () => {
       to = u;
     },
   });
+  await local.set('clientId', 'c');
   await signIn('connect');
   expect(to).toContain('drive.appdata');
   expect(to).not.toContain('include_granted_scopes');

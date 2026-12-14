@@ -1,4 +1,5 @@
 import { erase, local } from '../data/store';
+import { api, ServerError, whoAmI } from '../sync/api';
 import { encodeNow, isProtected } from './file';
 
 /** drive.appdata reaches only ExFin's own hidden folder, never the person's other files. */
@@ -29,12 +30,47 @@ export const clientIdNow = (device: Record<string, any>): string =>
   device.clientId || import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 export const clientId = async () => clientIdNow({ clientId: await local.get<string>('clientId') });
 export const redirectUri = () => new URL('./', location.origin + location.pathname).href;
-export async function token(): Promise<string | null> {
-  const t = await local.get<Token>('token');
-  return t && t.expires > Date.now() + 60_000 ? t.value : null;
+const fresh = (t?: Token) => (t && t.expires > Date.now() + 60_000 ? t.value : null);
+/** Whether Drive can be used without sending the person to Google. */
+export const connected = (device: Record<string, any>) => !!device.driveRefresh || !!fresh(device.token);
+interface Access {
+  value: string;
+  seconds: number;
 }
-/** Full-page redirect rather than a popup: popups fail inside installed iPhone web apps. */
+const keep = (a: Access) =>
+  local.set('token', { value: a.value, expires: Date.now() + a.seconds * 1000 } satisfies Token);
+let renewing: Promise<string | null> | null = null;
+/** Access to Drive. It lasts an hour, so it is renewed when needed. Null: the person has to connect again. */
+export async function token(): Promise<string | null> {
+  const now = fresh(await local.get<Token>('token')),
+    refresh = await local.get<string>('driveRefresh');
+  if (now || !refresh) return now;
+  return (renewing ??= (async () => {
+    try {
+      const a = await api<Access>('POST', '/auth/drive/renew', { refresh });
+      // Disconnected or erased meanwhile: leave nothing behind.
+      if ((await local.get('driveRefresh')) !== refresh) return null;
+      await keep(a);
+      return a.value;
+    } catch (e) {
+      if (!(e instanceof ServerError && e.status === 410)) throw e;
+      await local.del('driveRefresh', 'token');
+      return null;
+    }
+  })().finally(() => {
+    renewing = null;
+  }));
+}
+/**
+ * Full-page redirect rather than a popup: popups fail inside installed iPhone web apps.
+ * With ExFin's server there is nothing to set up. Without it, the person's own client ID is used.
+ */
 export async function signIn(next: 'connect' | 'backup') {
+  if (!(await clientId())) {
+    if (!(await whoAmI()).ready) throw new Error('Google Drive is not set up at this address.');
+    await local.set('oauth', { next, at: Date.now() });
+    return location.assign('/api/auth/drive');
+  }
   const state = crypto.randomUUID();
   await local.set('oauth', { state, next, at: Date.now() });
   const email = await local.get<string>('driveEmail');
@@ -53,10 +89,10 @@ export async function signIn(next: 'connect' | 'backup') {
 /** Call at startup. Handles the return trip from Google, if that is what this page load is. */
 export async function finishSignIn(hash: string): Promise<{ next?: string; error?: string } | null> {
   const p = new URLSearchParams(hash.replace(/^#/, ''));
-  if (!p.has('state') || !(p.has('access_token') || p.has('error'))) return null;
-  const saved = await local.get<{ state: string; next: string; at: number }>('oauth');
+  if (!p.has('drive_code') && !p.has('access_token') && !p.has('error')) return null;
+  const saved = await local.get<{ state?: string; next: string; at: number }>('oauth');
   await local.del('oauth');
-  if (!saved || saved.state !== p.get('state') || Date.now() - saved.at > 15 * 60_000)
+  if (!saved || saved.state !== (p.get('state') ?? undefined) || Date.now() - saved.at > 15 * 60_000)
     return { error: 'That Google sign-in could not be verified. Try again.' };
   if (p.has('error'))
     return {
@@ -65,16 +101,29 @@ export async function finishSignIn(hash: string): Promise<{ next?: string; error
           ? 'Google access was not granted.'
           : `Google sign-in failed (${p.get('error')}).`,
     };
-  if (!(p.get('scope') ?? '').split(' ').includes(SCOPE))
+  let got: Access & { scope: string; refresh?: string };
+  if (p.has('drive_code'))
+    try {
+      got = await api('POST', '/auth/drive', { code: p.get('drive_code') });
+    } catch (e) {
+      return { error: (e as Error).message };
+    }
+  else
+    got = {
+      value: p.get('access_token')!,
+      seconds: Number(p.get('expires_in') || 0),
+      scope: p.get('scope') ?? '',
+    };
+  if (!got.scope.split(' ').includes(SCOPE))
     return { error: 'ExFin needs the Drive app-data permission to save backups.' };
-  await local.set('token', {
-    value: p.get('access_token')!,
-    expires: Date.now() + Number(p.get('expires_in') || 0) * 1000,
-  } satisfies Token);
+  await keep(got);
+  if (got.refresh) await local.set('driveRefresh', got.refresh);
   await local.set('driveConnected', true);
+  // Connecting is for keeping backups, so they start by themselves. The Backup page can turn them off.
+  if (!(await local.get('frequency'))) await local.set('frequency', 'daily');
   return { next: saved.next };
 }
-async function call(url: string, init: RequestInit = {}): Promise<Response> {
+async function call(url: string, init: RequestInit = {}, again = true): Promise<Response> {
   const t = await token();
   if (!t) throw new SignInNeeded();
   let r: Response;
@@ -85,6 +134,7 @@ async function call(url: string, init: RequestInit = {}): Promise<Response> {
   }
   if (r.status === 401) {
     await local.del('token');
+    if (again && (await local.get('driveRefresh'))) return call(url, init, false);
     throw new SignInNeeded();
   }
   if (!r.ok) {
@@ -187,13 +237,15 @@ const revoke = async (t: string | null) => {
       body: new URLSearchParams({ token: t }),
     }).catch(() => {});
 };
+/** Giving up the lasting access gives up the hourly one too. */
+const held = async () => (await local.get<string>('driveRefresh')) ?? fresh(await local.get<Token>('token'));
 /** Clears this device completely: data, keys, Google connection, automatic backup. Drive is not touched. */
 export async function eraseDevice() {
-  const t = await token();
+  const t = await held();
   await erase();
   void revoke(t); // the data is already gone, so don't wait for the connection
 }
 export async function disconnect() {
-  await revoke(await token());
-  await local.del('token', 'driveConnected', 'driveEmail', 'frequency');
+  await revoke(await held());
+  await local.del('token', 'driveRefresh', 'driveConnected', 'driveEmail', 'frequency');
 }

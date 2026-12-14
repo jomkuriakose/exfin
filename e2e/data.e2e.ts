@@ -1,17 +1,18 @@
 import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import {
-  getWords,
-  takeWords,
   addAccount,
   backupFile,
   dlg,
   download,
   expect,
+  fakeGoogle,
+  getWords,
   open,
   restore,
   sample,
   start,
+  takeWords,
   test,
 } from './helpers';
 
@@ -126,67 +127,6 @@ test('restore can be undone; foreign files are refused', async ({ page }) => {
   await expect(page.locator('main')).toContainText('£77.00');
 });
 
-/** Stands in for Google: sign-in redirect, resumable upload, list, download, delete. */
-async function fakeGoogle(page: Page, o: { deny?: boolean; fail?: boolean } = {}) {
-  const files: { id: string; name: string; size: string; createdTime: string; body: Buffer }[] = [];
-  let n = 0;
-  await page.route('https://accounts.google.com/**', r => {
-    const q = new URL(r.request().url()).searchParams;
-    expect(q.get('scope')).toBe('https://www.googleapis.com/auth/drive.appdata');
-    const h = new URLSearchParams(
-      o.deny
-        ? { error: 'access_denied', state: q.get('state')! }
-        : { access_token: 'tok', expires_in: '3599', scope: q.get('scope')!, state: q.get('state')! },
-    );
-    return r.fulfill({
-      contentType: 'text/html',
-      body: `<script>location.replace(${JSON.stringify(q.get('redirect_uri') + '#' + h)})</script>`,
-    });
-  });
-  await page.route('https://www.googleapis.com/**', async r => {
-    const q = r.request(),
-      u = new URL(q.url()),
-      cors = {
-        'access-control-allow-origin': '*',
-        'access-control-allow-headers': '*',
-        'access-control-allow-methods': '*',
-        'access-control-expose-headers': 'Location',
-      };
-    if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
-    const json = (j: unknown, status = 200, h = {}) =>
-      r.fulfill({ status, headers: { ...cors, ...h }, contentType: 'application/json', body: JSON.stringify(j) });
-    expect(q.headers().authorization).toBe('Bearer tok');
-    if (u.pathname.endsWith('/about')) return json({ user: { emailAddress: 'test@example.com' } });
-    if (o.fail && u.pathname.startsWith('/upload'))
-      return json({ error: { message: 'The user has exceeded their Drive storage quota' } }, 403);
-    if (u.pathname === '/upload/drive/v3/files' && q.method() === 'POST')
-      return json({}, 200, { Location: 'https://www.googleapis.com/upload/drive/v3/files?upload_id=1' });
-    if (u.pathname === '/upload/drive/v3/files') {
-      const body = q.postDataBuffer()!;
-      const f = {
-        id: 'f' + ++n,
-        name: 'exfin-backup-' + n,
-        size: String(body.length),
-        createdTime: new Date(Date.now() + n * 1000).toISOString(),
-        body,
-      };
-      files.unshift(f);
-      return json({ ...f, body: undefined });
-    }
-    const id = u.pathname.split('/files/')[1];
-    if (id) {
-      const i = files.findIndex(f => f.id === id);
-      if (q.method() === 'DELETE') {
-        files.splice(i, 1);
-        return r.fulfill({ status: 204, headers: cors });
-      }
-      if (i < 0) return json({ error: { message: 'File not found' } }, 404);
-      return r.fulfill({ headers: cors, contentType: 'application/octet-stream', body: files[i].body });
-    }
-    return json({ files: files.map(({ body, ...f }) => f) });
-  });
-  return files;
-}
 const connect = async (page: Page) => {
   await open(page, 'backup');
   await page.getByRole('button', { name: 'Set up Google Drive' }).click();
@@ -209,7 +149,10 @@ test.describe('Google Drive', () => {
     await connect(page);
     await expect(page.getByText('Connected as test@example.com')).toBeVisible();
     expect(page.url()).not.toContain('tok');
-    for (let i = 0; i < 9; i++) {
+    // The first one is made by connecting.
+    await expect(page.getByText(/Last backup/)).toBeVisible();
+    expect(files).toHaveLength(1);
+    for (let i = 1; i < 9; i++) {
       await page.getByRole('button', { name: 'Back up now' }).click();
       await expect.poll(() => files[0]?.id).toBe('f' + (i + 1));
       await expect(page.getByRole('button', { name: 'Back up now' })).toBeEnabled();
@@ -243,8 +186,7 @@ test.describe('Google Drive', () => {
     await getWords(page);
     await connect(page);
     await expect(page.getByText(/, not encrypted/)).toHaveCount(2);
-    await expect(page.getByRole('button', { name: 'Delete unencrypted' })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Back up now' }).click();
+    // Connecting makes the first encrypted one. Until there is one, the old ones can't be deleted.
     await expect.poll(() => files.length).toBe(3);
     await page.getByRole('button', { name: 'Delete unencrypted' }).click();
     await dlg(page).getByRole('button', { name: 'Delete 2' }).click();
@@ -289,7 +231,6 @@ test.describe('Google Drive', () => {
     o.deny = false;
     o.fail = true;
     await page.getByRole('button', { name: 'Connect Google Drive' }).click();
-    await page.getByRole('button', { name: 'Back up now' }).click();
     await expect(page.getByText(/storage quota/)).toBeVisible();
     await expect(page.getByText('No backup yet.')).toBeVisible();
     await page.unroute('https://www.googleapis.com/**');

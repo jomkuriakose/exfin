@@ -356,3 +356,65 @@ export async function download(p: Page, button: Pick<Locator, 'click'>): Promise
   adb('pull', `/sdcard/Download/${name}`, path);
   return { name, path };
 }
+
+/** Stands in for Google: sign-in redirect, resumable upload, list, download, delete. */
+export async function fakeGoogle(page: Page, o: { deny?: boolean; fail?: boolean } = {}) {
+  const files: { id: string; name: string; size: string; createdTime: string; body: Buffer }[] = [];
+  let n = 0;
+  await page.route('https://accounts.google.com/**', r => {
+    const q = new URL(r.request().url()).searchParams;
+    expect(q.get('scope')).toBe('https://www.googleapis.com/auth/drive.appdata');
+    const h = new URLSearchParams(
+      o.deny
+        ? { error: 'access_denied', state: q.get('state')! }
+        : { access_token: 'tok', expires_in: '3599', scope: q.get('scope')!, state: q.get('state')! },
+    );
+    return r.fulfill({
+      contentType: 'text/html',
+      body: `<script>location.replace(${JSON.stringify(q.get('redirect_uri') + '#' + h)})</script>`,
+    });
+  });
+  await page.route('https://www.googleapis.com/**', async r => {
+    const q = r.request(),
+      u = new URL(q.url()),
+      cors = {
+        'access-control-allow-origin': '*',
+        'access-control-allow-headers': '*',
+        'access-control-allow-methods': '*',
+        'access-control-expose-headers': 'Location',
+      };
+    if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
+    const json = (j: unknown, status = 200, h = {}) =>
+      r.fulfill({ status, headers: { ...cors, ...h }, contentType: 'application/json', body: JSON.stringify(j) });
+    expect(q.headers().authorization).toBe('Bearer tok');
+    if (u.pathname.endsWith('/about')) return json({ user: { emailAddress: 'test@example.com' } });
+    if (o.fail && u.pathname.startsWith('/upload'))
+      return json({ error: { message: 'The user has exceeded their Drive storage quota' } }, 403);
+    if (u.pathname === '/upload/drive/v3/files' && q.method() === 'POST')
+      return json({}, 200, { Location: 'https://www.googleapis.com/upload/drive/v3/files?upload_id=1' });
+    if (u.pathname === '/upload/drive/v3/files') {
+      const body = q.postDataBuffer()!;
+      const f = {
+        id: 'f' + ++n,
+        name: 'exfin-backup-' + n,
+        size: String(body.length),
+        createdTime: new Date(Date.now() + n * 1000).toISOString(),
+        body,
+      };
+      files.unshift(f);
+      return json({ ...f, body: undefined });
+    }
+    const id = u.pathname.split('/files/')[1];
+    if (id) {
+      const i = files.findIndex(f => f.id === id);
+      if (q.method() === 'DELETE') {
+        files.splice(i, 1);
+        return r.fulfill({ status: 204, headers: cors });
+      }
+      if (i < 0) return json({ error: { message: 'File not found' } }, 404);
+      return r.fulfill({ headers: cors, contentType: 'application/octet-stream', body: files[i].body });
+    }
+    return json({ files: files.map(({ body, ...f }) => f) });
+  });
+  return files;
+}

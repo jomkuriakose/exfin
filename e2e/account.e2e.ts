@@ -1,5 +1,5 @@
 import type { Browser, Page } from '@playwright/test';
-import { addAccount, dlg, expect, newTx, open, saveTx, start, takeWords, test } from './helpers';
+import { addAccount, dlg, expect, fakeGoogle, newTx, open, saveTx, start, takeWords, test } from './helpers';
 
 /** ExFin with its server and a stand-in for Google (e2e/local.mjs). */
 const SITE = 'http://localhost:5197';
@@ -218,4 +218,41 @@ test('login: a lost device is shut out by a new key, and another one comes back 
     await expect(p.locator('main')).toContainText('Bank');
   }
   await other.context().close();
+});
+
+test.describe('Google Drive after signing in', () => {
+  // On WebKit the offline worker hides requests from the stand-in, so this runs without it.
+  test.beforeEach(({ page }) =>
+    page.addInitScript(() => {
+      delete (Navigator.prototype as any).serviceWorker;
+    }),
+  );
+  test('it is offered, needs no setup, and then backs up by itself', async ({ page }) => {
+    const files = await fakeGoogle(page);
+    await firstDevice(page, someone());
+    await expect(page.getByText('Keep an encrypted backup in your Google Drive too?')).toBeVisible();
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
+    await page.getByRole('link', { name: 'Cancel' }).click();
+    await expect(page.getByText('Google access was not granted.')).toBeVisible();
+    await expect(page.getByText('client ID')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Connect Google Drive' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByText('Connected as test@example.com')).toBeVisible();
+    expect(page.url()).not.toContain('code');
+    await expect.poll(() => files.length).toBe(1);
+    expect(files[0].body.subarray(0, 6).toString()).toBe('EXFIN2');
+    await expect(page.getByLabel('Back up automatically')).toHaveValue('daily');
+
+    // Two days later the hour of access is long over. Nobody touches anything.
+    await addAccount(page, 'Cash', '8');
+    await page.addInitScript(() => {
+      const now = Date.now;
+      Date.now = () => now() + 2 * 864e5;
+    });
+    await page.goto(SITE);
+    await page.reload();
+    await expect.poll(() => files.length, { timeout: 15_000 }).toBe(2);
+    await expect(page.getByText('backup is due')).toHaveCount(0);
+    await expect(page.getByText('Keep an encrypted backup')).toHaveCount(0);
+  });
 });

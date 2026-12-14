@@ -228,7 +228,7 @@ A test enforces three rules: only `data/` touches the database, `lib/` and `cryp
 
 ### From start to screen
 
-1. `main.tsx` removes a Google Drive token from the address, if there is one, before anything is shown.
+1. `main.tsx` removes a Google Drive token or one-time code from the address, if there is one, before anything is shown.
 2. `Root.tsx` opens the vault. With app lock on, the lock screen comes first. Data from version 1.0 is moved if it is still there.
 3. `data/store.ts` decrypts all records into memory. Receipts stay encrypted on disk until opened.
 4. `App.tsx` shows the page named in the address (`#/page/id?filters`). It then adds repeating entries that are due, starts sync, and checks whether a backup is due.
@@ -493,9 +493,9 @@ Open http://localhost:5199. To try the real build, including offline use, run `n
 npm run check
 ```
 
-This runs formatting, type checks and the 139 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes.
+This runs formatting, type checks and the 143 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes.
 
-On 14 December 2026 all 139 unit tests and 225 browser tests passed, including in Safari's engine, and so did 53 in real Safari on an iPhone simulator. An earlier run on an Android emulator is described in the README for the tests. A first real Google sign-in on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 14 December 2026 all 143 unit tests and 229 browser tests passed, including in Safari's engine. Before the change to Google Drive, so did 53 in real Safari on an iPhone simulator. An earlier run on an Android emulator is described in the README for the tests. A first real Google sign-in on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 
@@ -574,10 +574,23 @@ Then publish. At most 100 people can create an account; set a `MAX_USERS` variab
 
 ## Connect Google Drive
 
-Google requires every app that uses Drive to have its own free ID. Open **Backup > Set up Google Drive** in ExFin and follow the steps there. Do this at the address you will really use, because Google must be given that exact address. Add one redirect address for each place you run ExFin, for example one for localhost and one for your host.
+Press **Connect** when ExFin offers it after signing in, or **Backup > Connect Google Drive**, and allow access on Google's page. The first backup is made straight away, then one a day whenever ExFin is open. People have nothing to set up.
+
+**Once, for the owner of the site,** in the same Google project as [login](#turn-on-login):
+
+1. Open the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) and choose **Enable**.
+2. Under [Audience](https://console.cloud.google.com/auth/audience), choose **Publish app** when you want everyone to be able to use it. While the app is in **Testing**, only listed test users can connect, and Google ends their Drive access after 7 days, so they have to connect again each week.
+
+No new redirect address or secret is needed.
+
+**How access is kept:** Google's access lasts an hour. To renew it, Google also gives a lasting key, and wants ExFin's own secret each time. So the device keeps the lasting key, encrypted, and sends it to ExFin's server when a renewal is needed. The server passes it to Google and returns an hour of access. It stores and logs neither. Backups themselves go straight from the device to Google, already encrypted.
+
+**What that means if the server is taken over:** nothing stored there gives access to anyone's Drive. Someone who controls the running server could catch keys as they pass, and reach ExFin's hidden folder: the encrypted backups could be copied or deleted, but not read, and no other files can be reached.
+
+**Without ExFin's server,** for example on a simple host of your own, each person still needs their own free Google ID. The Backup page then shows the steps.
 
 - ExFin asks only for its own hidden folder in your Drive. It cannot see your other files, and you won't see the backups in the normal file list.
-- The client ID is not a secret. Never paste the client *secret*; ExFin doesn't need it.
+- **Disconnect** and **Erase this device** end the access at Google, for your other devices too. They then ask you to connect again.
 - The newest seven backups are kept. If your backups suddenly become much smaller, the largest older one is kept too.
 - If Drive still holds unencrypted backups from version 1.0, the Backup page marks them and offers to delete them once an encrypted one exists.
 

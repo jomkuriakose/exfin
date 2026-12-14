@@ -11,6 +11,7 @@ Reviewed 13 Dec 2026: today's code, how it is organised, and the [login and shar
 - With only a Google login, a thief can delete the server's copy, but not read it or change it.
 - A device you sign out keeps the data and the key it has. If its browser is still signed in to Google, it can sign back in. Remove it in your Google account too. *Account > I lost a device* closes this: it changes the account key.
 - One real Google sign-in on the published server worked. Syncing two devices and sharing bills there have not been tried.
+- Added later: lasting Google Drive access. The device keeps the key, encrypted; the server only passes it on (README, "Connect Google Drive"). Whoever controls the running server could catch it in passing and delete or copy encrypted backups, not read them.
 - Real fingerprint and face readers have not been tried, only a simulated one.
 
 ## 1. Flaws found in the app
