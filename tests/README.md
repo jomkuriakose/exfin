@@ -117,7 +117,7 @@ Older run, around version `ce4f473`, **before forms asked about discarding**:
 
 ## Not tested
 
-- Real Google Drive, and syncing two devices or sharing bills through the published server. (On 14 December the published site was checked without an account, and one real Google sign-in there worked.)
+- Restoring from real Google Drive, its renewal after an hour, and syncing two devices or sharing bills through the published server. (On 14 December the published site was checked without an account. One real Google sign-in and one real Drive backup there worked.)
 - Real phones, and real fingerprint or face readers.
 - Whether a person outside the project can break the security.
 

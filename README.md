@@ -495,7 +495,7 @@ npm run check
 
 This runs formatting, type checks and the 143 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes.
 
-On 14 December 2026 all 143 unit tests and 229 browser tests passed, including in Safari's engine. Before the change to Google Drive, so did 53 in real Safari on an iPhone simulator. An earlier run on an Android emulator is described in the README for the tests. A first real Google sign-in on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 14 December 2026 all 143 unit tests and 229 browser tests passed, including in Safari's engine. Before the change to Google Drive, so did 53 in real Safari on an iPhone simulator. An earlier run on an Android emulator is described in the README for the tests. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 
