@@ -1,17 +1,27 @@
 /**
  * Makes the phone's Back button (or back swipe) close an open dialog instead of changing the page behind it.
- * Each open dialog owns one history entry. Back removes the entry and closes the dialog; closing the
- * dialog any other way removes its entry, so Back never needs an extra press.
+ * Each open dialog owns history entries. Back removes one and asks the dialog to close; closing the dialog any
+ * other way removes its entries, so Back never needs an extra press.
+ *
+ * A dialog that may refuse, to ask first, needs an entry for each Back it answers. Chrome skips entries added
+ * without a tap or a key press, and would leave the app, so they are added while someone fills in the form.
  */
 interface Entry {
   id: string;
-  close: () => void;
+  /** False: it stays open. With `force` it has to close. */
+  close: (force: boolean) => boolean;
+  url: string;
   closed: boolean;
+  /** How many history entries it has now. */
+  depth: number;
 }
+/** One to show the question, one to take it away again, and one to close. */
+const SPARE = 3;
 let entries: Entry[] = [],
   own = false,
   next: (() => void) | null = null;
 
+const push = (e: Entry) => history.pushState({ dialog: e.id, n: ++e.depth }, '');
 addEventListener('popstate', () => {
   if (own) {
     own = false;
@@ -21,21 +31,24 @@ addEventListener('popstate', () => {
     return;
   }
   const top = entries.at(-1);
-  if (top && history.state?.dialog !== top.id) {
-    entries.pop();
-    top.closed = true;
-    top.close();
-    setTimeout(settle);
+  if (!top) return;
+  if (history.state?.dialog === top.id) {
+    const back = history.state.n < top.depth;
+    top.depth = history.state.n;
+    if (back) top.close(false);
+    return;
   }
+  top.depth = 0;
+  // At another address the app itself moved on, for example after saving. Only Back may be refused.
+  if (!top.close(location.href !== top.url)) return push(top);
+  entries.pop();
+  top.closed = true;
+  setTimeout(settle);
 });
 function settle() {
   if (own) return;
   let n = 0;
-  if (history.state?.dialog === entries.at(-1)?.id)
-    while (entries.at(-1)?.closed) {
-      entries.pop();
-      n++;
-    }
+  if (history.state?.dialog === entries.at(-1)?.id) while (entries.at(-1)?.closed) n += entries.pop()!.depth;
   else entries = entries.filter(e => !e.closed); // someone moved to another page with the dialog open
   if (n) {
     own = true;
@@ -46,15 +59,21 @@ function settle() {
     f();
   }
 }
-export function dialogOpened(close: () => void): () => void {
-  const e: Entry = { id: crypto.randomUUID(), close, closed: false };
-  history.pushState({ dialog: e.id }, '');
+/** `keep`: call it on a tap or key press, once the dialog has something to lose. */
+export function dialogOpened(close: (force: boolean) => boolean): { keep: () => void; gone: () => void } {
+  const e: Entry = { id: crypto.randomUUID(), close, url: location.href, closed: false, depth: 0 };
+  push(e);
   entries.push(e);
-  return () => {
-    if (!e.closed) {
-      e.closed = true;
-      setTimeout(settle);
-    }
+  return {
+    keep: () => {
+      if (!own && !e.closed && entries.at(-1) === e && history.state?.dialog === e.id) while (e.depth < SPARE) push(e);
+    },
+    gone: () => {
+      if (!e.closed) {
+        e.closed = true;
+        setTimeout(settle);
+      }
+    },
   };
 }
 /** Goes to a page, after any dialog that is closing has taken its history entry away. */

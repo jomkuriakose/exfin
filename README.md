@@ -107,7 +107,7 @@ The calculations behind these are in `lib/planning.ts`.
 
 **Works like an app**
 - Installs on Android, iPhone and desktop, works offline, and says when a new version is ready.
-- The phone's Back button closes an open form. Forms stay above the keyboard.
+- The phone's Back button closes an open form. If you have entered something, ExFin asks before it discards it. Forms stay above the keyboard.
 - Charts have text labels, and line and column charts can be read as a table. Colours follow the device's light or dark setting.
 - If a page crashes, you can still save a backup.
 
@@ -473,9 +473,11 @@ Open http://localhost:5199. To try the real build, including offline use, run `n
 | Where | What it covers | Last full run (14 Dec 2026) |
 |---|---|---|
 | Unit tests | Calculations, encryption, backup, sync, sharing, hostile servers and friends | 139 passed |
-| Browser tests on this computer | Every page at desktop, Android and iPhone size, and in Safari's engine | 204 passed, 7 skipped |
+| Browser tests on this computer | Every page at desktop, Android and iPhone size, and in Safari's engine | 217 passed, 7 skipped |
 | Android 15 emulator, real Chrome | The same tests on one device | 48 passed, 5 skipped |
 | iPhone 17 simulator, real Safari | The same tests, sent in through a temporary tool that is not part of this project. Typing, dates, saving and offline use were also checked with real taps | 49 passed, 5 skipped, and 1 that failed because of that tool, then passed on its own |
+
+The two simulator runs are from before forms asked about discarding. On Android, installing ExFin as an app, using it in flight mode, and the Back button were checked by hand since then.
 
 Skipped tests need something that device doesn't have, such as a second browser. Real Google sign-in, a live server and real phones have not been tested.
 

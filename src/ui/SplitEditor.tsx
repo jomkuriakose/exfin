@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { ME, type ID, type SplitItem, type SplitMode } from '../lib/types';
 import { computeSplit, type SplitResult } from '../lib/split';
 import { fmt, rescale } from '../lib/money';
-import { Amount, fail, Icon, personName, Seg, useData } from './common';
+import { Amount, fail, Icon, keepFocus, personName, Seg, useData } from './common';
 
 export interface SplitState {
   groupId?: ID;
@@ -109,7 +109,7 @@ export function PersonPicker({ exclude, onPick, label }: { exclude: ID[]; onPick
         }}
       />
       {open && (opts.length > 0 || (q.trim() && !exact)) && (
-        <div className="pop">
+        <div className="pop" onMouseDown={keepFocus}>
           {opts.map(o => (
             <button type="button" key={o.id} onClick={() => pick(o.id)}>
               {o.name}

@@ -327,6 +327,91 @@ test('the box being typed in is never hidden behind the buttons', async ({ page 
   await walk('transaction');
   expect(bad).toEqual([]);
 });
+test('a form with something new in it asks before it closes', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Bank', '10');
+  await open(page, 'shared');
+  const form = page.getByRole('dialog', { name: 'Add transaction' }),
+    ask = page.getByRole('dialog', { name: 'Discard what you entered?' }),
+    back = async () => {
+      await page.evaluate(() => history.back());
+      await page.waitForTimeout(250);
+    },
+    at = () => new URL(page.url()).hash;
+  // Nothing entered, or everything taken out again: it just closes.
+  await newTx(page, 'Income');
+  await back();
+  await expect(form).toBeHidden();
+  await newTx(page);
+  await form.getByLabel('Description').fill('Tea');
+  await form.getByLabel('Description').fill('');
+  await back();
+  await expect(form).toBeHidden();
+  // Back asks, and Back again goes on editing. So does the button.
+  await newTx(page);
+  await form.getByLabel('Description').fill('Tea');
+  await back();
+  await expect(ask).toBeVisible();
+  await back();
+  await expect(ask).toBeHidden();
+  await expect(form.getByLabel('Description')).toHaveValue('Tea');
+  await form.getByRole('button', { name: 'Close' }).click();
+  await ask.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(ask).toBeHidden();
+  await page.waitForTimeout(250);
+  await back();
+  await ask.getByRole('button', { name: 'Discard' }).click();
+  await expect(form).toBeHidden();
+  await page.waitForTimeout(250);
+  expect(at()).toBe('#/shared');
+  await back();
+  expect(at()).toBe('#/accounts');
+  // A choice from a list counts too, and saving does not ask.
+  await newTx(page);
+  await form.getByLabel('Tags').click();
+  await form.getByRole('button', { name: 'Health' }).click();
+  await page.keyboard.press('Escape');
+  await expect(ask).toBeVisible();
+  await ask.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(ask).toBeHidden();
+  await form.getByLabel('Amount').fill('5');
+  await form.getByRole('button', { name: 'Add transaction' }).click();
+  await expect(dlg(page)).toHaveCount(0);
+  await open(page, 'transactions');
+  await expect(page.locator('main')).toContainText('£5.00');
+});
+test('pressing Escape again and again never loses what was entered', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Bank', '10');
+  await newTx(page);
+  const form = page.getByRole('dialog', { name: 'Add transaction' });
+  await form.getByLabel('Description').click();
+  await page.keyboard.type('Tea');
+  for (let i = 0; i < 15; i++) {
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(100);
+    await expect(form).toBeVisible();
+  }
+  await expect(form.getByLabel('Description')).toHaveValue('Tea');
+});
+test('pressing a suggestion chooses it', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Bank', '10');
+  for (const name of ['Ana', 'Bo']) {
+    await open(page, 'shared');
+    await page.getByRole('button', { name: 'Add person' }).click();
+    await dlg(page).getByLabel('Name').fill(name);
+    await dlg(page).getByRole('button', { name: 'Add person' }).click();
+    await expect(dlg(page)).toBeHidden();
+  }
+  const d = await newTx(page, 'Shared bill');
+  await d.getByLabel('Add a person').click();
+  await d.getByRole('button', { name: 'Bo', exact: true }).click();
+  await expect(d.getByRole('button', { name: 'Remove Bo' })).toBeVisible();
+  await d.getByLabel('Tags').click();
+  await d.getByRole('button', { name: 'Health' }).click();
+  await expect(d.getByRole('button', { name: 'Remove Health' })).toBeVisible();
+});
 test('every page can be reached from the phone menu', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'Computers show every page in the sidebar.');
   await start(page);

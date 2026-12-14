@@ -167,31 +167,66 @@ function fitAboveKeyboard(d: HTMLElement): () => void {
     v.removeEventListener('scroll', fit);
   };
 }
+/** What a form holds now, to tell whether closing it would lose anything. */
+const contents = (d: HTMLElement) =>
+  [...d.querySelectorAll<HTMLInputElement>('input, select, textarea')]
+    .map(x => (x.type === 'checkbox' ? x.checked : x.value))
+    .join('\n') + d.querySelector('form')?.textContent;
+/** Choosing from a list and removing a choice. The type buttons do not count: nothing is lost with them. */
+const CHOICE = '.pop button, [aria-label^="Remove "], [aria-label^="Change "]';
+/** A dialog. If it has a form with something new in it, closing it asks first. */
 export function Sheet({
   title,
   onClose,
   children,
   wide,
+  question,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   wide?: boolean;
+  /** Asked by the dialog under it, which answers Back for both. */
+  question?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null),
     id = useId(),
-    latest = useRef(onClose);
-  latest.current = onClose;
+    touched = useRef(false),
+    before = useRef(''),
+    [ask, setAsk] = useState(false);
+  /** Says whether it closes now. */
+  const close = (force = false) => {
+    const d = ref.current;
+    if (!force && ask) {
+      setAsk(false);
+      return false;
+    }
+    if (!force && d && touched.current && d.querySelector('form') && contents(d) !== before.current) {
+      setAsk(true);
+      return false;
+    }
+    onClose();
+    return true;
+  };
+  const latest = useRef(close);
+  latest.current = close;
+  const keep = useRef<(() => void) | null>(null);
+  const touch = () => {
+    touched.current = true;
+    keep.current?.();
+  };
   useEffect(() => {
     const d = ref.current!;
+    before.current = contents(d);
     if (!d.open) d.showModal();
     (d.querySelector<HTMLElement>('[data-focus]') ?? d).focus();
-    const gone = dialogOpened(() => latest.current()),
+    const back = question ? null : dialogOpened(force => latest.current(force)),
       stop = fitAboveKeyboard(d);
+    keep.current = back && back.keep;
     return () => {
       stop();
       d.close();
-      gone();
+      back?.gone();
     };
   }, []);
   return (
@@ -203,16 +238,41 @@ export function Sheet({
       onCancel={e => {
         if (e.target !== ref.current) return;
         e.preventDefault();
-        onClose();
+        close();
+      }}
+      onClose={e => {
+        // After many presses of Escape the browser closes it without listening. Nothing may get lost that way.
+        if (e.target !== ref.current || ref.current.open) return;
+        setAsk(false);
+        ref.current.showModal();
       }}
     >
       <header>
         <h2 id={id}>{title}</h2>
-        <button type="button" className="icon" onClick={onClose} aria-label="Close">
+        <button type="button" className="icon" onClick={() => close()} aria-label="Close">
           <Icon n="x" />
         </button>
       </header>
-      <div className="sheet-body">{children}</div>
+      <div
+        className="sheet-body"
+        onInput={touch}
+        onClickCapture={e => {
+          if (touched.current || (e.target as Element).closest(CHOICE)) touch();
+        }}
+      >
+        {children}
+      </div>
+      {ask && (
+        <Confirm
+          question
+          title="Discard what you entered?"
+          text="It has not been saved."
+          label="Discard"
+          cancel="Keep editing"
+          onClose={() => setAsk(false)}
+          onYes={onClose}
+        />
+      )}
     </dialog>
   );
 }
@@ -220,17 +280,21 @@ export function Confirm({
   title,
   text,
   label,
+  cancel = 'Cancel',
+  question,
   onYes,
   onClose,
 }: {
   title: string;
   text: ReactNode;
   label: string;
+  cancel?: string;
+  question?: boolean;
   onYes: () => unknown;
   onClose: () => void;
 }) {
   return (
-    <Sheet title={title} onClose={onClose}>
+    <Sheet title={title} onClose={onClose} question={question}>
       <p>{text}</p>
       <div className="actions">
         <button
@@ -246,7 +310,7 @@ export function Confirm({
         >
           {label}
         </button>
-        <button onClick={onClose}>Cancel</button>
+        <button onClick={onClose}>{cancel}</button>
       </div>
     </Sheet>
   );
@@ -386,6 +450,8 @@ export function Amount({
     />
   );
 }
+/** For a list under a box. Safari would move the focus, and the list would close before the press counts. */
+export const keepFocus = (e: React.MouseEvent) => e.preventDefault();
 export function TagPicker({
   value,
   onChange,
@@ -463,7 +529,7 @@ export function TagPicker({
           />
         )}
         {open && (opts.length > 0 || q.trim()) && (
-          <div className="pop">
+          <div className="pop" onMouseDown={keepFocus}>
             {opts.slice(0, 40).map(o => (
               <button type="button" key={o.id} onClick={() => pick(o.id)}>
                 {o.path}
