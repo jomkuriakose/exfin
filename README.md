@@ -469,7 +469,7 @@ The build creates `sw.js`, which saves every app file on first visit. ExFin then
 
 ## Run it on this computer
 
-You need [Node.js](https://nodejs.org) 22.13 or later. On a computer that doesn't have the project yet, copy it first. The repository is private, so you have to be signed in to GitHub:
+You need [Node.js](https://nodejs.org) 22.13 or later. On a computer that doesn't have the project yet, copy it first. The repository is private, so you have to be signed in to GitHub with an account that has access:
 
 ```bash
 gh repo clone jomkuriakose/exfin
