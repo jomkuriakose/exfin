@@ -6,7 +6,11 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 
 ## Not released yet
 
-ExFin has not been published, so everything below is waiting for the first release.
+Nothing yet.
+
+## Released 14 December 2026
+
+First published, at https://exfin.pages.dev, without Google login for now. It holds everything below.
 
 ### 14 December 2026
 

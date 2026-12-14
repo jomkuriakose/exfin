@@ -117,7 +117,7 @@ Older run, around version `ce4f473`, **before forms asked about discarding**:
 
 ## Not tested
 
-- Real Google sign-in, real Google Drive, and the published server.
+- Real Google sign-in, real Google Drive, and sync through the published server. (The published site itself was checked without an account on 14 December.)
 - Real phones, and real fingerprint or face readers.
 - Whether a person outside the project can break the security.
 

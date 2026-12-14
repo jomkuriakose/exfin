@@ -503,6 +503,8 @@ To try login and sharing by hand without any setup, use `npm run local`. It runs
 
 ## Put it on your phone
 
+**ExFin is published at https://exfin.pages.dev** (14 December 2026). Steps 1 to 3 below are done, so go to step 5 to install it, or use step 4 to publish a change. Google login is not set up there yet: the database and its tables exist, and steps 3 and 4 of [Turn on login](#turn-on-login) remain.
+
 Phones only install web apps from an `https://` address, so ExFin has to be hosted somewhere first.
 
 The project is set up for Cloudflare Pages, which is free for this use. Only the app's code is uploaded, never your data.
@@ -539,7 +541,7 @@ Pick an address you will keep. Data belongs to the address it was entered at, so
 
 Once, after creating the project and before publishing. Everything here fits Cloudflare's free plan. `ADDRESS` below is your `….pages.dev` address.
 
-1. Create the database. Copy the `database_id` it prints into `wrangler.toml`.
+1. Create the database. Copy the `database_id` it prints into `wrangler.toml`. (The one there now belongs to the published site.)
 
    ```bash
    npx wrangler@4.173.1 d1 create exfin
