@@ -9,7 +9,7 @@ import { handle, type Database, type Env, type Statement } from '../server/app';
 export const ORIGIN = 'https://exfin.test';
 export function makeServer() {
   const sql = new DatabaseSync(':memory:');
-  for (const f of ['0001_accounts', '0002_sharing', '0003_new_keys'])
+  for (const f of ['0001_accounts', '0002_sharing', '0003_new_keys', '0004_totals'])
     sql.exec(readFileSync(`migrations/${f}.sql`, 'utf8'));
   const prepare = (q: string, args: any[] = []): Statement & { now(): any[] } => ({
     bind: (...a) => prepare(q, a),
@@ -35,6 +35,17 @@ export function makeServer() {
   const env: Env = { DB, GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'sec', AUTH_SECRET: 'x'.repeat(40) };
   return { sql, env, sent: [] as string[], google: { sub: 'g1', email: 'me@example.com', claims: {} as object } };
 }
+/** The running totals must always be what a full count gives. */
+export const totalsAreRight = ({ sql }: Server) =>
+  expect(
+    sql
+      .prepare(
+        `SELECT 'user' AS what, entries, (SELECT count(*) FROM records WHERE user = id) AS counted FROM users
+         UNION ALL SELECT 'space', entries, (SELECT count(*) FROM shared WHERE space = id) FROM spaces`,
+      )
+      .all()
+      .filter(r => r.entries !== r.counted),
+  ).toEqual([]);
 export type Server = ReturnType<typeof makeServer>;
 
 /** A browser's cookies, and nothing else. */

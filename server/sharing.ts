@@ -4,7 +4,7 @@
  *
  * Every request about a space goes through `inSpace`, and about a connection through `myLink`.
  */
-import { coded, PAGE, Refused, whole, type Database, type Statement } from './common';
+import { coded, newKeys, PAGE, Refused, whole, type Database, type Statement } from './common';
 
 const WEEK = 7 * 864e5,
   MAX_INVITES = 20,
@@ -284,19 +284,31 @@ export async function sharing(
         v: coded(p?.v, MAX_BILL),
       }));
     if (!rows.length || rows.length > 500) throw new Refused(400, 'Not understood.');
-    if (rows.some(r => !r.b) && (await count(db, 'shared WHERE space = ?', s)) + rows.length > MAX_SHARED)
-      throw new Refused(507, 'This is full. Start a new group.');
+    const keys = JSON.stringify(rows.map(r => r.k)),
+      added = newKeys('shared', 'space'),
+      n = await db
+        .prepare(`SELECT entries, ${added} AS added FROM spaces WHERE id = ?1`)
+        .bind(s, keys)
+        .first<{ entries: number; added: number }>();
+    if (n?.added && n.entries + n.added > MAX_SHARED) throw new Refused(507, 'This is full. Start a new group.');
+    const allowed = `EXISTS (SELECT 1 FROM members WHERE space = ?1 AND user = ?3)
+             AND EXISTS (SELECT 1 FROM spaces WHERE id = ?1 AND epoch = ?4
+                         AND holders <= (SELECT count(*) FROM members WHERE space = ?1))`;
     const out = await db.batch([
-      db.prepare('UPDATE spaces SET rev = rev + 1 WHERE id = ?').bind(s),
+      // The total goes up in the same step, and on the same conditions, as the writing below.
+      db
+        .prepare(
+          `UPDATE spaces SET rev = rev + 1, entries = entries + CASE WHEN ${allowed} THEN ${added} ELSE 0 END
+           WHERE id = ?1`,
+        )
+        .bind(s, keys, me.user, e),
       // Checked again here, in the same step as the writing: still a member, locked with the current key,
       // and nobody who has that key has left.
       db
         .prepare(
           `INSERT INTO shared (space, k, r, base, by, v)
            SELECT ?1, value->>'k', (SELECT rev FROM spaces WHERE id = ?1), value->>'b', ?3, value->>'v'
-           FROM json_each(?2) WHERE EXISTS (SELECT 1 FROM members WHERE space = ?1 AND user = ?3)
-             AND EXISTS (SELECT 1 FROM spaces WHERE id = ?1 AND epoch = ?4
-                         AND holders <= (SELECT count(*) FROM members WHERE space = ?1))
+           FROM json_each(?2) WHERE ${allowed}
            ON CONFLICT (space, k) DO UPDATE SET r = excluded.r, base = excluded.base, by = excluded.by, v = excluded.v
            WHERE shared.r = excluded.base`,
         )

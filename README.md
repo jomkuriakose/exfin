@@ -392,7 +392,7 @@ One function answers everything under `/api`. The app itself is plain files. ExF
 
 | Table | Holds |
 |---|---|
-| `users` | Scrambled Google ID, the account key locked with the words, a hash that proves a device has the key |
+| `users` | Scrambled Google ID, the account key locked with the words, a hash that proves a device has the key, and how many records there are |
 | `sessions` | Signed-in devices: hash of the cookie, encrypted device name, scrambled email address, when last used |
 | `records`, `files` | Encrypted records and receipts |
 | `invites` | Open invitations: scrambled address of the friend, encrypted contents, end date |
@@ -493,9 +493,9 @@ Open http://localhost:5199. To try the real build, including offline use, run `n
 npm run check
 ```
 
-This runs formatting, type checks and the 143 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes.
+This runs formatting, type checks and the 144 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes.
 
-On 14 December 2026 all 143 unit tests and 229 browser tests passed, including in Safari's engine. Before the change to Google Drive, so did 53 in real Safari on an iPhone simulator. An earlier run on an Android emulator is described in the README for the tests. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 15 December 2026 all 144 unit tests and 229 browser tests passed, including in Safari's engine. Before the change to Google Drive, so did 53 in real Safari on an iPhone simulator. An earlier run on an Android emulator is described in the README for the tests. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 
@@ -646,4 +646,10 @@ Upload `dist` to any static HTTPS host. `public/_headers` (security policy and c
 
 1. Add a line to the [change log](CHANGELOG.md) and run `npm run check`.
 2. Save the change in git and push it to GitHub. Pushing only stores the code; it does not publish ExFin.
-3. Run `npm run deploy` to publish. Open copies of ExFin then show an Update button.
+3. If there is a new file in `migrations/`, update the published database **before** publishing. Syncing fails if the new version runs without it.
+
+   ```bash
+   npx wrangler@4.173.1 d1 migrations apply exfin --remote
+   ```
+
+4. Run `npm run deploy` to publish. Open copies of ExFin then show an Update button.

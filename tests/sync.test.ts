@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { newSecret, toWords } from '../src/crypto/words';
 import { receipt } from '../src/data/actions';
-import { Browser, makeDevice, makeServer, ORIGIN, type Device, type Server } from './server';
+import { Browser, makeDevice, makeServer, ORIGIN, totalsAreRight, type Device, type Server } from './server';
 import { data, tx } from './helpers';
 
 let server: Server, a: Device, words: string;
@@ -19,7 +19,10 @@ beforeEach(async () => {
   });
   await a.app.account.createAccount(await a.signIn());
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  totalsAreRight(server);
+});
 async function second(keep = false, before?: (d: Device) => Promise<unknown>) {
   const b = await makeDevice(server);
   await before?.(b);
@@ -184,6 +187,28 @@ it('large accounts are sent and fetched in parts', async () => {
   expect(Object.keys(b.txs())).toHaveLength(3001);
   expect(b.txs()).toEqual(a.txs());
 }, 30_000);
+it('a full account takes changes but nothing new, and the total survives repeats and refusals', async () => {
+  const total = () => (server.sql.prepare('SELECT entries FROM users').get() as { entries: number }).entries,
+    push = (...p: object[]) => post(a.browser, '/sync', { after: [0, ''], push: p }),
+    start = total(),
+    rev = async (r: Response) => (await r.json()).rev as number;
+  expect(start).toBe(count('records'));
+  const r = await rev(await push({ k: 'AAAA', b: 0, v: 'AAAA' }, { k: 'AAAA', b: 0, v: 'BBBB' }));
+  await push({ k: 'AAAA', b: 0, v: 'CCCC' }); // sent again: a conflict
+  expect(total()).toBe(start + 1);
+  const fill = server.sql.prepare(
+    `WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < ?)
+     INSERT INTO records SELECT id, 'fill' || i, 0, 0, 'AAAA' FROM users, c`,
+  );
+  fill.run(100_000 - total());
+  server.sql.exec('UPDATE users SET entries = 100000');
+  expect((await push({ k: 'BBBB', b: 0, v: 'AAAA' })).status).toBe(507);
+  expect((await push({ k: 'BBBB', b: 1, v: 'AAAA' })).status).toBe(507); // claiming it is a change
+  const same = await push({ k: 'AAAA', b: r, v: 'DDDD' });
+  expect(same.status).toBe(200);
+  expect((await same.json()).accepted).toEqual(['AAAA']);
+  expect(count('records')).toBe(100_000);
+});
 it('a large receipt arrives whole on the other device, and goes when deleted', async () => {
   const big = new Uint8Array(1_600_000).map((_, i) => (i * 7919) % 251);
   const b = await second();
@@ -240,7 +265,7 @@ it('a server cannot slip in, swap or roll back records', async () => {
 it('recovers when the server is restored from an old copy', async () => {
   await put(a, tx({ id: 'two', amount: 2 }));
   await a.sync();
-  server.sql.exec('DELETE FROM records; UPDATE users SET rev = 1');
+  server.sql.exec('DELETE FROM records; UPDATE users SET rev = 1, entries = 0');
   await a.sync();
   expect((await second()).txs()).toEqual({ one: 1, two: 2 });
 });

@@ -5,7 +5,7 @@ import { personBalances } from '../src/lib/ledger';
 import { realDate } from '../src/data/check';
 import { receipt } from '../src/data/actions';
 import { ME, type Tx } from '../src/lib/types';
-import { makeDevice, makeServer, type Device, type Server } from './server';
+import { makeDevice, makeServer, totalsAreRight, type Device, type Server } from './server';
 import { data, tx } from './helpers';
 import { unb64 } from '../src/crypto/box';
 
@@ -74,7 +74,10 @@ beforeEach(async () => {
   ann = await person('ann@example.com');
   bob = await person('bob@example.com');
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  totalsAreRight(server);
+});
 
 it('earlier and new bills appear for the friend, from their side', async () => {
   await ann.app.store.put('people', { id: 'b', name: 'Bob' });
@@ -789,7 +792,7 @@ it('a server cannot alter, swap, replay or lose shared bills unnoticed', async (
   await check();
   for (const o of old) set(o.k, 'AAAA', o.by);
   await check();
-  server.sql.exec('DELETE FROM shared; UPDATE spaces SET rev = 0');
+  server.sql.exec('DELETE FROM shared; UPDATE spaces SET rev = 0, entries = 0');
   await check();
   expect(n('shared')).toBe(2);
 });

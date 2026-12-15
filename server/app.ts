@@ -2,7 +2,7 @@
  * ExFin's server: Google sign-in, the list of signed-in devices, and a store of encrypted records.
  * It never receives a key, a recovery word, an amount or a name. Nothing from a request is ever logged.
  */
-import { coded, PAGE, Refused, whole, type Database, type Statement } from './common';
+import { coded, newKeys, PAGE, Refused, whole, type Database, type Statement } from './common';
 import { emptySpaces, sharing } from './sharing';
 export type { Database, Statement };
 
@@ -191,7 +191,9 @@ export async function handle(req: Request, env: Env): Promise<Response> {
         if (Date.now() - me.created > FRESH) throw new Refused(428, 'Sign in again first, to show it is you.');
         const now = 'EXISTS (SELECT 1 FROM users WHERE id = ?1 AND proof = ?2)';
         await db.batch([
-          db.prepare('UPDATE users SET lock = ?, proof = ? WHERE id = ? AND proof = ?').bind(lock, proof, me.user, was),
+          db
+            .prepare('UPDATE users SET lock = ?, proof = ?, entries = 0 WHERE id = ? AND proof = ?')
+            .bind(lock, proof, me.user, was),
           db.prepare(`DELETE FROM sessions WHERE user = ?1 AND id <> ?3 AND ${now}`).bind(me.user, proof, me.id),
           db.prepare(`DELETE FROM records WHERE user = ?1 AND ${now}`).bind(me.user, proof),
           db.prepare(`DELETE FROM files WHERE user = ?1 AND ${now}`).bind(me.user, proof),
@@ -457,13 +459,24 @@ async function sync(db: Database, { user, id }: Session, b: Record<string, unkno
     throw new Refused(400, 'Not understood.');
   const from = whole(after[0]),
     rows = push.map(p => ({ k: coded(p?.k, 40), b: whole(p?.b), v: coded(p?.v, MAX_RECORD) }));
-  if (rows.some(r => r.b === 0)) {
-    const n = await db.prepare('SELECT count(*) AS n FROM records WHERE user = ?').bind(user).first<{ n: number }>();
-    if (n!.n + rows.length > MAX_RECORDS) throw new Refused(507, 'This account is full.');
+  const keys = JSON.stringify(rows.map(r => r.k)),
+    added = newKeys('records', 'user');
+  if (rows.length) {
+    const n = await db
+      .prepare(`SELECT entries, ${added} AS added FROM users WHERE id = ?1`)
+      .bind(user, keys)
+      .first<{ entries: number; added: number }>();
+    if (n?.added && n.entries + n.added > MAX_RECORDS) throw new Refused(507, 'This account is full.');
   }
   const steps = rows.length
     ? [
-        db.prepare('UPDATE users SET rev = rev + 1 WHERE id = ?').bind(user),
+        // The total goes up in the same step, and on the same condition, as the writing below.
+        db
+          .prepare(
+            `UPDATE users SET rev = rev + 1, entries = entries +
+               CASE WHEN EXISTS (SELECT 1 FROM sessions WHERE id = ?3) THEN ${added} ELSE 0 END WHERE id = ?1`,
+          )
+          .bind(user, keys, id),
         db
           .prepare(
             `INSERT INTO records (user, k, r, base, v)

@@ -9,6 +9,10 @@ export interface Database {
   prepare(sql: string): Statement;
   batch(s: Statement[]): Promise<{ results: any[] }[]>;
 }
+/** How many of the keys in ?2 are not in the table yet. Reads only those keys, however much the owner ?1 has. */
+export const newKeys = (table: 'records' | 'shared', owner: 'user' | 'space') =>
+  `(SELECT count(DISTINCT value) FROM json_each(?2)
+    WHERE NOT EXISTS (SELECT 1 FROM ${table} WHERE ${owner} = ?1 AND k = value))`;
 /** Rows in one reply. */
 export const PAGE = 300;
 

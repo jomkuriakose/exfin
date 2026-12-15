@@ -11,6 +11,10 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 **Changed**
 - Google Drive backup needs no setup any more: press Connect and allow access. ExFin offers it after you sign in.
 - Connecting makes the first backup straight away and turns on daily backups. They now really run by themselves: Google access is renewed without asking you.
+- The server keeps a running total of each account's records instead of counting them all for every new one. An account with many records no longer uses up the free plan's daily allowance.
+
+**Fixed**
+- The limits on records in an account and in a shared space could be passed by a changed copy of the app that called a new record an edit.
 
 ## Released 14 December 2026
 
