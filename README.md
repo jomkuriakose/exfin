@@ -394,7 +394,8 @@ One function answers everything under `/api`. The app itself is plain files. ExF
 |---|---|
 | `users` | Scrambled Google ID, the account key locked with the words, a hash that proves a device has the key, and how many records there are |
 | `sessions` | Signed-in devices: hash of the cookie, encrypted device name, scrambled email address, when last used |
-| `records`, `files` | Encrypted records and receipts |
+| `records` | Encrypted records |
+| `files` | Which parts of each receipt there are, and their size. The encrypted receipts themselves are in R2 file storage (bucket `exfin-files`, never public), or here if the server has none |
 | `invites` | Open invitations: scrambled address of the friend, encrypted contents, end date |
 | `links` | Pairs of people who share bills, and their encrypted public keys |
 | `spaces`, `members`, `shared` | Who is in which space, their encrypted keys, and the encrypted bills |
@@ -431,7 +432,7 @@ Someone holding a copy can count records, see their rough size, when devices wer
 | People in a space who use ExFin | 20 |
 | Shared bills in a space | 50,000 |
 
-Cloudflare's free plan allows 500 MB for the whole database, so a few people with many receipts can fill it before they reach their own limit.
+Cloudflare's free plan allows 500 MB for the whole database and 10 GB of R2 file storage. Receipts go to file storage, so the database holds little more than records. Receipts saved before 16 December are moved there the first time a device fetches them.
 
 ### Backup file
 
@@ -493,9 +494,9 @@ Open http://localhost:5199. To try the real build, including offline use, run `n
 npm run check
 ```
 
-This runs formatting, type checks and the 144 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes.
+This runs formatting, type checks and the 146 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes.
 
-On 15 December 2026 all 144 unit tests and 229 browser tests passed, including in Safari's engine. Before the change to Google Drive, so did 53 in real Safari on an iPhone simulator. An earlier run on an Android emulator is described in the README for the tests. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 16 December 2026 all 146 unit tests and 229 browser tests passed, including in Safari's engine. Before the change to Google Drive, so did 53 in real Safari on an iPhone simulator. An earlier run on an Android emulator is described in the README for the tests. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 
@@ -553,8 +554,14 @@ Once, after creating the project and before publishing. Everything here fits Clo
    npx wrangler@4.173.1 d1 migrations apply exfin --remote
    ```
 
-3. In the [Google Cloud console](https://console.cloud.google.com/auth/clients), set up the consent screen if asked (audience: External), then create a client of type **Web application**. Under **Authorized redirect URIs** add `https://ADDRESS/api/auth/callback`. While the app's status is **Testing**, only the people you list as test users can sign in.
-4. Store three secrets. Each command asks for a value; paste the client ID, then the client secret. The third makes its own value.
+3. Turn on R2 once under **R2 Object Storage** in the [Cloudflare dashboard](https://dash.cloudflare.com/) (Cloudflare asks for a payment method, but 10 GB a month are free), then create the bucket for receipts. Leave it private. Without R2, delete the `[[r2_buckets]]` part of `wrangler.toml`, and receipts stay in the database.
+
+   ```bash
+   npx wrangler@4.173.1 r2 bucket create exfin-files
+   ```
+
+4. In the [Google Cloud console](https://console.cloud.google.com/auth/clients), set up the consent screen if asked (audience: External), then create a client of type **Web application**. Under **Authorized redirect URIs** add `https://ADDRESS/api/auth/callback`. While the app's status is **Testing**, only the people you list as test users can sign in.
+5. Store three secrets. Each command asks for a value; paste the client ID, then the client secret. The third makes its own value.
 
    ```bash
    npx wrangler@4.173.1 pages secret put GOOGLE_CLIENT_ID --project-name exfin

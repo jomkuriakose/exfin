@@ -1,7 +1,16 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { newSecret, toWords } from '../src/crypto/words';
 import { receipt } from '../src/data/actions';
-import { Browser, makeDevice, makeServer, ORIGIN, totalsAreRight, type Device, type Server } from './server';
+import {
+  Browser,
+  makeDevice,
+  makeServer,
+  ORIGIN,
+  filesAreRight,
+  totalsAreRight,
+  type Device,
+  type Server,
+} from './server';
 import { data, tx } from './helpers';
 
 let server: Server, a: Device, words: string;
@@ -22,6 +31,7 @@ beforeEach(async () => {
 afterEach(() => {
   vi.unstubAllGlobals();
   totalsAreRight(server);
+  filesAreRight(server);
 });
 async function second(keep = false, before?: (d: Device) => Promise<unknown>) {
   const b = await makeDevice(server);
@@ -63,8 +73,10 @@ it('a full copy of the server, and everything ever sent to it, tells nothing', a
     server.sent.join('\n') +
     ['users', 'sessions', 'records', 'files']
       .map(t => JSON.stringify(server.sql.prepare(`SELECT * FROM ${t}`).all()))
-      .join('\n');
+      .join('\n') +
+    JSON.stringify([...server.files]);
   expect(count('files')).toBe(1);
+  expect(server.files.size).toBe(1);
   expect(all.length).toBeGreaterThan(5000);
   const plain = all + all.replace(/[A-Za-z0-9+/]{16,}={0,2}/g, s => atob(s.slice(0, s.length - (s.length % 4))));
   for (const s of [
@@ -219,6 +231,7 @@ it('a large receipt arrives whole on the other device, and goes when deleted', a
   });
   await a.sync();
   expect(count('files')).toBe(3);
+  expect(server.files.size).toBe(3);
   await b.sync();
   b.browser.online = false;
   await expect(b.app.store.readFile(receipt('f'))).rejects.toThrow('another device');
@@ -235,6 +248,41 @@ it('a large receipt arrives whole on the other device, and goes when deleted', a
   day.mockRestore();
   await a.sync();
   expect(count('files')).toBe(0);
+  expect(server.files.size).toBe(0);
+});
+
+it('receipts kept in the database before are moved to the file store when fetched', async () => {
+  const env = server.env,
+    store = env.FILES;
+  env.FILES = undefined; // as before
+  const b = await second();
+  await a.app.store.change(w => {
+    w.put('attachments', { id: 'f', name: 'n', mime: 'm' });
+    w.putFile(receipt('f'), new Uint8Array([4, 5, 6]));
+    w.put('transactions', tx({ id: 'r', attachmentId: 'f' }));
+  });
+  await a.sync();
+  expect(server.sql.prepare("SELECT count(*) AS n FROM files WHERE v <> ''").get()).toEqual({ n: 1 });
+  expect(server.files.size).toBe(0);
+  env.FILES = store;
+  await b.sync();
+  expect([...(await b.app.store.readFile(receipt('f')))!]).toEqual([4, 5, 6]);
+  expect(server.sql.prepare("SELECT count(*) AS n FROM files WHERE v <> ''").get()).toEqual({ n: 0 });
+  expect(server.files.size).toBe(1);
+  const c = await second();
+  expect([...(await c.app.store.readFile(receipt('f')))!]).toEqual([4, 5, 6]); // now from the store
+});
+it('deleting the account empties the file store, even with more than a page of receipts', async () => {
+  const user = (server.sql.prepare('SELECT id FROM users').get() as { id: string }).id;
+  for (let i = 0; i < 2500; i++) {
+    server.sql.prepare("INSERT INTO files VALUES (?, ?, 0, 1, 4, '')").run(user, `k${i}`);
+    server.files.set(`${user}/k${i}/0`, 'AAAA');
+  }
+  server.files.set('someone-else/k/0', 'AAAA');
+  expect(await a.app.account.rejoin(await a.signIn())).toBe(true);
+  await a.app.account.deleteAccount();
+  expect([...server.files.keys()]).toEqual(['someone-else/k/0']);
+  server.files.clear();
 });
 
 /* ---------- A server that lies ---------- */
@@ -323,6 +371,7 @@ it('deleting the account needs a recent sign-in, empties the server and keeps th
   expect(await a.app.account.rejoin(me)).toBe(true);
   await a.app.account.deleteAccount();
   for (const t of ['users', 'sessions', 'records', 'files']) expect(count(t), t).toBe(0);
+  expect(server.files.size).toBe(0);
   expect(a.txs()).toEqual({ one: 1 });
   // And it can start again.
   const again = await a.signIn();

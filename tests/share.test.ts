@@ -5,7 +5,7 @@ import { personBalances } from '../src/lib/ledger';
 import { realDate } from '../src/data/check';
 import { receipt } from '../src/data/actions';
 import { ME, type Tx } from '../src/lib/types';
-import { makeDevice, makeServer, totalsAreRight, type Device, type Server } from './server';
+import { makeDevice, makeServer, filesAreRight, totalsAreRight, type Device, type Server } from './server';
 import { data, tx } from './helpers';
 import { unb64 } from '../src/crypto/box';
 
@@ -77,6 +77,7 @@ beforeEach(async () => {
 afterEach(() => {
   vi.unstubAllGlobals();
   totalsAreRight(server);
+  filesAreRight(server);
 });
 
 it('earlier and new bills appear for the friend, from their side', async () => {
@@ -132,7 +133,8 @@ it('a copy of the server and all traffic tells nothing, and private parts are no
     server.sent.filter(s => !s.startsWith('/api/invites {')).join('\n') +
     ['users', 'sessions', 'records', 'files', 'invites', 'links', 'spaces', 'members', 'shared']
       .map(t => JSON.stringify(server.sql.prepare(`SELECT * FROM ${t}`).all()))
-      .join('\n');
+      .join('\n') +
+    JSON.stringify([...server.files]);
   const plain = all + all.replace(/[A-Za-z0-9+/]{16,}={0,2}/g, s => atob(s.slice(0, s.length - (s.length % 4))));
   for (const s of ['anzi', '918273', 'bob@example', 'shares', 'Checking']) expect(plain, s).not.toContain(s);
   // The link's secret never goes to the server, and what it opens is gone once used.

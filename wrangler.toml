@@ -8,3 +8,8 @@ binding = "DB"
 database_name = "exfin"
 database_id = "b5e6b05a-122a-4a1e-829b-dab71497b269"
 migrations_dir = "migrations"
+
+# Receipts, encrypted on the device. `npx wrangler@4.173.1 r2 bucket create exfin-files` made it. Never public.
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "exfin-files"

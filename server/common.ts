@@ -9,6 +9,17 @@ export interface Database {
   prepare(sql: string): Statement;
   batch(s: Statement[]): Promise<{ results: any[] }[]>;
 }
+/** The part of Cloudflare R2 that ExFin uses: a private store for receipts, which are encrypted on the device. */
+export interface FileStore {
+  put(key: string, value: string): Promise<unknown>;
+  get(key: string): Promise<{ text(): Promise<string> } | null>;
+  delete(keys: string | string[]): Promise<unknown>;
+  list(o: { prefix: string; cursor?: string; limit?: number }): Promise<{
+    objects: { key: string }[];
+    truncated: boolean;
+    cursor?: string;
+  }>;
+}
 /** How many of the keys in ?2 are not in the table yet. Reads only those keys, however much the owner ?1 has. */
 export const newKeys = (table: 'records' | 'shared', owner: 'user' | 'space') =>
   `(SELECT count(DISTINCT value) FROM json_each(?2)

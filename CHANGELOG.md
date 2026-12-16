@@ -4,6 +4,13 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 
 **When you change something:** add a line under **Not released yet**, in words a user would understand. When you publish, replace that heading with the date.
 
+## Not released yet
+
+### 16 December 2026
+
+**Changed**
+- Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
+
 ## Released 16 December 2026
 
 The Google Drive changes were published on 14 December, the running totals on 16 December.

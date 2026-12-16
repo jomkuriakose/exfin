@@ -2,12 +2,14 @@
  * ExFin's server: Google sign-in, the list of signed-in devices, and a store of encrypted records.
  * It never receives a key, a recovery word, an amount or a name. Nothing from a request is ever logged.
  */
-import { coded, newKeys, PAGE, Refused, whole, type Database, type Statement } from './common';
+import { coded, newKeys, PAGE, Refused, whole, type Database, type FileStore, type Statement } from './common';
 import { emptySpaces, sharing } from './sharing';
 export type { Database, Statement };
 
 export interface Env {
   DB?: Database;
+  /** Receipts, in Cloudflare R2. Without it they are kept in the database. */
+  FILES?: FileStore;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   /** Long and random. Scrambles Google IDs, so a stolen database does not say who has an account. */
@@ -190,14 +192,16 @@ export async function handle(req: Request, env: Env): Promise<Response> {
         if (u?.proof !== was) throw new Refused(403, 'The account’s key was changed on another device.');
         if (Date.now() - me.created > FRESH) throw new Refused(428, 'Sign in again first, to show it is you.');
         const now = 'EXISTS (SELECT 1 FROM users WHERE id = ?1 AND proof = ?2)';
-        await db.batch([
+        const [changed] = await db.batch([
           db
-            .prepare('UPDATE users SET lock = ?, proof = ?, entries = 0 WHERE id = ? AND proof = ?')
+            .prepare('UPDATE users SET lock = ?, proof = ?, entries = 0 WHERE id = ? AND proof = ? RETURNING id')
             .bind(lock, proof, me.user, was),
           db.prepare(`DELETE FROM sessions WHERE user = ?1 AND id <> ?3 AND ${now}`).bind(me.user, proof, me.id),
           db.prepare(`DELETE FROM records WHERE user = ?1 AND ${now}`).bind(me.user, proof),
           db.prepare(`DELETE FROM files WHERE user = ?1 AND ${now}`).bind(me.user, proof),
         ]);
+        // Only by the request that made the change: the device sends receipts under the new key after it.
+        if (changed.results.length) await removeFiles(env.FILES, `${me.user}/`);
       }
       const done = await db
         .prepare(
@@ -212,6 +216,8 @@ export async function handle(req: Request, env: Env): Promise<Response> {
     // Possible without the key, for someone who has lost their words. It reveals nothing.
     if (at === 'DELETE /account') {
       if (Date.now() - me.created > FRESH) throw new Refused(428, 'Sign in again first, to show it is you.');
+      // First: if this is cut off, the device can still ask again.
+      await removeFiles(env.FILES, `${me.user}/`);
       await db.batch(
         ['files', 'records', 'sessions']
           .map(t => db.prepare(`DELETE FROM ${t} WHERE user = ?`).bind(me.user))
@@ -258,7 +264,7 @@ export async function handle(req: Request, env: Env): Promise<Response> {
       a => emailHash(env, a),
     );
     if (shared) return json(shared);
-    if (path === '/file') return await file(req, url, db, me.user);
+    if (path === '/file') return await file(req, url, db, env.FILES, me.user);
     throw new Refused(404, 'Not found.');
   } catch (e) {
     if (e instanceof Refused) return json({ error: e.message }, e.status);
@@ -516,18 +522,49 @@ async function sync(db: Database, { user, id }: Session, b: Record<string, unkno
 }
 
 /* ---------- Receipts ---------- */
-async function file(req: Request, url: URL, db: Database, user: string) {
+/**
+ * The database keeps which parts there are and their size. With a file store, the encrypted parts go there,
+ * and the database's copy is empty. Receipts from before are moved over the first time they are fetched.
+ */
+const fileKey = (user: string, k: string, part: number) =>
+  `${user}/${k.replace(/\//g, '_').replace(/\+/g, '-')}/${part}`; // base64 has / and +; base64url does not
+async function removeFiles(store: FileStore | undefined, prefix: string) {
+  if (!store) return;
+  for (let cursor: string | undefined; ;) {
+    const page = await store.list({ prefix, cursor, limit: 1000 });
+    if (page.objects.length) await store.delete(page.objects.map(o => o.key));
+    if (!page.truncated) return;
+    cursor = page.cursor;
+  }
+}
+async function file(req: Request, url: URL, db: Database, store: FileStore | undefined, user: string) {
   const k = coded(url.searchParams.get('k'), 40),
     part = whole(Number(url.searchParams.get('part') ?? 0), 99);
   if (req.method === 'GET') {
     const f = await db
       .prepare('SELECT parts, v FROM files WHERE user = ? AND k = ? AND part = ?')
       .bind(user, k, part)
-      .first<object>();
+      .first<{ parts: number; v: string }>();
     if (!f) throw new Refused(404, 'Not found.');
+    if (store && f.v) {
+      await store.put(fileKey(user, k, part), f.v);
+      await db
+        .prepare("UPDATE files SET v = '' WHERE user = ? AND k = ? AND part = ? AND v = ?")
+        .bind(user, k, part, f.v)
+        .run();
+    } else if (!f.v) {
+      const o = await store?.get(fileKey(user, k, part));
+      if (!o) throw new Refused(404, 'Not found.');
+      f.v = await o.text();
+    }
     return json(f);
   }
   if (req.method === 'DELETE') {
+    const f = await db
+      .prepare('SELECT parts FROM files WHERE user = ? AND k = ?')
+      .bind(user, k)
+      .first<{ parts: number }>();
+    if (store && f) await store.delete(Array.from({ length: f.parts }, (_, i) => fileKey(user, k, i)));
     await db.prepare('DELETE FROM files WHERE user = ? AND k = ?').bind(user, k).run();
     return json({});
   }
@@ -540,9 +577,10 @@ async function file(req: Request, url: URL, db: Database, user: string) {
     .bind(user)
     .first<{ n: number }>();
   if (used!.n + v.length > MAX_FILES) throw new Refused(507, 'There is no more room for receipts in this account.');
+  if (store) await store.put(fileKey(user, k, part), v);
   await db
     .prepare('INSERT OR REPLACE INTO files (user, k, part, parts, size, v) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(user, k, part, parts, v.length, v)
+    .bind(user, k, part, parts, v.length, store ? '' : v)
     .run();
   return json({});
 }

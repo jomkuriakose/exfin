@@ -6,7 +6,7 @@ There are two sets:
 
 | Set | Folder | Tests | Time | What it does |
 |---|---|---|---|---|
-| **Unit tests** | `tests/` | 144 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
+| **Unit tests** | `tests/` | 146 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
 | **Browser tests** | `e2e/` | 229, plus 7 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
 
 ## Run them
@@ -93,11 +93,11 @@ Helpers: `helpers.ts` (common steps such as adding an account), `local.mjs` (the
 
 ## Latest results
 
-Last full run: 15 December 2026, on the version with running totals on the server. The iPhone row is from before that and before one-button Google Drive backup.
+Last full run: 16 December 2026, on the version with receipts in file storage. The iPhone row is from before that and before one-button Google Drive backup.
 
 | Where | Passed | Skipped | Failed |
 |---|---|---|---|
-| Unit tests | 144 | 0 | 0 |
+| Unit tests | 146 | 0 | 0 |
 | Chrome at desktop, Android and iPhone size, and Safari's engine | 229 | 7 | 0 |
 | iPhone 17 simulator (iOS 27.2), real Safari | 53 | 5 | 0 |
 

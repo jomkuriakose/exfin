@@ -5,6 +5,7 @@ import Dexie from 'dexie';
 import { IDBFactory } from 'fake-indexeddb';
 import { expect, vi } from 'vitest';
 import { handle, type Database, type Env, type Statement } from '../server/app';
+import type { FileStore } from '../server/common';
 
 export const ORIGIN = 'https://exfin.test';
 export function makeServer() {
@@ -32,8 +33,26 @@ export function makeServer() {
       }
     },
   };
-  const env: Env = { DB, GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'sec', AUTH_SECRET: 'x'.repeat(40) };
-  return { sql, env, sent: [] as string[], google: { sub: 'g1', email: 'me@example.com', claims: {} as object } };
+  /** A stand-in for Cloudflare R2, which lists keys in order, a page at a time. */
+  const files = new Map<string, string>(),
+    FILES: FileStore = {
+      put: async (k, v) => files.set(k, v),
+      get: async k => (files.has(k) ? { text: async () => files.get(k)! } : null),
+      delete: async k => [k].flat().forEach(x => files.delete(x)),
+      list: async ({ prefix, cursor, limit = 1000 }) => {
+        const keys = [...files.keys()].filter(k => k.startsWith(prefix) && (!cursor || k > cursor)).sort(),
+          page = keys.slice(0, limit);
+        return { objects: page.map(key => ({ key })), truncated: keys.length > limit, cursor: page.at(-1) };
+      },
+    };
+  const env: Env = { DB, FILES, GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'sec', AUTH_SECRET: 'x'.repeat(40) };
+  return {
+    sql,
+    env,
+    files,
+    sent: [] as string[],
+    google: { sub: 'g1', email: 'me@example.com', claims: {} as object },
+  };
 }
 /** The running totals must always be what a full count gives. */
 export const totalsAreRight = ({ sql }: Server) =>
@@ -46,6 +65,22 @@ export const totalsAreRight = ({ sql }: Server) =>
       .all()
       .filter(r => r.entries !== r.counted),
   ).toEqual([]);
+/** Every part the database lists is in the file store, and the store holds nothing else. */
+export const filesAreRight = ({ sql, files }: Server) => {
+  const rows = sql.prepare('SELECT user, k, part, v FROM files').all() as {
+      user: string;
+      k: string;
+      part: number;
+      v: string;
+    }[],
+    key = (r: (typeof rows)[0]) => `${r.user}/${r.k.replace(/\//g, '_').replace(/\+/g, '-')}/${r.part}`;
+  expect([...files.keys()].sort()).toEqual(
+    rows
+      .filter(r => !r.v)
+      .map(key)
+      .sort(),
+  );
+};
 export type Server = ReturnType<typeof makeServer>;
 
 /** A browser's cookies, and nothing else. */
