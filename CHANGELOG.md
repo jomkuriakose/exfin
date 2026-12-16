@@ -4,7 +4,9 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 
 **When you change something:** add a line under **Not released yet**, in words a user would understand. When you publish, replace that heading with the date.
 
-## Not released yet
+## Released 16 December 2026
+
+The Google Drive changes were published on 14 December, the running totals on 16 December.
 
 ### 14 December 2026
 
