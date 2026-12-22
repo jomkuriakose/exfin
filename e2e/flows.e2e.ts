@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import type { Page } from '@playwright/test';
 import {
   addAccount,
   daysAgo,
@@ -194,6 +195,78 @@ test('several payers, friend pays, group, settle, archive', async ({ page }) => 
   await expect(page.getByRole('button', { name: /^Bo/ })).toContainText('£10.00');
   await expect(page.getByText('Archived')).toBeVisible();
 });
+/** The field for a receipt. Phones also offer the camera. */
+const CHOOSE = /^Choose (a photo or PDF|from gallery or files)$/;
+/** A real photo, 3000 by 1500: the left half red, the right half blue. */
+const photo = (page: Page) =>
+  page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    [c.width, c.height] = [3000, 1500];
+    const g = c.getContext('2d')!;
+    g.fillStyle = 'red';
+    g.fillRect(0, 0, 1500, 1500);
+    g.fillStyle = 'blue';
+    g.fillRect(1500, 0, 1500, 1500);
+    return c.toDataURL('image/png').split(',')[1];
+  });
+/** The size of a downloaded picture, and the colours at its left and right edge. */
+const look = (page: Page, base64: string) =>
+  page.evaluate(async b => {
+    const img = new Image();
+    img.src = `data:image/jpeg;base64,${b}`;
+    await img.decode();
+    const c = document.createElement('canvas');
+    [c.width, c.height] = [img.width, img.height];
+    const g = c.getContext('2d')!;
+    g.drawImage(img, 0, 0);
+    const at = (x: number, y: number) => {
+      const [r, , b] = g.getImageData(x, y, 1, 1).data;
+      return r > 200 ? 'red' : b > 200 ? 'blue' : 'other';
+    };
+    return { w: img.width, h: img.height, first: at(3, 3), last: at(img.width - 4, img.height - 4) };
+  }, base64);
+test('receipt: a photo is cropped, turned and made smaller', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Bank', '100');
+  await newTx(page);
+  const d = dlg(page).first();
+  await d.getByLabel('Amount').fill('5');
+  await d.getByRole('button', { name: 'More details' }).click();
+  const file = { name: 'IMG 1.png', mimeType: 'image/png', buffer: Buffer.from(await photo(page), 'base64') };
+  await d.getByLabel(CHOOSE).setInputFiles(file);
+  const crop = page.getByRole('dialog', { name: 'Crop the receipt' });
+  // Cut off the right half: the corner is dragged with a finger or mouse, then moved with the keys.
+  const corner = crop.getByRole('button', { name: /^Bottom right corner/ }),
+    box = (await crop.locator('.crop').boundingBox())!;
+  await corner.hover();
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height - 20, { steps: 5 });
+  await page.mouse.up();
+  await corner.focus();
+  for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowLeft');
+  for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowDown');
+  if (process.env.SHOTS && test.info().project.name !== 'iphone-webkit')
+    await page.screenshot({ path: `${process.env.SHOTS}/crop-${test.info().project.name}.png` });
+  await crop.getByRole('button', { name: 'Turn' }).click();
+  await crop.getByRole('button', { name: 'Use this' }).click();
+  await expect(crop).toBeHidden();
+  await expect(d.getByRole('img', { name: 'Receipt' })).toBeVisible();
+  await expect(d.getByText(/^IMG 1\.jpg, \d+ KB$/)).toBeVisible();
+  await saveTx(page);
+
+  await open(page, 'transactions');
+  await page.locator('main').getByRole('button', { name: /5\.00/ }).first().click();
+  await dlg(page).getByRole('button', { name: 'Show receipt' }).click();
+  await expect(dlg(page).getByRole('img', { name: 'Receipt' })).toBeVisible();
+  const f = await download(page, dlg(page).getByRole('button', { name: 'Download receipt' }));
+  expect(f.name).toBe('IMG 1.jpg');
+  const p = await look(page, readFileSync(f.path).toString('base64'));
+  // Turned: what was as wide as part of the left half is now the height. Only red is left.
+  expect(p.w).toBe(1500);
+  expect(p.h).toBeGreaterThan(700);
+  expect(p.h).toBeLessThan(1500);
+  expect([p.first, p.last]).toEqual(['red', 'red']);
+});
 test('tag split, repeat, receipt', async ({ page }) => {
   await start(page);
   await addAccount(page, 'Bank', '1000');
@@ -211,7 +284,7 @@ test('tag split, repeat, receipt', async ({ page }) => {
   await d.getByLabel('Tag 2 amount').fill('10');
   await d.getByLabel('Repeat').selectOption('month');
   await d.getByRole('button', { name: 'More details' }).click();
-  await d.getByLabel('Receipt').setInputFiles({ name: 'r.png', mimeType: 'image/png', buffer: Buffer.from('png') });
+  await d.getByLabel(CHOOSE).setInputFiles({ name: 'r.png', mimeType: 'image/png', buffer: Buffer.from('png') });
   await saveTx(page);
   await open(page, 'insights');
   await expect(page.locator('main')).toContainText('£20.00');

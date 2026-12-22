@@ -3,6 +3,7 @@
  * @module
  */
 import { useState } from 'react';
+import { ReceiptField } from './Receipt';
 import { ME, type Freq, type ID, type Recurring, type Shared, type Tx, type TxStatus, type TxType } from '../lib/types';
 import { convert, CURRENCIES, fmt, rescale } from '../lib/money';
 import { FREQ_LABEL, today } from '../lib/dates';
@@ -10,12 +11,11 @@ import { applyRules } from '../lib/rules';
 import { receipt } from '../data/actions';
 import { billOut, idOut } from '../lib/sharing';
 import { SharedNote } from './Friends';
-import { change, getData, put, readFile, records, remove, uid } from '../data/store';
+import { change, getData, put, remove, uid } from '../data/store';
 import { recurringTx } from '../lib/planning';
 import {
   AccountSelect,
   Amount,
-  download,
   fail,
   Field,
   go,
@@ -573,36 +573,7 @@ export function TxForm({
             <Field label="Note">
               <textarea rows={2} value={memo} onChange={x => setMemo(x.target.value)} />
             </Field>
-            {attachmentId && !file ? (
-              <div className="row">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    try {
-                      const a = records('attachments').find(x => x.id === attachmentId),
-                        bytes = await readFile(receipt(attachmentId));
-                      if (!a || !bytes) throw new Error('This receipt is missing.');
-                      download(new Blob([bytes], { type: a.mime }), a.name);
-                    } catch (e) {
-                      fail(e);
-                    }
-                  }}
-                >
-                  <Icon n="file" size={16} /> Download receipt
-                </button>
-                <button type="button" onClick={() => setAttachment(undefined)}>
-                  Remove
-                </button>
-              </div>
-            ) : (
-              <Field label="Receipt">
-                <input
-                  type="file"
-                  accept="image/*,application/pdf"
-                  onChange={x => setFile(x.target.files?.[0] ?? null)}
-                />
-              </Field>
-            )}
+            <ReceiptField saved={attachmentId} file={file} onFile={setFile} onRemove={() => setAttachment(undefined)} />
           </>
         )}
         <div className="actions sticky">

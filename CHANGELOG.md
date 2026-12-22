@@ -14,6 +14,7 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 ### 22 December 2026
 
 **Added**
+- Receipts: take a photo with the phone's camera, crop and turn it, and look at it again inside the form. Photos are made much smaller before they are saved, and the place and time added by the camera are left out.
 - Code documentation. Every file and everything it offers to the others has a comment that says what it does, and `npm run docs` turns them into pages you can browse and search.
 
 **Changed**

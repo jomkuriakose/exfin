@@ -50,7 +50,8 @@ File names are inside `src/`.
 
 **Transactions** (`pages/transactions.tsx`, `ui/TxForm.tsx`)
 - Eight types: expense, income, refund, transfer, investment (buy, sell, dividend), shared bill, loan and settlement.
-- Tags, a split of one amount over several tags, a note, a link, a receipt (photo or PDF), and a status: cleared, pending or reconciled.
+- Tags, a split of one amount over several tags, a note, a link, a receipt, and a status: cleared, pending or reconciled.
+- Receipts: take a photo or choose one, or a PDF. Crop and turn a photo before it is saved. ExFin makes it smaller (at most 2,000 pixels, JPEG) and leaves out what the camera adds, such as the place and time. A receipt can be shown inside the form.
 - Transfers between currencies suggest the amount that arrives, from your exchange rate.
 - Tags are suggested from your rules, or from the last transaction with the same description.
 - Search by description, note, tag, person, account, group or amount. Filter by type, account, person, dates, status, tag, or untagged.
@@ -207,6 +208,7 @@ src/
     sharing.ts        Which part of a bill is shared, with whom, and how two changes are merged
     planning.ts       Budgets, forecast, insights, retirement, alerts
     money.ts dates.ts Currencies, amounts, calendar periods
+    photo.ts          Cropping, turning and shrinking a receipt: the sums
     rules.ts          Matching and applying rules
     importers.ts      Bank statement formats, CSV export
   pages/              One file per screen
