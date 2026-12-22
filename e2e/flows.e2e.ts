@@ -450,6 +450,83 @@ test('budget, holding, retirement, rule, tag delete, several at once', async ({ 
   await expect(page.locator('main')).toContainText('Groceries');
   await open(page, 'budgets');
 });
+test('GST: from the form to the totals and the file', async ({ page }) => {
+  await start(page, 'INR');
+  await addAccount(page, 'Bank', '100000');
+  let d = await newTx(page);
+  await d.getByRole('button', { name: 'More details' }).click();
+  await expect(d.getByText('GST', { exact: true })).toHaveCount(0); // off until asked for
+  await page.keyboard.press('Escape');
+  await open(page, 'settings');
+  await page.getByLabel('Keep GST records').click();
+  await expect(page.getByLabel('Keep GST records')).toBeChecked();
+  d = await newTx(page);
+  await d.getByLabel('Amount').fill('1180');
+  await d.getByLabel('Description').fill('Paper');
+  await d.getByRole('button', { name: 'More details' }).click();
+  await d.getByLabel(/Rate in percent/).fill('18');
+  await expect(d.getByText('₹180.00 GST, ₹1,000.00 without')).toBeVisible();
+  await d.getByLabel('Invoice number').fill('INV-7');
+  await d.getByLabel(/Seller’s GST number/).fill('27aapfu0939f1zw');
+  await expect(d.getByText(/not a complete, correct GST number/)).toBeVisible();
+  await d.getByLabel(/Seller’s GST number/).fill('27aapfu0939f1zv');
+  await expect(d.getByText(/not a complete, correct GST number/)).toHaveCount(0);
+  await d.getByLabel(/whose GST I claim/).check();
+  await saveTx(page);
+  d = await newTx(page);
+  await d.getByRole('button', { name: 'Income', exact: true }).click();
+  await d.getByLabel('Amount').fill('5900');
+  await d.getByLabel('Description').fill('Design work');
+  await d.getByRole('button', { name: 'More details' }).click();
+  await d.getByLabel(/Rate in percent/).fill('18');
+  await d.getByLabel(/Between two states/).check();
+  await saveTx(page);
+  await open(page, 'gst');
+  await expect(page.locator('main .hero')).toHaveText('₹720.00');
+  await expect(page.locator('main')).toContainText('IGST ₹900.00');
+  await expect(page.locator('main')).toContainText('CGST ₹90.00, SGST ₹90.00');
+  const f = await download(page, page.getByRole('button', { name: 'Export for a spreadsheet' })),
+    csv = readFileSync(f.path, 'utf8');
+  expect(csv).toContain('Purchase,Paper,INV-7,27AAPFU0939F1ZV,18,1000,90,90,0,1180,Yes');
+  expect(csv).toContain('Sale,Design work,,,18,5000,0,0,900,5900,');
+  // Taking the rate away removes the record.
+  await page.getByRole('button', { name: /Paper/ }).click();
+  await dlg(page)
+    .getByLabel(/Rate in percent/)
+    .fill('');
+  await dlg(page).getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.locator('main .hero')).toHaveText('₹900.00');
+});
+test('investments: prices together, a mix to aim for, a fall; FIRE from the plan', async ({ page }) => {
+  await start(page);
+  await restore(page, sample());
+  await open(page, 'investments');
+  await page.getByRole('button', { name: 'Update prices' }).click();
+  await dlg(page).getByLabel(/^FUND/).fill('200');
+  await dlg(page).getByRole('button', { name: 'Save prices' }).click();
+  await expect(page.locator('main .hero')).toHaveText('£800.00');
+  await expect(page.locator('main')).toContainText(/Return a year.*\+\d+\.\d%/);
+  await page.getByLabel('Fall in percent').fill('50');
+  await expect(page.locator('main')).toContainText('-£400.00');
+  await expect(page.locator('main')).toContainText('100% now, 60% wanted');
+  await page.getByRole('button', { name: 'Change' }).click();
+  await dlg(page).getByLabel('Bond').fill('10');
+  await expect(dlg(page).getByRole('status')).toContainText('Adds up to 70%');
+  await expect(dlg(page).getByRole('button', { name: 'Save mix' })).toBeDisabled();
+  await dlg(page).getByLabel('Cash').fill('30');
+  await dlg(page).getByRole('button', { name: 'Save mix' }).click();
+  await expect(page.locator('main')).toContainText('0% now, 30% wanted');
+  await open(page, 'retirement');
+  await expect(page.locator('main')).toContainText('£750,000.00enough to live from');
+  await page.getByLabel('Part of savings used each year').fill('3');
+  await expect(page.locator('main')).toContainText('£1,000,000.00enough');
+  await page.getByRole('button', { name: 'Save plan' }).click();
+  await page.reload();
+  await expect(page.locator('main')).toContainText('£1,000,000.00enough');
+  await open(page, 'insights');
+  await expect(page.locator('main')).toContainText('How safe you are');
+  await expect(page.locator('main')).toContainText('Where you spend most');
+});
 test('filters, search and bulk delete', async ({ page }) => {
   await start(page);
   await restore(page, sample());

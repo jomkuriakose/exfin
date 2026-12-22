@@ -4,6 +4,7 @@
  * @module
  */
 import type { ColourSet } from './colours';
+import type { Gst } from './gst';
 /** A random ID, made on the device. */
 export type ID = string;
 /** The person using ExFin, in lists of people. */
@@ -74,6 +75,7 @@ export interface Tx {
   memo?: string;
   url?: string;
   attachmentId?: ID;
+  gst?: Gst;
   shared?: Shared;
   recurringId?: ID;
   importKey?: string;
@@ -176,6 +178,10 @@ export interface Holding {
   quantity: number;
   price: number;
   cost: number;
+  /** When it was bought, for the yearly return. */
+  bought?: string;
+  /** The day the price was entered. */
+  priced?: string;
 }
 /** The file itself is stored apart, and read only when needed. */
 export interface Attachment {
@@ -201,6 +207,8 @@ export interface Plan {
   inflationPct: number;
   taxPct: number;
   startSavings?: number;
+  /** The part of the savings to live from each year, for the FIRE target. */
+  withdrawPct?: number;
   events: PlanEvent[];
 }
 /** The person's choices, the same on all of their devices. */
@@ -217,6 +225,10 @@ export interface Settings {
   colours?: ColourSet;
   /** Basic leaves some pages out of the menu. Everything is shown when missing. */
   view?: 'basic' | 'all';
+  /** Keeps GST records: a page, and fields in the form. */
+  gst?: boolean;
+  /** The mix of investments aimed at, in percent. */
+  mix?: Partial<Record<HoldingKind, number>>;
   bigTx: number;
   lowBalance: number;
   plan?: Plan;

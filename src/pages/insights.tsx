@@ -7,7 +7,8 @@ import { type ID, type Period } from '../lib/types';
 import { fmt } from '../lib/money';
 import { balances, inRange, sumLines, tagPath, toBase } from '../lib/ledger';
 import { breakdown, comparable, cumulative, monthlyTrend, movers, worthHistory } from '../lib/planning';
-import { addDays, daysBetween, parse, periodLabel, periodRange, today } from '../lib/dates';
+import { regularPayments, safety, topPlaces } from '../lib/reports';
+import { addDays, daysBetween, fmtDate, FREQ_LABEL, parse, periodLabel, periodRange, today } from '../lib/dates';
 import { Card, Empty, go, Page, Seg, useData, useRoute, Stepper } from '../ui/common';
 import { Bars, ColumnChart, LineChart } from '../ui/charts';
 import { ACCOUNT_TYPES, monthName } from '../ui/TxList';
@@ -45,6 +46,16 @@ export function Insights() {
       worth: worthHistory(d),
     };
   }, [d, kind, period, off, parent]);
+  const safe = useMemo(() => safety(d), [d]),
+    regular = useMemo(() => regularPayments(d), [d]),
+    places = useMemo(
+      () =>
+        topPlaces(
+          d.transactions.filter(t => inRange(t, r)),
+          d,
+        ),
+      [d, r.from, r.to],
+    );
   const days = Math.max(v.then.length, daysBetween(r.from, r.to) + 1),
     diff = v.total - v.before,
     noun = kind === 'expense' ? 'Spent' : 'Received',
@@ -180,6 +191,89 @@ export function Insights() {
           ]}
         />
       </Card>
+      <div className="cols">
+        <Card title="How safe you are">
+          {safe.rate === undefined && safe.lasts === undefined ? (
+            <Empty text="Appears after your first full month." />
+          ) : (
+            <ul className="rows">
+              {safe.rate !== undefined && (
+                <li>
+                  <div>
+                    <span>
+                      {safe.rate >= 0 ? 'You keep' : 'You spend more than you earn, by'}
+                      <small>
+                        of your income, on average over{' '}
+                        {safe.months === 1 ? 'the last full month' : `${safe.months} full months`}
+                      </small>
+                    </span>
+                    <b className={safe.rate >= 0 ? 'num pos' : 'num neg'}>{Math.round(Math.abs(safe.rate) * 100)}%</b>
+                  </div>
+                </li>
+              )}
+              {safe.lasts !== undefined && (
+                <li>
+                  <div>
+                    <span>
+                      Your money would last
+                      <small>
+                        without income, from {fmt(safe.atHand, cur)} in bank, cash and card accounts. Many advisers
+                        suggest 3 to 6 months.
+                      </small>
+                    </span>
+                    <b className="num">
+                      {safe.lasts < 24 ? `${+safe.lasts.toFixed(1)} months` : `${Math.floor(safe.lasts / 12)} years`}
+                    </b>
+                  </div>
+                </li>
+              )}
+            </ul>
+          )}
+        </Card>
+        <Card title="Where you spend most">
+          {places.length ? (
+            <Bars
+              cur={cur}
+              onPick={k => go(`transactions?q=${encodeURIComponent(k)}&from=${r.from}&to=${r.to}`)}
+              rows={places.map(x => ({
+                key: x.name,
+                name: x.name,
+                value: x.amount,
+                pick: true,
+                note: x.times === 1 ? 'once' : `${x.times} times`,
+              }))}
+            />
+          ) : (
+            <Empty text="No spending with a description in this period." />
+          )}
+        </Card>
+      </div>
+      {regular.length > 0 && (
+        <Card title="Payments that keep coming back">
+          <ul className="rows">
+            {regular.slice(0, 10).map(x => (
+              <li key={x.name + x.cur}>
+                <button onClick={() => go(`transactions?q=${encodeURIComponent(x.name)}`)}>
+                  <span>
+                    {x.name}
+                    <small>
+                      {FREQ_LABEL[x.every].toLowerCase()}, last on {fmtDate(x.last)}
+                    </small>
+                  </span>
+                  <span className="tx-amt">
+                    <b className="num">{fmt(x.amount, x.cur)}</b>
+                    <small>{fmt(x.yearly, x.cur)} a year</small>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <small>
+            ExFin noticed these by their description, amount and dates. Ones you already set up as repeating are not
+            listed.
+          </small>
+        </Card>
+      )}
       <div className="cols">
         <Card title="Net worth, last 12 months">
           <LineChart

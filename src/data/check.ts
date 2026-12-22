@@ -39,6 +39,14 @@ const shared = (s: unknown, total: number) =>
   opt(s.groupId, str) &&
   opt(s.inputs, v => obj(v) && Object.values(v).every(num)) &&
   opt(s.items, v => list(v, i => obj(i) && str(i.name) && num(i.amount) && list(i.people, str)));
+const percent = (v: unknown) => num(v) && v >= 0 && v <= 100;
+const gst = (v: unknown) =>
+  obj(v) &&
+  percent(v.rate) &&
+  opt(v.inter, x => typeof x === 'boolean') &&
+  opt(v.claim, x => typeof x === 'boolean') &&
+  opt(v.gstin, str) &&
+  opt(v.invoice, str);
 const bill = (t: unknown): boolean =>
   obj(t) &&
   TX.includes(t.type as string) &&
@@ -52,6 +60,7 @@ const bill = (t: unknown): boolean =>
   opt(t.accountId, str) &&
   opt(t.toAccountId, str) &&
   opt(t.attachmentId, str) &&
+  opt(t.gst, gst) &&
   opt(t.url, v => str(v) && (!v || /^https?:\/\//i.test(v))) &&
   (['shared', 'loan', 'settlement'].includes(t.type as string)
     ? shared(t.shared, t.amount as number)
@@ -85,7 +94,14 @@ const RECORD: Record<string, (r: Rec) => boolean> = {
   rules: r =>
     list(r.filters, f => obj(f) && str(f.field) && str(f.op) && str(f.value)) &&
     list(r.actions, a => obj(a) && str(a.kind) && str(a.value)),
-  holdings: r => str(r.accountId) && str(r.symbol) && num(r.quantity) && num(r.price) && num(r.cost),
+  holdings: r =>
+    str(r.accountId) &&
+    str(r.symbol) &&
+    num(r.quantity) &&
+    num(r.price) &&
+    num(r.cost) &&
+    opt(r.bought, realDate) &&
+    opt(r.priced, realDate),
   attachments: r => str(r.name) && str(r.mime) && str(r.data),
 };
 const PLAN = [
@@ -107,6 +123,8 @@ const SETTING: Record<string, (v: unknown) => boolean> = {
   weekStart: v => int(v) && v >= 0 && v <= 6,
   monthStart: v => int(v) && v >= 1 && v <= 28,
   theme: v => ['auto', 'light', 'dark'].includes(v as string),
+  gst: v => typeof v === 'boolean',
+  mix: v => obj(v) && Object.values(v).every(percent),
   view: v => v === 'basic' || v === 'all',
   colours: v => typeof v === 'string' && Object.hasOwn(COLOURS, v),
   bigTx: num,
@@ -116,6 +134,7 @@ const SETTING: Record<string, (v: unknown) => boolean> = {
     PLAN.every(k => num(v[k])) &&
     (v.lifeExpectancy as number) <= 200 &&
     opt(v.startSavings, num) &&
+    opt(v.withdrawPct, x => num(x) && x > 0 && x <= 100) &&
     list(v.events, e => obj(e) && str(e.name) && num(e.year) && num(e.amount)),
 };
 /** Removes records that are not right and says how many. Settings lose only the wrong fields, so defaults take over. */

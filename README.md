@@ -99,11 +99,12 @@ File names are inside `src/`.
 | **Budgets** | Spending limits or income targets, per week, month or year, for one tag (with its sub-tags) or everything. Can carry over what is left or overspent. Shows how much income is not budgeted yet | `pages/budgets.tsx` |
 | **Repeating** | Daily, weekly, every 2 weeks, monthly, every 3 months, yearly, with an optional end. Added automatically, or with **Add** or **Skip**. Calendar view | `pages/recurring.tsx` |
 | **Forecast** | Expected balance for 30 days to 1 year, the lowest point, and which account will run low | `pages/forecast.tsx` |
-| **Insights** | By week, month or year: breakdown by tag with drill-down, comparison with the same point last period, biggest changes, 12-month trend, net worth, where assets are | `pages/insights.tsx`, `ui/charts.tsx` |
-| **Investments** | Holdings with quantity, price and cost; gain or loss; allocation. You type the prices | `pages/investments.tsx` |
-| **Retirement** | Projects savings year by year in today's money, with tax, return, inflation and one-off costs. Says if the money runs out | `pages/retirement.tsx` |
+| **Insights** | By week, month or year: breakdown by tag with drill-down, comparison with the same point last period, biggest changes, 12-month trend, net worth, where assets are. Share of income kept, how long the money would last, top payees, payments that keep coming back | `pages/insights.tsx`, `lib/reports.ts`, `ui/charts.tsx` |
+| **Investments** | Holdings with quantity, price and cost; gain or loss; allocation. Yearly return, dividends, what a fall would cost, distance from a chosen mix. You type the prices, all at once if you like | `pages/investments.tsx`, `lib/invest.ts` |
+| **Retirement** | Projects savings year by year in today's money, with tax, return, inflation and one-off costs. Says if the money runs out. FIRE: the amount that is enough, and the age you reach it | `pages/retirement.tsx`, `lib/fire.ts` |
+| **GST** | Off until turned on in Settings. Rate, invoice and GST number on incomes, expenses and refunds; totals for a month, quarter or April to March; CSV. Records only: it files nothing | `pages/gst.tsx`, `lib/gst.ts` |
 
-The calculations behind these are in `lib/planning.ts`.
+The other calculations are in `lib/planning.ts`. None of this is financial or tax advice, and the pages say so.
 
 ### Data, backup and safety
 
@@ -223,6 +224,7 @@ src/
     sharing.ts        Which part of a bill is shared, with whom, and how two changes are merged
     planning.ts       Budgets, forecast, insights, retirement, alerts
     money.ts dates.ts Currencies, amounts, calendar periods
+    reports.ts fire.ts invest.ts gst.ts   The figures behind Insights, FIRE, Investments and GST
     features.ts       What the basic view leaves out
     trip.ts pdf.ts    A trip as a report and web page; writing a PDF file
     colours.ts        The four sets of colours. styles.css holds the same values

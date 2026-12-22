@@ -22,6 +22,10 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 - Version, in Settings: which version you have, and a button to look for a newer one.
 - Trips: a group with dates and a budget for all of you. Shows what is left, what each day cost, and what your own part went to. Friends who share the trip in ExFin see the dates and budget too. A group you already have can be made a trip.
 - A copy of a trip or group for people without ExFin, as a PDF or as a web page in one file. It has all bills, everyone's part and who pays whom, but none of your accounts, tags, notes or receipts.
+- Insights: how much of your income you keep, how long your money would last, where you spend most, and payments that keep coming back, such as subscriptions, with their cost in a year.
+- Retirement: when you could stop working (FIRE). Shows the amount that is enough, at what age you reach it, and how spending less, spending more or saving more changes that.
+- Investments: the return in a year, dividends, the largest holding, what a fall in prices would cost, and how far you are from the mix you aim for. All prices can be updated together.
+- GST records for businesses in India, if you turn them on in Settings: rate, invoice and GST number on incomes and expenses, totals for a month, quarter or financial year, and a file for your accountant.
 - An animation while ExFin opens or fetches your data, shown only if that takes a moment.
 
 **Fixed**

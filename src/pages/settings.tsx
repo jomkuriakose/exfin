@@ -175,6 +175,16 @@ export function SettingsPage({ install, update }: { install: (() => void) | null
           time.
         </small>
       </Card>
+      <Card title="GST">
+        <label className="check">
+          <input type="checkbox" checked={!!s.gst} onChange={e => void set({ gst: e.target.checked })} /> Keep GST
+          records
+        </label>
+        <small>
+          For businesses in India. Adds GST fields to incomes and expenses, and a page with the totals for each month,
+          quarter or financial year.
+        </small>
+      </Card>
       <NetworkCard />
       <VersionCard update={update} />
       <Card title="Appearance">

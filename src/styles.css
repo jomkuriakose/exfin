@@ -1644,3 +1644,47 @@ form.stack {
 .offline span {
   min-width: 0;
 }
+
+/* ---------- GST and other tables of figures ---------- */
+.gst {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin: 0;
+  padding: 12px 14px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.gst legend {
+  font-weight: 600;
+  padding: 0 6px;
+}
+.scroll {
+  overflow-x: auto;
+}
+.figures {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 8px;
+}
+.figures th,
+.figures td {
+  padding: 8px 0 8px 12px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  border-top: 1px solid var(--line);
+}
+.figures th {
+  border: 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+.figures th:first-child,
+.figures td:first-child {
+  text-align: left;
+  padding-left: 0;
+}
+.figures .sum td {
+  font-weight: 650;
+}

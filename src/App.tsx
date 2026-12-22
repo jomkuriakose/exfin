@@ -25,6 +25,7 @@ import { Accounts } from './pages/accounts';
 import { BackupPage } from './pages/backup';
 import { Budgets } from './pages/budgets';
 import { Forecast } from './pages/forecast';
+import { GstPage } from './pages/gst';
 import { Home } from './pages/home';
 import { ImportPage } from './pages/import';
 import { Insights } from './pages/insights';
@@ -51,6 +52,7 @@ const NAV: [string, string, string][] = [
   ['forecast', 'Forecast', 'trend'],
   ['investments', 'Investments', 'coins'],
   ['retirement', 'Retirement', 'target'],
+  ['gst', 'GST', 'budget'],
   ['rules', 'Rules', 'bolt'],
   ['tags', 'Tags', 'tag'],
   ['import', 'Import and export', 'file'],
@@ -185,6 +187,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
     accounts: <Accounts key={key} />,
     shared: <SharedPage key={key} />,
     budgets: <Budgets />,
+    gst: <GstPage />,
     insights: <Insights key={key} />,
     recurring: <RecurringPage />,
     forecast: <Forecast />,

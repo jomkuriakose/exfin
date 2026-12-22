@@ -7,11 +7,95 @@ import { type Plan } from '../lib/types';
 import { fmt } from '../lib/money';
 import { balances, toBase } from '../lib/ledger';
 import { project } from '../lib/planning';
+import { fire, WITHDRAW } from '../lib/fire';
 import { Amount, Card, fail, Field, Icon, Page, toast, useData } from '../ui/common';
-import { LineChart } from '../ui/charts';
+import { LineChart, Meter } from '../ui/charts';
 import { Num } from '../ui/SplitEditor';
 import { update } from '../data/store';
 
+/** When work becomes a choice. */
+function FireCard({
+  p,
+  savings,
+  cur,
+  change,
+}: {
+  p: Plan;
+  savings: number;
+  cur: string;
+  change: (pct: number) => void;
+}) {
+  const f = fire(p, savings),
+    at = (age?: number) => (age === undefined ? 'not within your plan' : `at age ${age}`),
+    rate = p.withdrawPct ?? WITHDRAW;
+  return (
+    <Card title="Financial independence (FIRE)">
+      <p className="muted">{f.age === undefined ? 'With this plan you do not reach' : `At age ${f.age} you reach`}</p>
+      <p className="hero">{fmt(f.target, cur)}</p>
+      <p className="muted">enough to live from without working, in today’s money</p>
+      <Meter pct={Math.min(1, f.progress)} label={`${Math.floor(f.progress * 100)}% of the target saved`} />
+      <small>{Math.floor(Math.min(1, f.progress) * 100)}% saved so far</small>
+      <ul className="rows">
+        <li>
+          <div>
+            <span>
+              Spending 30% less after work <small>{fmt(f.lean.target, cur)} is enough</small>
+            </span>
+            <b>{at(f.lean.age)}</b>
+          </div>
+        </li>
+        <li>
+          <div>
+            <span>
+              Spending half as much again <small>{fmt(f.fat.target, cur)} is enough</small>
+            </span>
+            <b>{at(f.fat.age)}</b>
+          </div>
+        </li>
+        <li>
+          <div>
+            <span>
+              Saving another tenth of your income{' '}
+              <small>
+                {f.saving >= 0
+                  ? `You save ${fmt(f.saving, cur)} a year now`
+                  : `You spend ${fmt(-f.saving, cur)} a year more than you earn`}
+              </small>
+            </span>
+            <b>{at(f.faster)}</b>
+          </div>
+        </li>
+        <li>
+          <div>
+            <span>
+              Saving nothing more from today{' '}
+              <small>
+                {savings >= f.coast
+                  ? `Your savings alone would grow to the target by age ${p.retireAge}`
+                  : `Possible once you have this much today, to stop at ${p.retireAge}`}
+              </small>
+            </span>
+            <b className="num">{fmt(f.coast, cur)}</b>
+          </div>
+        </li>
+      </ul>
+      <div className="field">
+        <span>Part of your savings you live from each year</span>
+        <Num
+          label="Part of savings used each year"
+          suffix="%"
+          value={rate}
+          onChange={v => v > 0 && v <= 100 && change(v)}
+        />
+        <small>
+          4% comes from studies of the United States over 30 years. For a longer time, or higher inflation, people often
+          choose 3% to 3.5%.
+        </small>
+      </div>
+      <small>Steady returns are assumed. This is a calculation, not financial advice.</small>
+    </Card>
+  );
+}
 /** The Retirement page. */
 export function Retirement() {
   const d = useData(),
@@ -63,6 +147,9 @@ export function Retirement() {
           />
           <small>A simple projection with steady returns, not financial advice. Real markets vary.</small>
         </Card>
+      )}
+      {full && (
+        <FireCard p={full} savings={p.startSavings ?? savings} cur={cur} change={withdrawPct => upd({ withdrawPct })} />
       )}
       <Card title="Your plan">
         <form

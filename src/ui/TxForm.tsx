@@ -2,7 +2,8 @@
  * Adding and changing transactions, one at a time or several at once.
  * @module
  */
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { canGst, goodGstin, RATES, taxIn, type Gst } from '../lib/gst';
 import { showsType } from '../lib/features';
 import { ReceiptField } from './Receipt';
 import { ME, type Freq, type ID, type Recurring, type Shared, type Tx, type TxStatus, type TxType } from '../lib/types';
@@ -108,6 +109,7 @@ export function TxForm({
   const [memo, setMemo] = useState(src?.memo ?? ''),
     [url, setUrl] = useState(src?.url ?? '');
   const [action, setAction] = useState(src?.action ?? 'buy');
+  const [gst, setGst] = useState<Gst | undefined>(src?.gst);
   const [file, setFile] = useState<File | null>(null),
     [attachmentId, setAttachment] = useState(src?.attachmentId);
   const [freq, setFreq] = useState<Freq | ''>(recurring?.freq ?? ''),
@@ -138,7 +140,7 @@ export function TxForm({
   /** Choosing an account in another currency would change the bill for everyone. */
   const sameMoney = share ? (id: ID) => d.accounts.find(a => a.id === id)?.currency === tx!.currency : undefined;
   const [tried, setTried] = useState(false),
-    [more, setMore] = useState(!!(memo || url || attachmentId || status !== 'cleared')),
+    [more, setMore] = useState(!!(memo || url || attachmentId || gst || status !== 'cleared')),
     [busy, setBusy] = useState(false);
 
   const usesAccount = type === 'shared' ? split.payers.includes(ME) : iou ? from === ME || to === ME : true;
@@ -260,6 +262,7 @@ export function TxForm({
           memo: memo.trim() || undefined,
           url: url || undefined,
           attachmentId: att,
+          gst: canGst(type) && gst ? { ...gst, claim: (type !== 'income' && gst.claim) || undefined } : undefined,
           recurringId: tx?.recurringId,
           importKey: tx?.importKey,
           ...(type === 'transfer' && { toAccountId, toAmount: cross ? (toAmount ?? suggested!) : total }),
@@ -574,6 +577,9 @@ export function TxForm({
             <Field label="Note">
               <textarea rows={2} value={memo} onChange={x => setMemo(x.target.value)} />
             </Field>
+            {(d.settings.gst || gst) && canGst(type) && (
+              <GstFields gst={gst} set={setGst} sale={type === 'income'} total={total} cur={cur} />
+            )}
             <ReceiptField saved={attachmentId} file={file} onFile={setFile} onRemove={() => setAttachment(undefined)} />
           </>
         )}
@@ -600,6 +606,97 @@ export function TxForm({
         </div>
       </form>
     </Sheet>
+  );
+}
+/** The GST in the amount, and what a return asks for besides. */
+function GstFields({
+  gst,
+  set,
+  sale,
+  total,
+  cur,
+}: {
+  gst?: Gst;
+  set: (g?: Gst) => void;
+  sale: boolean;
+  total: number;
+  cur: string;
+}) {
+  const tax = gst ? taxIn(total, gst.rate) : 0,
+    list = useId();
+  return (
+    <fieldset className="gst">
+      <legend>GST</legend>
+      <div className="grid2">
+        <Field
+          label="Rate in percent"
+          hint={gst ? `${fmt(tax, cur)} GST, ${fmt(total - tax, cur)} without` : 'Empty: no GST'}
+        >
+          <input
+            inputMode="decimal"
+            list={list}
+            defaultValue={gst?.rate}
+            onChange={e => {
+              const t = e.target.value.trim().replace(',', '.'),
+                rate = Number(t);
+              set(t && rate >= 0 && rate <= 100 ? { claim: !sale || undefined, ...gst, rate } : undefined);
+            }}
+          />
+        </Field>
+        <datalist id={list}>
+          {RATES.map(r => (
+            <option key={r} value={r} />
+          ))}
+        </datalist>
+        {gst && (
+          <Field label="Invoice number">
+            <input
+              value={gst.invoice ?? ''}
+              maxLength={40}
+              onChange={e => set({ ...gst, invoice: e.target.value || undefined })}
+            />
+          </Field>
+        )}
+      </div>
+      {gst && (
+        <>
+          <Field
+            label={sale ? 'Customer’s GST number (optional)' : 'Seller’s GST number (optional)'}
+            error={
+              gst.gstin && !goodGstin(gst.gstin)
+                ? 'This is not a complete, correct GST number. You can still save.'
+                : undefined
+            }
+          >
+            <input
+              value={gst.gstin ?? ''}
+              maxLength={15}
+              autoCapitalize="characters"
+              autoComplete="off"
+              onChange={e => set({ ...gst, gstin: e.target.value.toUpperCase().replace(/\s/g, '') || undefined })}
+            />
+          </Field>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={!!gst.inter}
+              onChange={e => set({ ...gst, inter: e.target.checked || undefined })}
+            />{' '}
+            Between two states (IGST)
+          </label>
+          {!sale && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={!!gst.claim}
+                onChange={e => set({ ...gst, claim: e.target.checked || undefined })}
+              />{' '}
+              Business purchase whose GST I claim
+            </label>
+          )}
+        </>
+      )}
+    </fieldset>
   );
 }
 function PersonField({ label, value, set, other }: { label: string; value?: ID; set: (id?: ID) => void; other?: ID }) {

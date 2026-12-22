@@ -311,6 +311,7 @@ test('basic view: hides the advanced pages and brings them back, without losing 
 }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Start' }).click();
+  await expect(page.getByRole('heading', { name: 'Welcome to ExFin' })).toBeVisible();
   await addAccount(page, 'Bank', '10');
   const menu = async () => {
     if (isMobile) await open(page, 'more');
