@@ -11,6 +11,11 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 **Changed**
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
+### 22 December 2026
+
+**Fixed**
+- When Google had ended ExFin's access to your Drive, the Backup page still said Connected. It now says that access has ended and backups have stopped, with a Connect again button. The reminder on the other pages also says that backups have stopped.
+
 ## Released 16 December 2026
 
 The Google Drive changes were published on 14 December, the running totals on 16 December.

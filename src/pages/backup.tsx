@@ -25,7 +25,8 @@ const when = (t: number | string) =>
 export function BackupPage() {
   const l = useStore().device,
     cid = drive.clientIdNow(l),
-    hasToken = drive.connected(l);
+    hasToken = drive.connected(l),
+    ended = drive.ended(l);
   const [files, setFiles] = useState<drive.DriveFile[] | null>(null),
     [busy, setBusy] = useState(''),
     [open, setOpen] = useState<{ blob: Blob; label: string } | null>(null),
@@ -91,28 +92,40 @@ export function BackupPage() {
           </>
         ) : (
           <>
+            {ended && (
+              <div className="note">
+                <p role="alert">
+                  Google access has ended, so nothing is being backed up
+                  {l.driveEmail ? ` to ${l.driveEmail}` : ''}. Backups already in your Drive are still there.
+                </p>
+              </div>
+            )}
             <p>
-              {l.driveEmail ? `Connected as ${l.driveEmail}. ` : 'Connected. '}
+              {ended ? '' : l.driveEmail ? `Connected as ${l.driveEmail}. ` : 'Connected. '}
               {last ? `Last backup ${when(last.at)}, ${size(last.size)}.` : 'No backup yet.'}
             </p>
             <div className="row wrap">
-              <button
-                className="primary"
-                disabled={!!busy}
-                onClick={() =>
-                  withWords(() =>
-                    hasToken
-                      ? void task('backup', async () => {
+              {ended ? (
+                <button className="primary" onClick={() => drive.signIn('connect').catch(fail)}>
+                  Connect again
+                </button>
+              ) : (
+                <button
+                  className="primary"
+                  disabled={!!busy}
+                  onClick={() =>
+                    withWords(
+                      () =>
+                        void task('backup', async () => {
                           await drive.backupNow();
                           toast('Backed up to Google Drive.');
-                        })
-                      : void drive.signIn('backup').catch(fail),
-                  )
-                }
-              >
-                {busy === 'backup' ? 'Backing up…' : 'Back up now'}
-              </button>
-              {!hasToken && <button onClick={() => drive.signIn('connect').catch(fail)}>Show backups</button>}
+                        }),
+                    )
+                  }
+                >
+                  {busy === 'backup' ? 'Backing up…' : 'Back up now'}
+                </button>
+              )}
               <button
                 onClick={() =>
                   void task('off', async () => {
@@ -128,7 +141,7 @@ export function BackupPage() {
             <Field
               label="Back up automatically"
               hint={
-                l.driveRefresh
+                l.driveRefresh || !cid
                   ? 'Runs by itself whenever ExFin is open and a backup is due.'
                   : 'Runs while ExFin is open. Google access lasts about an hour, so ExFin may ask you to tap once when a backup is due.'
               }

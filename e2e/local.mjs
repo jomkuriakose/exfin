@@ -36,6 +36,7 @@ createServer(async (req, res) => {
       drive = { access_token: 'tok', expires_in: 3599 };
     res.setHeader('Content-Type', 'application/json');
     if (ask.get('refresh_token') === 'lasting') return res.end(JSON.stringify(drive));
+    if (ask.get('refresh_token') === 'ended') return res.writeHead(400).end(JSON.stringify({ error: 'invalid_grant' }));
     if (who?.scope.includes('drive'))
       return res.end(JSON.stringify({ ...drive, refresh_token: 'lasting', scope: who.scope }));
     if (!who) return res.writeHead(400).end();

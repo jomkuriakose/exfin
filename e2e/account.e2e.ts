@@ -255,4 +255,47 @@ test.describe('Google Drive after signing in', () => {
     await expect(page.getByText('backup is due')).toHaveCount(0);
     await expect(page.getByText('Keep an encrypted backup')).toHaveCount(0);
   });
+  test('Google Drive: when Google ends the access, ExFin says so and connects again', async ({ page }) => {
+    const files = await fakeGoogle(page),
+      renew = '**/api/auth/drive/renew',
+      // Google ends access after 7 days while its side is in Testing. The real server passes on the refusal.
+      weekLater = async () => {
+        await page.route(renew, r => r.continue({ postData: JSON.stringify({ refresh: 'ended' }) }));
+        await page.addInitScript(() => {
+          const now = Date.now;
+          Date.now = () => now() + 8 * 864e5;
+        });
+        await page.reload();
+      };
+    await firstDevice(page, someone());
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect.poll(() => files.length).toBe(1);
+    await expect(page.getByText('Connected as test@example.com')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Connect again' })).toHaveCount(0);
+
+    // On the Backup page, with nothing new to back up.
+    await open(page, 'backup');
+    await weekLater();
+    await expect(page.getByText('Google access has ended, so nothing is being backed up')).toBeVisible();
+    await expect(page.getByText('Connected as')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Back up now' })).toHaveCount(0);
+    await page.unroute(renew);
+    await page.getByRole('button', { name: 'Connect again' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByText('Connected as test@example.com')).toBeVisible();
+    await expect(page.getByText('Google access has ended')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Restore', exact: true })).toHaveCount(1);
+
+    // On any other page, once a backup is due.
+    await addAccount(page, 'Cash', '8');
+    await weekLater();
+    await expect(page.getByText('Google Drive backups have stopped.')).toBeVisible();
+    const before = files.length;
+    await page.unroute(renew);
+    await page.getByRole('button', { name: 'Connect again' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect.poll(() => files.length).toBe(before + 1);
+    await expect(page.getByText('Google Drive backups have stopped')).toHaveCount(0);
+  });
 });

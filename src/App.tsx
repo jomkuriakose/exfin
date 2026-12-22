@@ -322,7 +322,9 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
             )}
           {due && words && page !== 'backup' && (
             <div className="banner">
-              <span>Your Google Drive backup is due.</span>
+              <span>
+                {drive.ended(data.device) ? 'Google Drive backups have stopped.' : 'Your Google Drive backup is due.'}
+              </span>
               <button
                 onClick={() =>
                   void drive
@@ -338,7 +340,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
                     .catch(fail)
                 }
               >
-                Back up
+                {drive.ended(data.device) ? 'Connect again' : 'Back up'}
               </button>
               <button className="link" onClick={() => setDue(false)}>
                 Later

@@ -606,7 +606,7 @@ No new redirect address or secret is needed.
 - A backup holds everything: accounts, transactions, shared bills, budgets, rules, settings and receipts. Connections with friends are not in it: they come back when you sign in. The Google connection and app lock stay on the device.
 - Restoring **replaces** what is on the device. One restore can be undone.
 - It is a safety copy. To keep two phones in step, sign in on both. If you are signed in, restoring changes your other devices too.
-- Automatic backups run only while ExFin is open. Google access lasts about an hour, so ExFin may show a banner asking you to tap when a backup is due.
+- Automatic backups run only while ExFin is open. With your own Google ID, access lasts only about an hour at a time. If Google ends the access, the Backup page says so and shows **Connect again**. On other pages, a banner says so when the next backup is due.
 - The first backup asks you to save your 12 recovery words. Without them, nobody can open a backup on another device.
 - If you make new words, earlier backups still open with the earlier ones. If someone has seen those, make a new backup and delete the earlier backups.
 - Clearing the browser's site data deletes ExFin's data on that device. Keep backups.

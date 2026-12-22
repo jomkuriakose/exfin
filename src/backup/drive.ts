@@ -33,6 +33,8 @@ export const redirectUri = () => new URL('./', location.origin + location.pathna
 const fresh = (t?: Token) => (t && t.expires > Date.now() + 60_000 ? t.value : null);
 /** Whether Drive can be used without sending the person to Google. */
 export const connected = (device: Record<string, any>) => !!device.driveRefresh || !!fresh(device.token);
+/** Drive was connected, but Google no longer lets ExFin in. Nothing is backed up until the person connects again. */
+export const ended = (device: Record<string, any>) => !!device.driveConnected && !connected(device);
 interface Access {
   value: string;
   seconds: number;
