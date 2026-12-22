@@ -1,0 +1,201 @@
+/**
+ * For whoever runs the server. Shows figures only: the server knows no names, addresses or amounts.
+ * @module
+ */
+import { useEffect, useState } from 'react';
+import { fmtDate } from '../lib/dates';
+import { api } from '../sync/api';
+import { Card, Confirm, count, fail, Field, Page, toast } from '../ui/common';
+import { Meter } from '../ui/charts';
+
+interface Account {
+  id: string;
+  created: number;
+  seen: number | null;
+  entries: number;
+  devices: number;
+  files: number;
+  blocked: boolean;
+  me: boolean;
+}
+interface Overview {
+  closed?: string;
+  full: boolean;
+  accounts: number;
+  most: number;
+  week: number;
+  month: number;
+  entries: number;
+  shared: number;
+  spaces: number;
+  files: number;
+  size?: number;
+  list: Account[];
+}
+/** What the free plan of Cloudflare D1 holds in one database. */
+const DATABASE = 500e6;
+const mb = (n: number) => (n < 1e5 ? `${Math.ceil(n / 1000)} KB` : `${(n / 1e6).toFixed(1)} MB`);
+const day = (t: number) =>
+  fmtDate(new Date(t).toISOString().slice(0, 10), { day: 'numeric', month: 'short', year: 'numeric' });
+
+/** The admin page. The server checks who may see it. */
+export function AdminPage() {
+  const [d, setD] = useState<Overview | null>(null),
+    [err, setErr] = useState(''),
+    [text, setText] = useState(''),
+    [close, setClose] = useState(false),
+    [pause, setPause] = useState<Account | null>(null);
+  const load = () =>
+    api<Overview>('GET', '/admin').then(
+      r => (setD(r), setErr('')),
+      e => setErr((e as { status?: number }).status === 404 ? 'This page is for whoever runs this server.' : e.message),
+    );
+  useEffect(() => void load(), []);
+  if (!d)
+    return (
+      <Page title="This server">
+        <p role="status">{err || 'Loading…'}</p>
+      </Page>
+    );
+  const save = async (closed: string | null, full: boolean, done: string) => {
+    try {
+      await api('PUT', '/admin', { closed, full });
+      toast(done);
+      await load();
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const block = async (a: Account, blocked: boolean) => {
+    await api('PUT', '/admin/account', { id: a.id, blocked: blocked ? 1 : 0 });
+    toast(blocked ? 'Account paused.' : 'Account works again.');
+    await load();
+  };
+  const figure = (name: string, value: string, note?: string) => (
+    <li>
+      <div>
+        <span>
+          {name}
+          {note && <small>{note}</small>}
+        </span>
+        <b className="num">{value}</b>
+      </div>
+    </li>
+  );
+  return (
+    <Page title="This server">
+      <Card title="Maintenance">
+        <p role="status">
+          {d.closed === undefined
+            ? 'The server is open.'
+            : 'The server is closed. Nobody can sync, sign in or share, except you. ExFin goes on working on each device, and changes are sent when you open it again.'}
+        </p>
+        {d.closed === undefined ? (
+          <form
+            onSubmit={e => {
+              e.preventDefault();
+              setClose(true);
+            }}
+          >
+            <Field label="Message for everyone (optional)">
+              <input value={text} maxLength={300} placeholder="Back at 6 pm" onChange={e => setText(e.target.value)} />
+            </Field>
+            <div className="actions">
+              <button className="danger">Close the server</button>
+            </div>
+          </form>
+        ) : (
+          <>
+            {d.closed && <p>Your message: {d.closed}</p>}
+            <div className="row">
+              <button className="primary" onClick={() => void save(null, d.full, 'The server is open.')}>
+                Open the server
+              </button>
+            </div>
+          </>
+        )}
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={!d.full}
+            onChange={e =>
+              void save(
+                d.closed ?? null,
+                !e.target.checked,
+                e.target.checked ? 'New accounts are welcome.' : 'No new accounts.',
+              )
+            }
+          />{' '}
+          Let new people create accounts
+        </label>
+      </Card>
+      <Card title="Use">
+        <ul className="rows">
+          {figure('Accounts', `${d.accounts} of ${d.most}`)}
+          {figure('Used in the last 7 days', String(d.week))}
+          {figure('Used in the last 30 days', String(d.month))}
+          {figure('Encrypted records', (d.entries + d.shared).toLocaleString(), `${count(d.spaces, 'shared space')}`)}
+          {figure('Receipts', mb(d.files))}
+          {d.size !== undefined && figure('Database', mb(d.size), `of ${mb(DATABASE)} on Cloudflare’s free plan`)}
+        </ul>
+        {d.size !== undefined && (
+          <Meter
+            pct={d.size / DATABASE}
+            label={`${Math.round((d.size / DATABASE) * 100)}% of the free plan’s database`}
+          />
+        )}
+        <small>
+          Requests and bandwidth are in Cloudflare’s dashboard, under Workers & Pages, exfin, Metrics. The free plan
+          allows 100,000 requests a day to the server part.
+        </small>
+      </Card>
+      <Card title="Accounts">
+        <ul className="rows">
+          {d.list.map(a => (
+            <li key={a.id}>
+              <div>
+                <span>
+                  {a.id.slice(0, 8)}
+                  {a.me && ' (you)'}
+                  {a.blocked && ' (paused)'}
+                  <small>
+                    {count(a.entries, 'encrypted record')}, {mb(a.files)} of receipts, {count(a.devices, 'device')},
+                    since {day(a.created)}
+                    {a.seen !== null && `, last used ${day(a.seen)}`}
+                  </small>
+                </span>
+                {!a.me && (
+                  <button onClick={() => (a.blocked ? void block(a, false).catch(fail) : setPause(a))}>
+                    {a.blocked ? 'Resume' : 'Pause'}
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+        <small>
+          The server does not know who these people are. Someone who asks for help finds their account number on their
+          Account page.
+        </small>
+      </Card>
+      {close && (
+        <Confirm
+          title="Close the server?"
+          text="Syncing, signing in and sharing stop for everyone but you until you open it again. ExFin goes on working on each device, and nothing is lost."
+          label="Close the server"
+          onClose={() => setClose(false)}
+          onYes={() => save(text.trim(), d.full, 'The server is closed.')}
+        />
+      )}
+      {pause && (
+        <Confirm
+          title={`Pause account ${pause.id.slice(0, 8)}?`}
+          text="It can no longer sync or share. Nothing is deleted, the person keeps everything on their devices, and you can undo this."
+          label="Pause account"
+          onClose={() => setPause(null)}
+          onYes={() => block(pause, true)}
+        />
+      )}
+    </Page>
+  );
+}

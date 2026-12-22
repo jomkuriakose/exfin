@@ -4,6 +4,8 @@
  * @module
  */
 import { coded, newKeys, PAGE, Refused, whole, type Database, type FileStore, type Statement } from './common';
+import { admin, serverState } from './admin';
+import { limit } from './limit';
 import { emptySpaces, sharing } from './sharing';
 export type { Database, Statement };
 
@@ -17,6 +19,8 @@ export interface Env {
   /** Long and random. Scrambles Google IDs, so a stolen database does not say who has an account. */
   AUTH_SECRET?: string;
   MAX_USERS?: string;
+  /** Who may open the admin page: Google addresses, with commas between them. */
+  ADMIN_EMAILS?: string;
   /** Tests only, and ignored unless ExFin runs on this computer. */
   GOOGLE_STANDIN?: string;
 }
@@ -27,10 +31,15 @@ interface Session {
   created: number;
   seen: number;
   email: string | null;
+  /** Paused by whoever runs the server. */
+  blocked: number;
+  /** The message, during maintenance. */
+  closed: string | null;
 }
 
 const DAY = 864e5,
   SESSION = 90 * DAY,
+  HISTORY = 180 * DAY,
   FRESH = 10 * 60_000,
   MAX_BODY = 2_000_000,
   MAX_RECORD = 350_000,
@@ -81,6 +90,14 @@ const emailHash = (env: Env, address: string) => {
   if (host === 'gmail.com') box = box.replace(/\+.*/, '').replace(/\./g, '');
   return keyedHash(env.AUTH_SECRET!, `email/${box}@${host}`);
 };
+const people = (env: Env) => Number(env.MAX_USERS || 100);
+/** Whether this session is of someone who runs the server. Google confirmed the address, and the device has the key. */
+async function runsServer(env: Env, me: Session) {
+  if (!me.email || !me.joined) return false;
+  for (const a of (env.ADMIN_EMAILS ?? '').split(','))
+    if (a.includes('@') && (await emailHash(env, a)) === me.email) return true;
+  return false;
+}
 const isLocal = (u: URL) => u.hostname === 'localhost' || u.hostname === '127.0.0.1';
 /** Browsers accept a `__Host-` cookie only over HTTPS, which this computer's own address does not have. */
 const cookieName = (u: URL, n: string) => (u.protocol === 'https:' ? `__Host-exfin-${n}` : `exfin-${n}`);
@@ -125,7 +142,13 @@ export async function handle(req: Request, env: Env): Promise<Response> {
   try {
     if (!env.DB || !env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || (env.AUTH_SECRET ?? '').length < 32)
       return path === '/me' ? json({ ready: false }) : json({ error: 'Login is not set up on this server.' }, 503);
-    const db = env.DB;
+    const db = env.DB,
+      address = req.headers.get('CF-Connecting-IP');
+    // Before anything that costs a database request. Tests on this computer all come from one address.
+    if (address && !isLocal(url)) {
+      limit('address', address);
+      if (path.startsWith('/auth/')) limit('login', address);
+    }
     if (at === 'GET /auth/google') return startSignIn(url, env);
     if (at === 'GET /auth/drive') return startDrive(url, env);
     if (at === 'GET /auth/callback') return driveReturn(req, url) ?? (await finishSignIn(req, url, env, db));
@@ -137,6 +160,7 @@ export async function handle(req: Request, env: Env): Promise<Response> {
     if (at === 'POST /auth/drive/renew') return await renewDrive(url, env, await body(req));
 
     const me = await session(req, url, db);
+    if (me) limit('account', me.user);
     if (at === 'GET /me') {
       const email = readCookie(req, url, 'email'),
         user =
@@ -149,6 +173,8 @@ export async function handle(req: Request, env: Env): Promise<Response> {
           fresh: !!me && Date.now() - me.created < FRESH - 2 * 60_000,
           account: !!user?.proof,
           email: (me && email && decodeURIComponent(email)) || undefined,
+          closed: (me ? me.closed : (await serverState(db)).closed) ?? undefined,
+          admin: (!!me && (await runsServer(env, me))) || undefined,
         },
         200,
         email ? [cookie(url, 'email', '', 0)] : [],
@@ -157,8 +183,18 @@ export async function handle(req: Request, env: Env): Promise<Response> {
     if (!me) throw new Refused(401, 'Sign in again.');
 
     if (at === 'POST /auth/signout') {
-      await db.prepare('DELETE FROM sessions WHERE id = ?').bind(me.id).run();
+      await db.batch([
+        endLogin(db, me.user, me.id, 'out'),
+        db.prepare('DELETE FROM sessions WHERE id = ?').bind(me.id),
+      ]);
       return json({}, 200, [cookie(url, 'session', '', 0)]);
+    }
+    // Leaving and deleting always work, and so does the admin page: it is where this is ended.
+    const runs = me.closed !== null || path.startsWith('/admin') ? await runsServer(env, me) : false;
+    if (at !== 'DELETE /account') {
+      if (me.closed !== null && !runs) throw new Refused(503, `ExFin’s server is being worked on. ${me.closed}`.trim());
+      if (me.blocked)
+        throw new Refused(423, 'This account was paused by whoever runs this server. Your data stays on this device.');
     }
     if (at === 'GET /account') {
       const u = await db.prepare('SELECT lock FROM users WHERE id = ?').bind(me.user).first<{ lock: string | null }>();
@@ -175,7 +211,7 @@ export async function handle(req: Request, env: Env): Promise<Response> {
         .bind(lock, proof, me.user)
         .first();
       if (!made) throw new Refused(409, 'This account is already in use on another device.');
-      await db.prepare('UPDATE sessions SET joined = 1, name = ? WHERE id = ?').bind(name, me.id).run();
+      await db.batch(joinIn(db, me.id, name));
       return json({});
     }
     if (at === 'POST /account/join') {
@@ -184,7 +220,7 @@ export async function handle(req: Request, env: Env): Promise<Response> {
         name = coded(b.name, 1000);
       const ok = await db.prepare('SELECT id FROM users WHERE id = ? AND proof = ?').bind(me.user, proof).first();
       if (!ok) throw new Refused(403, 'This device does not have the key to the account.');
-      await db.prepare('UPDATE sessions SET joined = 1, name = ? WHERE id = ?').bind(name, me.id).run();
+      await db.batch(joinIn(db, me.id, name));
       return json({});
     }
     // A device was lost: a new account key. Every other device is signed out, and what the old key opens is deleted.
@@ -204,6 +240,13 @@ export async function handle(req: Request, env: Env): Promise<Response> {
           db
             .prepare('UPDATE users SET lock = ?, proof = ?, entries = 0 WHERE id = ? AND proof = ? RETURNING id')
             .bind(lock, proof, me.user, was),
+          // Names of devices are locked with the old key.
+          db.prepare(`UPDATE logins SET name = NULL WHERE user = ?1 AND ${now}`).bind(me.user, proof),
+          db
+            .prepare(
+              `UPDATE logins SET ended = ?4, how = 'key' WHERE user = ?1 AND id <> ?3 AND ended IS NULL AND ${now}`,
+            )
+            .bind(me.user, proof, me.id, Date.now()),
           db.prepare(`DELETE FROM sessions WHERE user = ?1 AND id <> ?3 AND ${now}`).bind(me.user, proof, me.id),
           db.prepare(`DELETE FROM records WHERE user = ?1 AND ${now}`).bind(me.user, proof),
           db.prepare(`DELETE FROM files WHERE user = ?1 AND ${now}`).bind(me.user, proof),
@@ -219,6 +262,7 @@ export async function handle(req: Request, env: Env): Promise<Response> {
         .bind(name, me.id, me.user, proof)
         .first();
       if (!done) throw new Refused(403, 'The account’s key was changed on another device.');
+      await db.prepare('UPDATE logins SET joined = 1, name = ? WHERE id = ?').bind(name, me.id).run();
       return json({});
     }
     // Possible without the key, for someone who has lost their words. It reveals nothing.
@@ -227,7 +271,7 @@ export async function handle(req: Request, env: Env): Promise<Response> {
       // First: if this is cut off, the device can still ask again.
       await removeFiles(env.FILES, `${me.user}/`);
       await db.batch(
-        ['files', 'records', 'sessions']
+        ['files', 'records', 'logins', 'sessions']
           .map(t => db.prepare(`DELETE FROM ${t} WHERE user = ?`).bind(me.user))
           .concat(
             db.prepare('DELETE FROM invites WHERE user = ?').bind(me.user),
@@ -259,8 +303,25 @@ export async function handle(req: Request, env: Env): Promise<Response> {
     }
     if (at === 'DELETE /devices') {
       const id = url.searchParams.get('id') ?? '';
-      await db.prepare('DELETE FROM sessions WHERE id = ? AND user = ?').bind(id, me.user).run();
+      await db.batch([
+        endLogin(db, me.user, id, 'removed'),
+        db.prepare('DELETE FROM sessions WHERE id = ? AND user = ?').bind(id, me.user),
+      ]);
       return json({});
+    }
+    if (at === 'GET /logins') {
+      const { results } = await db
+        .prepare(
+          `SELECT id, name, at, joined, ended, how, (SELECT seen FROM sessions WHERE id = logins.id) AS seen
+           FROM logins WHERE user = ? ORDER BY at DESC LIMIT 50`,
+        )
+        .bind(me.user)
+        .all<object>();
+      return json({ logins: results, here: me.id });
+    }
+    if (path.startsWith('/admin')) {
+      const r = runs && (await admin(at, () => body(req), me.user, db, people(env)));
+      if (r) return json(r);
     }
     if (at === 'POST /sync') return json(await sync(db, me, await body(req)));
     const shared = await sharing(
@@ -349,8 +410,9 @@ async function finishSignIn(req: Request, url: URL, env: Env, db: Database) {
     now = Date.now();
   let user = await db.prepare('SELECT id FROM users WHERE google = ?').bind(hash).first<{ id: string }>();
   if (!user) {
+    if ((await serverState(db)).full) return problem('full');
     const n = await db.prepare('SELECT count(*) AS n FROM users').first<{ n: number }>();
-    if ((n?.n ?? 0) >= Number(env.MAX_USERS || 100)) return problem('full');
+    if ((n?.n ?? 0) >= people(env)) return problem('full');
     await db
       .prepare('INSERT INTO users (id, google, created) VALUES (?, ?, ?) ON CONFLICT (google) DO NOTHING')
       .bind(crypto.randomUUID(), hash, now)
@@ -364,12 +426,22 @@ async function finishSignIn(req: Request, url: URL, env: Env, db: Database) {
       : null;
   // Signing in again on the same device replaces its earlier session.
   const old = readCookie(req, url, 'session'),
+    was = old ? await sha256(old) : '',
+    id = crypto.randomUUID(),
     token = random();
   await db.batch([
-    db.prepare('DELETE FROM sessions WHERE hash = ? OR seen < ?').bind(old ? await sha256(old) : '', now - SESSION),
+    db
+      .prepare(
+        `UPDATE logins SET ended = ?1, how = 'again'
+         WHERE id = (SELECT id FROM sessions WHERE hash = ?2) AND ended IS NULL`,
+      )
+      .bind(now, was),
+    db.prepare('DELETE FROM logins WHERE user = ? AND at < ?').bind(user.id, now - HISTORY),
+    db.prepare('INSERT INTO logins (id, user, at) VALUES (?, ?, ?)').bind(id, user.id, now),
+    db.prepare('DELETE FROM sessions WHERE hash = ? OR seen < ?').bind(was, now - SESSION),
     db
       .prepare('INSERT INTO sessions (id, hash, user, created, seen, email) VALUES (?, ?, ?, ?, ?, ?)')
-      .bind(crypto.randomUUID(), await sha256(token), user.id, now, now, confirmed),
+      .bind(id, await sha256(token), user.id, now, now, confirmed),
   ]);
   // The address is not stored here. The device picks it up once, and keeps it encrypted.
   const email = typeof who.email === 'string' ? encodeURIComponent(who.email.slice(0, 320)) : '';
@@ -447,12 +519,25 @@ async function askGoogle(url: URL, env: Env, ask: Record<string, string>) {
   };
 }
 
+/** Notes in the history that a sign-in is over. */
+const endLogin = (db: Database, user: string, id: string, how: string) =>
+  db
+    .prepare('UPDATE logins SET ended = ?, how = ? WHERE id = ? AND user = ? AND ended IS NULL')
+    .bind(Date.now(), how, id, user);
+/** The device has shown that it holds the account's key. */
+const joinIn = (db: Database, id: string, name: string) =>
+  ['sessions', 'logins'].map(t => db.prepare(`UPDATE ${t} SET joined = 1, name = ? WHERE id = ?`).bind(name, id));
+
 async function session(req: Request, url: URL, db: Database): Promise<Session | null> {
   const token = readCookie(req, url, 'session');
   if (!token) return null;
   const now = Date.now(),
     s = await db
-      .prepare('SELECT id, user, joined, created, seen, email FROM sessions WHERE hash = ?')
+      .prepare(
+        `SELECT s.id, s.user, s.joined, s.created, s.seen, s.email, u.blocked,
+           (SELECT v FROM state WHERE k = 'closed') AS closed
+         FROM sessions s JOIN users u ON u.id = s.user WHERE s.hash = ?`,
+      )
       .bind(await sha256(token))
       .first<Session>();
   if (!s || s.seen < now - SESSION) return null;

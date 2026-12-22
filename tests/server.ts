@@ -10,7 +10,7 @@ import type { FileStore } from '../server/common';
 export const ORIGIN = 'https://exfin.test';
 export function makeServer() {
   const sql = new DatabaseSync(':memory:');
-  for (const f of ['0001_accounts', '0002_sharing', '0003_new_keys', '0004_totals'])
+  for (const f of ['0001_accounts', '0002_sharing', '0003_new_keys', '0004_totals', '0005_admin'])
     sql.exec(readFileSync(`migrations/${f}.sql`, 'utf8'));
   const prepare = (q: string, args: any[] = []): Statement & { now(): any[] } => ({
     bind: (...a) => prepare(q, a),
@@ -45,7 +45,14 @@ export function makeServer() {
         return { objects: page.map(key => ({ key })), truncated: keys.length > limit, cursor: page.at(-1) };
       },
     };
-  const env: Env = { DB, FILES, GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'sec', AUTH_SECRET: 'x'.repeat(40) };
+  const env: Env = {
+    DB,
+    FILES,
+    GOOGLE_CLIENT_ID: 'cid',
+    GOOGLE_CLIENT_SECRET: 'sec',
+    AUTH_SECRET: 'x'.repeat(40),
+    ADMIN_EMAILS: 'boss@example.com, me2@example.com',
+  };
   return {
     sql,
     env,

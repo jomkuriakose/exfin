@@ -235,6 +235,8 @@ src/
   ui/                 Shared parts: forms, split editor, charts, dialogs, Back button, lock and crash screens
 server/               The server
   app.ts              Google sign-in, devices, encrypted records
+  admin.ts            The admin page: figures, maintenance, pausing an account
+  limit.ts            Holds back too many requests
   sharing.ts          Invitations, connections and shared bills
   common.ts           Parts both use
 functions/api/        Connects server/ to Cloudflare Pages
@@ -421,6 +423,8 @@ One function answers everything under `/api`. The app itself is plain files. ExF
 |---|---|
 | `users` | Scrambled Google ID, the account key locked with the words, a hash that proves a device has the key, and how many records there are |
 | `sessions` | Signed-in devices: hash of the cookie, encrypted device name, scrambled email address, when last used |
+| `logins` | Sign-in history of the last 180 days: encrypted device name, when, whether the device had the key, how it ended |
+| `state` | Maintenance message, and whether new accounts are allowed |
 | `records` | Encrypted records |
 | `files` | Which parts of each receipt there are, and their size. The encrypted receipts themselves are in R2 file storage (bucket `exfin-files`, never public), or here if the server has none |
 | `invites` | Open invitations: scrambled address of the friend, encrypted contents, end date |
@@ -432,9 +436,10 @@ Someone holding a copy can count records, see their rough size, when devices wer
 | Requests (after `/api`) | For |
 |---|---|
 | `GET /auth/google`, `GET /auth/callback`, `POST /auth/signout` | Google sign-in and sign-out |
-| `GET /me` | Whether login is set up, and who is signed in |
+| `GET /me` | Whether login is set up, who is signed in, and the maintenance message |
 | `GET`, `POST`, `DELETE /account`; `POST /account/join`, `POST /account/key`, `PUT /account/lock` | Set up, join, change the key or words, delete |
-| `GET`, `DELETE /devices` | List devices, sign one out |
+| `GET`, `DELETE /devices`; `GET /logins` | List devices, sign one out; sign-in history |
+| `GET`, `PUT /admin`; `PUT /admin/account` | The admin page |
 | `POST /sync`; `GET`, `PUT`, `DELETE /file` | Records and receipts |
 | `GET`, `POST`, `DELETE /invites`; `POST /invites/accept`; `DELETE /links` | Connecting with a friend, and stopping |
 | `POST /spaces`; `POST`, `DELETE /spaces/members`; `POST /spaces/key`; `POST /pubs` | Who shares what, and their keys |
@@ -454,10 +459,19 @@ Someone holding a copy can count records, see their rough size, when devices wer
 | Accounts on this server | 100 (`MAX_USERS`) |
 | Records, and receipts, per account | 100,000 records, about 225 MB of receipts |
 | People you can connect to | 200 |
+| Requests | 600 a minute per account, 1,500 per internet address, and 30 for signing in |
 | Open invitations | 20, each for 7 days |
 | Spaces per person, and from any one friend | 500, and 100 |
 | People in a space who use ExFin | 20 |
 | Shared bills in a space | 50,000 |
+
+Request counts are kept in memory for a minute and never stored (`server/limit.ts`). Cloudflare runs several copies of the server at once, so they are rough. They stop a faulty or greedy program. Large attacks are Cloudflare's job: its free plan includes protection against them, and the app's own files cost nothing to serve. If the free plan's 100,000 requests a day are used up, syncing stops until midnight UTC. ExFin goes on working on every device.
+
+**The admin page** (`pages/admin.tsx`, `server/admin.ts`) is for whoever runs the server: open it from **Account > Manage the server**. The variable `ADMIN_EMAILS` says who that is. Google must have confirmed the address, and the device must hold the account's key. It shows:
+- how many accounts, devices, records and megabytes there are, and days of last use. No names, addresses, amounts or exact times, because the server doesn't know the first three;
+- **Close the server**, for maintenance. Everyone else gets your message when they sync or sign in. Changes wait on their devices. Google Drive backups go on;
+- whether new people can create accounts;
+- **Pause** for one account. People find their account number on their Account page. Nothing is deleted.
 
 Cloudflare's free plan allows 500 MB for the whole database and 10 GB of R2 file storage. Receipts go to file storage, so the database holds little more than records. Receipts saved before 16 December are moved there the first time a device fetches them.
 
@@ -606,6 +620,12 @@ Once, after creating the project and before publishing. Everything here fits Clo
    Never put these in a file in the project. Don't replace `AUTH_SECRET` later: existing accounts would no longer be found, and each person would have to start a new one from a device that still has their data.
 
 Then publish. At most 100 people can create an account; set a `MAX_USERS` variable to change that.
+
+To use the admin page, store your Google address the same way. For more than one, put commas between them. It takes effect the next time you publish.
+
+   ```bash
+   npx wrangler@4.173.1 pages secret put ADMIN_EMAILS --project-name exfin
+   ```
 
 ## Connect Google Drive
 

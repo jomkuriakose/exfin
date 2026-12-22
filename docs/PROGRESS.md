@@ -11,7 +11,7 @@ The features asked for on 22 December 2026, in the order they are being built. E
 | 5 | Basic and advanced modes, working offline, sync settings, version and updates | Done |
 | 6 | Trips for a group, as PDF and as a copy to share outside ExFin | Done |
 | 7 | More insights, FIRE planning, investment analysis, GST | Done |
-| 8 | Login history, limits on requests, maintenance switch, admin page | |
+| 8 | Login history, limits on requests, maintenance switch, admin page | Done |
 | 9 | Privacy and "where is my data" pages, hosting with Docker | |
 | 10 | Everything tested again on the web, Android and iOS | |
 

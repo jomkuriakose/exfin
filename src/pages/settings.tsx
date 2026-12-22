@@ -11,6 +11,7 @@ import { fmtDate } from '../lib/dates';
 import { missingRates } from '../lib/ledger';
 import * as drive from '../backup/drive';
 import { Amount, Card, Confirm, count, fail, Field, Icon, Page, Seg, toast } from '../ui/common';
+import { startOver } from '../ui/history';
 import { Num } from '../ui/SplitEditor';
 import { network, setNetwork, type Network } from '../data/network';
 import { showsAll } from '../lib/features';
@@ -269,8 +270,7 @@ export function SettingsPage({ install, update }: { install: (() => void) | null
           onYes={async () => {
             await signOut().catch(() => {});
             await drive.eraseDevice();
-            location.hash = '/home';
-            location.reload();
+            await startOver('home');
           }}
         />
       )}

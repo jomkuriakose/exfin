@@ -18,9 +18,10 @@ export class ServerError extends Error {
 /**
  * Sends a request to ExFin's server.
  * @param path without /api
+ * @param wait whether to try once more after a minute, if the server is asked too much
  * @throws Offline or ServerError
  */
-export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function api<T>(method: string, path: string, body?: unknown, wait = true): Promise<T> {
   if (network() === 'offline') throw new Offline(CHOSE_OFFLINE);
   let res: Response;
   try {
@@ -33,6 +34,11 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
     });
   } catch {
     throw new Offline('Could not reach ExFin’s server.');
+  }
+  // Only a first sync with very many receipts could get here. Waiting once is better than starting over.
+  if (res.status === 429 && wait && !path.startsWith('/auth')) {
+    await new Promise(r => setTimeout(r, 60_000));
+    return api(method, path, body, false);
   }
   // A host without the server part answers with a page.
   const reply = res.headers.get('Content-Type')?.includes('json') ? await res.json().catch(() => null) : null;
@@ -51,6 +57,10 @@ export interface Me {
   email?: string;
   /** Signed in with Google in the last few minutes. */
   fresh?: boolean;
+  /** The message, while the server is closed for maintenance. */
+  closed?: string;
+  /** Runs this server. */
+  admin?: boolean;
 }
 /** Asks the server who is signed in. Also works on a host without the server part. */
 export const whoAmI = () =>

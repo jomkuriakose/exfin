@@ -11,17 +11,20 @@ import {
   createAccount,
   deleteAccount,
   devices,
+  logins,
   joinWithWords,
   rejoin,
   signOut,
   signOutDevice,
   wasMine,
   type Device,
+  type Login,
 } from '../sync/account';
 import { signIn as connectDrive } from '../backup/drive';
 import { syncNow, useSync } from '../sync/engine';
 import { changeAccountKey } from '../sync/newkey';
 import { Card, Confirm, count, fail, Field, go, Page, Sheet, toast, useRoute } from '../ui/common';
+import { startOver } from '../ui/history';
 import { WordsSheet } from '../ui/Words';
 
 const PROBLEM: Record<string, string> = {
@@ -30,13 +33,11 @@ const PROBLEM: Record<string, string> = {
   google: 'Google did not confirm the sign-in. Try again.',
   full: 'This ExFin is not taking new accounts.',
 };
+const when = (t: number) =>
+  new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const ago = (t: number) => {
   const m = Math.round((Date.now() - t) / 60_000);
-  return m < 2
-    ? 'just now'
-    : m < 60
-      ? `${m} minutes ago`
-      : new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  return m < 2 ? 'just now' : m < 60 ? `${m} minutes ago` : when(t);
 };
 
 /** The Account page. */
@@ -98,6 +99,7 @@ export function AccountPage() {
         </Card>
       ) : !me.user ? (
         <Card title="Sign in">
+          {me.closed !== undefined && <Closed text={me.closed} />}
           <p>
             Sign in on each of your devices to keep them in step. Everything is encrypted on this device before it is
             sent, so ExFin’s server and Google can’t read it.
@@ -128,6 +130,75 @@ export function AccountPage() {
         <p>{sync.is === 'working' ? 'Starting…' : 'Checking…'}</p>
       )}
     </Page>
+  );
+}
+/** The server is closed for a while. */
+const Closed = ({ text }: { text: string }) => (
+  <p className="err" role="status">
+    ExFin’s server is being worked on, so signing in and syncing have to wait. {text} Everything on this device works as
+    usual.
+  </p>
+);
+const HOW = {
+  out: 'signed out',
+  removed: 'signed out from another device',
+  key: 'signed out when the key was changed',
+  again: 'signed in again later',
+};
+/** Who signed in to the account, and when. */
+function LoginHistory() {
+  const [list, setList] = useState<Login[] | null>(null),
+    [err, setErr] = useState('');
+  const strange = list?.some(l => !l.joined);
+  return (
+    <Card title="Sign-in history">
+      {!list ? (
+        <>
+          <p>Every sign-in to your account in the last 180 days.</p>
+          {err && (
+            <p className="err" role="alert">
+              {err}
+            </p>
+          )}
+          <div className="row">
+            <button onClick={() => void logins().then(setList, e => setErr((e as Error).message))}>Show</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <ul className="rows">
+            {list.map(l => (
+              <li key={l.id}>
+                <div>
+                  <span>
+                    {l.joined ? l.name : 'Signed in with Google only'}
+                    <small>
+                      {when(l.at)}
+                      {l.here
+                        ? ', this device'
+                        : l.how
+                          ? `, ${HOW[l.how]}`
+                          : l.seen
+                            ? `, last used ${ago(l.seen)}`
+                            : ', ended'}
+                    </small>
+                    {!l.joined && !l.here && (
+                      <small className="neg">Did not enter your recovery words, so could not read anything</small>
+                    )}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <small>
+            {strange
+              ? 'If a sign-in was not you, change your Google password. If someone may also know your recovery words, choose I lost a device above.'
+              : 'Not you? Choose I lost a device above, and change your Google password.'}{' '}
+            Device names are encrypted, and ExFin does not record places or addresses.
+          </small>
+        </>
+      )}
+    </Card>
   );
 }
 function NewAccount({ me, busy, create }: { me: Me; busy: boolean; create: () => void }) {
@@ -212,8 +283,7 @@ function Join({ me }: { me: Me }) {
             setErr('');
             try {
               await joinWithWords(me, typed, keep === 'add');
-              location.hash = '/home';
-              location.reload();
+              await startOver('home');
             } catch (x) {
               setErr((x as Error).message);
               setBusy(false);
@@ -260,7 +330,7 @@ function Join({ me }: { me: Me }) {
               type="button"
               onClick={() =>
                 void signOut()
-                  .then(() => location.reload())
+                  .then(() => startOver())
                   .catch(fail)
               }
             >
@@ -280,11 +350,11 @@ function Join({ me }: { me: Me }) {
           </button>
         </div>
       </Card>
-      {lost && <DeleteAccount onClose={() => setLost(false)} done={() => location.reload()} />}
+      {lost && <DeleteAccount onClose={() => setLost(false)} done={() => startOver()} />}
     </>
   );
 }
-function DeleteAccount({ onClose, done }: { onClose: () => void; done: () => void }) {
+function DeleteAccount({ onClose, done }: { onClose: () => void; done: () => unknown }) {
   const [again, setAgain] = useState(false);
   return again ? (
     <Confirm
@@ -309,7 +379,7 @@ function DeleteAccount({ onClose, done }: { onClose: () => void; done: () => voi
           return;
         }
         toast('Account deleted. Your data is still on this device.');
-        done();
+        await done();
       }}
     />
   );
@@ -338,8 +408,7 @@ function LostDevice({ onClose }: { onClose: () => void }) {
         use={changeAccountKey}
         onClose={onClose}
         onDone={() => {
-          location.hash = '/account?changed=1';
-          location.reload();
+          void startOver('account?changed=1');
         }}
       />
     );
@@ -386,11 +455,13 @@ function SignedIn() {
     [asked, setAsked] = useState(false), // from the press on, before the sync itself has begun
     busy = asked || s.is === 'working',
     [list, setList] = useState<Device[] | null>(null),
+    [me, setMe] = useState<Me | null>(null),
     [out, setOut] = useState<Device | null>(null),
     [lost, setLost] = useState(false),
     changed = new URLSearchParams(useRoute().query).has('changed'),
     [del, setDel] = useState(false);
   const load = () => devices().then(setList, () => setList(null));
+  useEffect(() => void whoAmI().then(setMe, () => {}), []);
   useEffect(() => void load(), [s.at]);
   return (
     <Page title="Account">
@@ -417,6 +488,7 @@ function SignedIn() {
       )}
       <Card title="Signed in">
         <p>{d.device.email ? `Google account: ${d.device.email}` : 'Signed in with Google.'}</p>
+        {me?.user && <small>Account number {me.user.slice(0, 8)}, in case whoever runs this server asks for it</small>}
         <p role="status">
           {busy
             ? 'Syncing…'
@@ -470,6 +542,15 @@ function SignedIn() {
           </ul>
           <div className="row">
             <button onClick={() => setLost(true)}>I lost a device</button>
+          </div>
+        </Card>
+      )}
+      {list && <LoginHistory />}
+      {me?.admin && (
+        <Card title="This server">
+          <p>You run this ExFin server. See how much it is used, or close it while you work on it.</p>
+          <div className="row">
+            <button onClick={() => go('admin')}>Manage the server</button>
           </div>
         </Card>
       )}

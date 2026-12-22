@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import type { Browser, Page } from '@playwright/test';
 import { addAccount, dlg, expect, fakeGoogle, newTx, noDrive, open, saveTx, start, takeWords, test } from './helpers';
 
@@ -398,4 +399,87 @@ test.describe('Google Drive after signing in', () => {
     await expect.poll(() => files.length).toBe(before + 1);
     await expect(page.getByText('Google Drive backups have stopped')).toHaveCount(0);
   });
+});
+
+test('login: own data here, words lost: the account can be deleted and started again', async ({ page, browser }) => {
+  const email = someone(),
+    other = await another(browser);
+  await firstDevice(page, email);
+  await start(other, 'GBP', SITE);
+  await open(other, 'account');
+  await google(other, email);
+  await other.getByRole('button', { name: 'Delete this account' }).click();
+  await dlg(other).getByRole('button', { name: 'Delete account' }).click();
+  // In Chrome the page used to go on showing the deleted account.
+  await google(other, email);
+  await expect(other.getByText(/This account is new/)).toBeVisible();
+});
+/** @alone: it closes the server, which all other tests use. */
+test('admin: figures without names, closing the server, pausing an account @alone', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  test.skip(test.info().project.name === 'android-device', 'Needs a second, separate browser.');
+  const boss = await another(browser),
+    email = someone();
+  // One address for every project, so the account may be there already from an earlier one.
+  await start(boss, 'GBP', SITE);
+  await open(boss, 'account');
+  await google(boss, 'admin@example.com');
+  const old = boss.getByRole('button', { name: 'Delete this account' });
+  await expect(old.or(boss.getByText('This account is new'))).toBeVisible();
+  if (await old.isVisible()) {
+    await old.click();
+    await dlg(boss).getByRole('button', { name: 'Delete account' }).click();
+    await google(boss, 'admin@example.com');
+  }
+  await boss.getByRole('button', { name: 'Save words and turn on' }).click();
+  await takeWords(boss);
+  await noDrive(boss);
+  await open(boss, 'account');
+  await firstDevice(page, email);
+  await expect(page.getByRole('button', { name: 'Manage the server' })).toHaveCount(0);
+  const number = (await page.getByText(/^Account number/).textContent())!.match(/number (\w{8})/)![1];
+  await page.getByRole('button', { name: 'Show', exact: true }).click();
+  await expect(page.getByText(/, this device$/)).toBeVisible();
+  await open(page, 'admin');
+  await expect(page.getByText('This page is for whoever runs this server.')).toBeVisible();
+
+  await boss.getByRole('button', { name: 'Manage the server' }).click();
+  await expect(boss.getByText('The server is open.')).toBeVisible();
+  await expect(boss.locator('main')).toContainText(number);
+  await expect(boss.locator('main')).not.toContainText('@');
+  expect((await new AxeBuilder({ page: boss }).analyze()).violations.map(v => v.id)).toEqual([]);
+  if (process.env.SHOTS)
+    await boss.screenshot({ path: `${process.env.SHOTS}/${test.info().project.name}-admin.png`, fullPage: true });
+  try {
+    await boss.getByLabel(/Message for everyone/).fill('Back at 6 pm.');
+    await boss.getByRole('button', { name: 'Close the server' }).click();
+    await dlg(boss).getByRole('button', { name: 'Close the server' }).click();
+    await expect(boss.getByText('Your message: Back at 6 pm.')).toBeVisible();
+    // Everything on the device goes on, and the change waits.
+    await addAccount(page, 'Cash', '5');
+    await open(page, 'account');
+    await page.getByRole('button', { name: 'Sync now' }).click();
+    await expect(page.getByText(/server is being worked on\. Back at 6 pm\./)).toBeVisible();
+    const guest = await another(browser);
+    await guest.goto(`${SITE}/#/account`);
+    await expect(guest.getByText(/Everything on this device works as usual/)).toBeVisible();
+    await guest.context().close();
+  } finally {
+    await boss.getByRole('button', { name: 'Open the server' }).click();
+  }
+  await expect(boss.getByText('The server is open.').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Sync now' }).click();
+  await expect(page.getByText(/Up to date/)).toBeVisible();
+
+  const row = boss.getByRole('listitem').filter({ hasText: number });
+  await row.getByRole('button', { name: 'Pause' }).click();
+  await dlg(boss).getByRole('button', { name: 'Pause account' }).click();
+  await expect(row).toContainText('(paused)');
+  await page.getByRole('button', { name: 'Sync now' }).click();
+  await expect(page.getByText(/This account was paused/)).toBeVisible();
+  await row.getByRole('button', { name: 'Resume' }).click();
+  await expect(row).not.toContainText('(paused)');
+  await page.getByRole('button', { name: 'Sync now' }).click();
+  await expect(page.getByText(/Up to date/)).toBeVisible();
+  await boss.context().close();
 });

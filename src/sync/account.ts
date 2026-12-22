@@ -118,6 +118,36 @@ export async function devices(): Promise<Device[]> {
     })),
   );
 }
+/** One sign-in to the account, from the last half year. */
+export interface Login {
+  id: string;
+  name: string;
+  at: number;
+  /** Entered the recovery words, or had the key already. Without it, nothing could be read. */
+  joined: boolean;
+  /** When it was last used, if it is still signed in. */
+  seen?: number;
+  ended?: number;
+  how?: 'out' | 'removed' | 'key' | 'again';
+  here: boolean;
+}
+/** Every sign-in to the account, newest first. */
+export async function logins(): Promise<Login[]> {
+  type Row = { [K in keyof Login]: Login[K] | null };
+  const r = await api<{ logins: Row[]; here: string }>('GET', '/logins');
+  return Promise.all(
+    r.logins.map(async l => ({
+      id: l.id!,
+      name: l.name ? await openText(l.name).catch(() => 'A device') : 'A device',
+      at: l.at!,
+      joined: !!l.joined,
+      seen: l.seen ?? undefined,
+      ended: l.ended ?? undefined,
+      how: l.how ?? undefined,
+      here: l.id === r.here,
+    })),
+  );
+}
 /** Signs another device out. It keeps the data it has. */
 export const signOutDevice = (id: string) => api('DELETE', `/devices?id=${encodeURIComponent(id)}`);
 /** Data stays on this device. It can sign in again later without the words. */

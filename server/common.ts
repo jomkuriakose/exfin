@@ -18,7 +18,7 @@ export interface Database {
   /** Prepares a request. */
   prepare(sql: string): Statement;
   /** Runs several requests as one: all succeed, or nothing changes. */
-  batch(s: Statement[]): Promise<{ results: any[] }[]>;
+  batch(s: Statement[]): Promise<{ results: any[]; meta?: { size_after?: number } }[]>;
 }
 /** A file from the store. */
 export interface StoredFile {

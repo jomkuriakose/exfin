@@ -20,6 +20,7 @@ interface Entry {
 const SPARE = 3;
 let entries: Entry[] = [],
   own = false,
+  leaving = false,
   next: (() => void) | null = null;
 
 const push = (e: Entry) => history.pushState({ dialog: e.id, n: ++e.depth }, '');
@@ -47,7 +48,7 @@ addEventListener('popstate', () => {
   setTimeout(settle);
 });
 function settle() {
-  if (own) return;
+  if (own || leaving) return;
   let n = 0;
   if (history.state?.dialog === entries.at(-1)?.id) while (entries.at(-1)?.closed) n += entries.pop()!.depth;
   else entries = entries.filter(e => !e.closed); // someone moved to another page with the dialog open
@@ -94,4 +95,20 @@ export function go(to: string, replace = false) {
   if (!entries.length && !own) return move();
   next = move;
   setTimeout(settle);
+}
+/**
+ * Loads ExFin again, from any dialog. A dialog that closes meanwhile would step back in the history, and that makes
+ * the browser forget the loading, so from here on none does.
+ * @param to the page to open, or the same one
+ * @returns never finishes: the page is on its way out
+ */
+export function startOver(to?: string): Promise<never> {
+  const move = () => {
+    leaving = true;
+    if (to) location.hash = `/${to}`;
+    location.reload();
+  };
+  if (own) next = move;
+  else move();
+  return new Promise<never>(() => {});
 }

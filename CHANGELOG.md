@@ -26,6 +26,10 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 - Retirement: when you could stop working (FIRE). Shows the amount that is enough, at what age you reach it, and how spending less, spending more or saving more changes that.
 - Investments: the return in a year, dividends, the largest holding, what a fall in prices would cost, and how far you are from the mix you aim for. All prices can be updated together.
 - GST records for businesses in India, if you turn them on in Settings: rate, invoice and GST number on incomes and expenses, totals for a month, quarter or financial year, and a file for your accountant.
+- Sign-in history on the Account page: every sign-in in the last 180 days, also ones that did not get past the recovery words. Device names are encrypted, and no places or addresses are kept.
+- For whoever runs the server: a page with how much it is used, a switch to close it for maintenance with a message, a switch for new accounts, and pausing an account. It shows no names, addresses or amounts.
+- Fixed: after deleting an account from the Add this device screen, the page could go on showing it.
+- The server refuses anyone who sends far more requests than ExFin needs.
 - An animation while ExFin opens or fetches your data, shown only if that takes a moment.
 
 **Fixed**

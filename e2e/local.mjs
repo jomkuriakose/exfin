@@ -61,6 +61,7 @@ const bind = {
   GOOGLE_CLIENT_ID: 'local',
   GOOGLE_CLIENT_SECRET: 'local',
   AUTH_SECRET: 'only-for-this-computer-'.repeat(2),
+  ADMIN_EMAILS: 'admin@example.com',
   GOOGLE_STANDIN: 'http://localhost:5196',
 };
 const child = spawn(

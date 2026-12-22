@@ -21,6 +21,7 @@ import { AccountPage, Fetching } from './pages/account';
 import { JoinPage } from './ui/Friends';
 import { secretIn } from './sync/share';
 import { AboutPage } from './pages/about';
+import { AdminPage } from './pages/admin';
 import { Accounts } from './pages/accounts';
 import { BackupPage } from './pages/backup';
 import { Budgets } from './pages/budgets';
@@ -188,6 +189,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
     shared: <SharedPage key={key} />,
     budgets: <Budgets />,
     gst: <GstPage />,
+    admin: <AdminPage />,
     insights: <Insights key={key} />,
     recurring: <RecurringPage />,
     forecast: <Forecast />,
