@@ -1,3 +1,7 @@
+/**
+ * Accounts and their transactions.
+ * @module
+ */
 import { useMemo, useState } from 'react';
 import { type Account, type AccountType, type ID } from '../lib/types';
 import { CURRENCIES, fmt, rescale } from '../lib/money';
@@ -24,6 +28,7 @@ import { Num } from '../ui/SplitEditor';
 import { put, update, change, uid } from '../data/store';
 import { TxList, useAct, ACCOUNT_TYPES } from '../ui/TxList';
 
+/** The Accounts page. */
 export function Accounts() {
   const { id, query } = useRoute(),
     d = useData(),

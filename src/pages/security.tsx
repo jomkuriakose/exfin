@@ -1,3 +1,7 @@
+/**
+ * App lock and recovery words.
+ * @module
+ */
 import { useEffect, useState } from 'react';
 import { useStore } from '../data/store';
 import {
@@ -15,6 +19,7 @@ import { NewPassphrase, PassInput } from '../ui/Lock';
 import { WordsSheet } from '../ui/Words';
 
 type Open = 'words' | 'on' | 'change' | 'finger' | 'off' | null;
+/** The Security page. */
 export function SecurityPage() {
   const saved = useStore().device.wordsSaved as number | undefined,
     [lock, setLock] = useState<LockState | null>(null),

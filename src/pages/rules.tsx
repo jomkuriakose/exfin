@@ -1,3 +1,7 @@
+/**
+ * Rules for filling in transactions.
+ * @module
+ */
 import { useState } from 'react';
 import {
   type Rule,
@@ -42,6 +46,7 @@ const ACTION_LABEL: Record<RuleActionKind, string> = {
   setTo: 'Make it a transfer to',
   setFrom: 'Make it a transfer from',
 };
+/** The Rules page. */
 export function Rules() {
   const d = useData(),
     { query } = useRoute(),

@@ -1,3 +1,7 @@
+/**
+ * The person's choices, and erasing this device.
+ * @module
+ */
 import { signOut } from '../sync/account';
 import { useState } from 'react';
 import { type Settings } from '../lib/types';
@@ -8,6 +12,7 @@ import { Amount, Card, Confirm, count, fail, Field, Icon, Page } from '../ui/com
 import { Num } from '../ui/SplitEditor';
 import { change, DEFAULT_SETTINGS, useStore } from '../data/store';
 
+/** The Settings page. */
 export function SettingsPage({ install }: { install: (() => void) | null }) {
   const d = useStore(),
     s = d.settings,

@@ -1,3 +1,7 @@
+/**
+ * The retirement plan.
+ * @module
+ */
 import { useState } from 'react';
 import { type Plan } from '../lib/types';
 import { fmt } from '../lib/money';
@@ -8,6 +12,7 @@ import { LineChart } from '../ui/charts';
 import { Num } from '../ui/SplitEditor';
 import { update } from '../data/store';
 
+/** The Retirement page. */
 export function Retirement() {
   const d = useData(),
     cur = d.settings.baseCurrency,

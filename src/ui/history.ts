@@ -5,6 +5,7 @@
  *
  * A dialog that may refuse, to ask first, needs an entry for each Back it answers. Chrome skips entries added
  * without a tap or a key press, and would leave the app, so they are added while someone fills in the form.
+ * @module
  */
 interface Entry {
   id: string;
@@ -59,8 +60,16 @@ function settle() {
     f();
   }
 }
-/** `keep`: call it on a tap or key press, once the dialog has something to lose. */
-export function dialogOpened(close: (force: boolean) => boolean): { keep: () => void; gone: () => void } {
+/**
+ * Tells the Back button about a dialog that has just opened.
+ * @param close closes the dialog. It returns false if the person still has to confirm; `force` skips that.
+ */
+export function dialogOpened(close: (force: boolean) => boolean): {
+  /** Call on a tap or key press, once the dialog has something to lose. */
+  keep: () => void;
+  /** Call when the dialog has closed. */
+  gone: () => void;
+} {
   const e: Entry = { id: crypto.randomUUID(), close, url: location.href, closed: false, depth: 0 };
   push(e);
   entries.push(e);

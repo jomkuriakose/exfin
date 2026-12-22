@@ -1,3 +1,9 @@
+/**
+ * Amounts and currencies. An amount is a whole number in the currency's smallest unit, so nothing is lost to
+ * rounding.
+ * @module
+ */
+/** The currencies on offer. */
 export const CURRENCIES = [
   'USD',
   'EUR',
@@ -45,6 +51,7 @@ export const CURRENCIES = [
 ];
 
 const digitsCache: Record<string, number> = {};
+/** How many decimals a currency has: 2 for most, 0 for yen, 3 for dinar. */
 export function digits(currency: string): number {
   return (digitsCache[currency] ??= (() => {
     try {
@@ -54,6 +61,11 @@ export function digits(currency: string): number {
     }
   })());
 }
+/**
+ * An amount as text, as written where the device is.
+ * @param minor the amount in the smallest unit
+ * @param opts sign: also show a plus. compact: short, such as 1.2K
+ */
 export function fmt(minor: number, currency: string, opts: { sign?: boolean; compact?: boolean } = {}): string {
   const d = digits(currency);
   return new Intl.NumberFormat(undefined, {

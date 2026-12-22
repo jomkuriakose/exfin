@@ -1,3 +1,7 @@
+/**
+ * Reports.
+ * @module
+ */
 import { useMemo, useState } from 'react';
 import { type ID, type Period } from '../lib/types';
 import { fmt } from '../lib/money';
@@ -13,6 +17,7 @@ const PERIODS: [Period, string][] = [
   ['month', 'Month'],
   ['year', 'Year'],
 ];
+/** The Insights page. */
 export function Insights() {
   const d = useData(),
     s = d.settings,

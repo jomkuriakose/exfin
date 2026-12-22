@@ -1,4 +1,7 @@
-/** Exchanges shared bills with friends: invitations, connections, and the records themselves. */
+/**
+ * Exchanges shared bills with friends: invitations, connections, and the records themselves.
+ * @module
+ */
 import {
   arrived,
   connect,
@@ -357,6 +360,7 @@ const own = async () => {
   if (!user || !(await local.get('account'))) throw new Error('Sign in on the Account page first.');
   return user;
 };
+/** The link to send to a friend. The secret is after the #, which browsers never send to a server. */
 export const inviteLink = (secret: string) =>
   `${location.origin}${location.pathname}#/join/${secret.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
 /** Accepts a whole link, or just its last part. */
@@ -364,6 +368,11 @@ export function secretIn(typed: string): string | null {
   const s = /(?:^|\/join\/)([\w-]{43})\s*$/.exec(typed.trim())?.[1];
   return s ? s.replace(/-/g, '+').replace(/_/g, '/') + '=' : null;
 }
+/**
+ * Makes an invitation.
+ * @param email only someone who signs in to Google with this address can accept it
+ * @returns the secret for the link
+ */
 export async function invite(person: ID, email: string, myName: string): Promise<string> {
   const user = await own(),
     secret = newKey(),
@@ -377,10 +386,12 @@ export async function invite(person: ID, email: string, myName: string): Promise
   });
   return inviteLink(secret);
 }
+/** Withdraws an invitation. */
 export async function cancelInvite(id: ID) {
   await api('DELETE', `/invites?id=${id}`);
   await change(w => w.remove('links', id));
 }
+/** What an invitation says about the person who made it. */
 export interface Invitation {
   id: ID;
   key: string;
@@ -388,6 +399,7 @@ export interface Invitation {
   user: ID;
   pub: string;
 }
+/** Opens an invitation, without accepting it. */
 export async function readInvite(secret: string): Promise<Invitation> {
   await own();
   const id = await inviteId(secret),
@@ -423,6 +435,7 @@ export async function acceptInvite(i: Invitation, person: ID | undefined, myName
 export async function stopSharing(link: ID) {
   await api('DELETE', `/links?id=${link}`);
 }
+/** Leaves a shared group. The others get a new key. */
 export async function leaveGroup(space: ID) {
   await api('DELETE', `/spaces/members?s=${space}&user=${await own()}`);
 }

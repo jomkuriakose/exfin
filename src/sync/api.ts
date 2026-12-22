@@ -1,5 +1,10 @@
-/** Talks to ExFin's server. Only encrypted data and scrambled names go in. */
+/**
+ * Talks to ExFin's server. Only encrypted data and scrambled names go in.
+ * @module
+ */
+/** The server could not be reached. */
 export class Offline extends Error {}
+/** The server refused. `status` is the HTTP code, and the message can be shown. */
 export class ServerError extends Error {
   constructor(
     readonly status: number,
@@ -8,6 +13,11 @@ export class ServerError extends Error {
     super(message);
   }
 }
+/**
+ * Sends a request to ExFin's server.
+ * @param path without /api
+ * @throws Offline or ServerError
+ */
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
@@ -27,6 +37,7 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
   if (!res.ok) throw new ServerError(res.status, reply.error ?? 'The server had a problem. Try again later.');
   return reply as T;
 }
+/** Who is signed in on this device. */
 export interface Me {
   ready: boolean;
   /** The account's random ID. Null when not signed in. */
@@ -38,6 +49,7 @@ export interface Me {
   /** Signed in with Google in the last few minutes. */
   fresh?: boolean;
 }
+/** Asks the server who is signed in. Also works on a host without the server part. */
 export const whoAmI = () =>
   api<Me>('GET', '/me').catch((e): Me => {
     if (e instanceof ServerError && e.status === 404)

@@ -1,13 +1,21 @@
+/**
+ * Calendar days and periods. A day is text such as 2026-12-22, so it never moves with the time zone.
+ * @module
+ */
 import type { Freq, Period } from './types';
 const pad = (n: number) => String(n).padStart(2, '0');
+/** A date as text, year-month-day, in the device's own time zone. */
 export const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+/** The start of a day, from text such as 2026-12-22. */
 export const parse = (s: string) => {
   const [y, m, d] = s.split('-').map(Number);
   return new Date(y, m - 1, d);
 };
+/** Today, in the device's own time zone. */
 export const today = () => iso(new Date());
 /** For file names, as 2026-12-13-104502. Without the time, Android asks about every second download of the day. */
 export const stamp = () => `${today()}-${new Date().toTimeString().slice(0, 8).replaceAll(':', '')}`;
+/** A day `n` days later, or earlier if `n` is negative. */
 export const addDays = (s: string, n: number) => {
   const d = parse(s);
   d.setDate(d.getDate() + n);
@@ -20,7 +28,13 @@ export function addMonths(s: string, n: number): string {
   t.setDate(Math.min(d.getDate(), new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate()));
   return iso(t);
 }
+/** Whole days from `a` to `b`. Right across changes to and from summer time. */
 export const daysBetween = (a: string, b: string) => Math.round((parse(b).getTime() - parse(a).getTime()) / 864e5);
+/**
+ * A day as people write it where the device is. The year is left out when it is this year.
+ * @param s the day
+ * @param opts how to write it, if not the usual way
+ */
 export function fmtDate(s: string, opts?: Intl.DateTimeFormatOptions) {
   const d = parse(s);
   return d.toLocaleDateString(
@@ -32,10 +46,12 @@ export function fmtDate(s: string, opts?: Intl.DateTimeFormatOptions) {
     },
   );
 }
+/** When the person's weeks and months start: weekday 0 is Sunday, and a month can start on a payday. */
 export interface PeriodPrefs {
   weekStart: number;
   monthStart: number;
 }
+/** A period. Both days are part of it. */
 export interface Range {
   from: string;
   to: string;
@@ -52,11 +68,13 @@ export function periodRange(period: Period, date: string, p: PeriodPrefs, offset
   const start = (k: number) => iso(new Date(d.getFullYear(), d.getMonth() + back + k, p.monthStart));
   return { from: start(offset), to: addDays(start(offset + 1), -1) };
 }
+/** The name of a period, such as "December 2026" or "15 Dec – 14 Jan". */
 export function periodLabel(period: Period, r: Range, p: PeriodPrefs) {
   if (period === 'year') return r.from.slice(0, 4);
   if (period === 'month' && p.monthStart === 1) return fmtDate(r.from, { month: 'long', year: 'numeric' });
   return `${fmtDate(r.from)} – ${fmtDate(r.to)}`;
 }
+/** How each repeat interval is called on screen. */
 export const FREQ_LABEL: Record<Freq, string> = {
   day: 'Every day',
   week: 'Every week',

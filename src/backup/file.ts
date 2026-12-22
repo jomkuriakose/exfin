@@ -6,6 +6,7 @@
  * All of the header is checked when opening, so it cannot be altered or swapped.
  *
  * EXFIN1 (read only): a flag byte, 0 plain or 1 encrypted with a passphrase, then the data.
+ * @module
  */
 import { b64, join, keyFromPassphrase, open, random, seal, text, unb64, type Bytes } from '../crypto/box';
 import { fromWords, newSecret } from '../crypto/words';
@@ -20,6 +21,7 @@ const OLD = text('EXFIN1'),
 const FILE = { type: 'application/octet-stream' };
 const DAMAGED = 'This backup file is damaged and can’t be read.',
   FOREIGN = 'This is not an ExFin backup file.';
+/** What is inside a backup, once opened. */
 export interface BackupDoc {
   app: 'exfin';
   version: number;
@@ -75,6 +77,7 @@ export function validate(doc: BackupDoc) {
   for (const t of TABLES) if (!Array.isArray(doc.tables[t])) throw new NotOurs(`This backup is incomplete (${t}).`);
 }
 
+/** Everything on this device in the form of a backup, receipts included. */
 export async function snapshot(): Promise<BackupDoc> {
   const tables: Record<string, any[]> = Object.fromEntries(TABLES.map(t => [t, records(t)]));
   tables.attachments = await Promise.all(
@@ -83,11 +86,13 @@ export async function snapshot(): Promise<BackupDoc> {
   return { app: 'exfin', version: 1, createdAt: new Date().toISOString(), tables };
 }
 
+/** A backup needs recovery words, and none have been saved. */
 export class NeedWords extends Error {
   constructor() {
     super('Save your recovery words first. They are what opens a backup.');
   }
 }
+/** Makes the backup file: compressed, then encrypted. */
 export async function encode(doc: BackupDoc): Promise<Blob> {
   const lock = await wordsLock();
   if (!lock) throw new NeedWords();
@@ -104,6 +109,10 @@ export async function emergencyWords(): Promise<string[] | null> {
   if (await wordsLock()) return null;
   return toWords(await saveWords(newSecret()));
 }
+/**
+ * Puts recovery words in use.
+ * @param proof needed when app lock is on
+ */
 export async function saveWords(secret: Bytes, proof?: Parameters<typeof setWords>[1]): Promise<Bytes> {
   await setWords(secret, proof);
   await local.set('wordsSaved', Date.now());
@@ -203,12 +212,14 @@ export async function restore(doc: BackupDoc, undo = false) {
     }
   }, 'restore');
 }
+/** Goes back to the data from before the last restore. */
 export async function undoRestore() {
   const before = await readFile('undo');
   if (!before) throw new Error('The earlier data is no longer here.');
   await restore(await unpack(before));
   await dropUndo();
 }
+/** Deletes the copy kept for undoing a restore. */
 export const dropUndo = () =>
   change(w => {
     w.removeFile('undo');

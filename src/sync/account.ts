@@ -1,4 +1,7 @@
-/** Setting an account up, joining it from another device, and leaving it. */
+/**
+ * Setting an account up, joining it from another device, and leaving it.
+ * @module
+ */
 import { fromWords } from '../crypto/words';
 import {
   lockFrom,
@@ -79,6 +82,7 @@ export async function rejoin(me: Me): Promise<boolean> {
 }
 /** This device was in the account before, and its key has been changed since. */
 export const wasMine = async (me: Me) => (await local.get('user')) === me.user;
+/** The words are valid, but belong to another account. */
 export class WrongForAccount extends Error {}
 /** Another device. The page must start again afterwards, because the key has changed. */
 export async function joinWithWords(me: Me, typed: string, keep: boolean) {
@@ -96,12 +100,14 @@ export async function joinWithWords(me: Me, typed: string, keep: boolean) {
   else await moveToAccount(me.user!, keys, locks, keep);
 }
 
+/** A signed-in device. Its name was encrypted on that device. */
 export interface Device {
   id: string;
   name: string;
   seen: number;
   here: boolean;
 }
+/** All devices signed in to the account, last used first. */
 export async function devices(): Promise<Device[]> {
   const r = await api<{ devices: { id: string; name: string; seen: number }[]; here: string }>('GET', '/devices');
   return Promise.all(
@@ -112,6 +118,7 @@ export async function devices(): Promise<Device[]> {
     })),
   );
 }
+/** Signs another device out. It keeps the data it has. */
 export const signOutDevice = (id: string) => api('DELETE', `/devices?id=${encodeURIComponent(id)}`);
 /** Data stays on this device. It can sign in again later without the words. */
 export async function signOut() {
@@ -121,6 +128,7 @@ export async function signOut() {
   await change(w => void w.remove('device', 'account'));
   await syncNow();
 }
+/** Deletes the account on the server. The data stays on the devices. */
 export async function deleteAccount() {
   await api('DELETE', '/account');
   await change(w => {

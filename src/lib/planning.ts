@@ -1,3 +1,7 @@
+/**
+ * Budgets, repeating transactions, forecast, insights, retirement and alerts.
+ * @module
+ */
 import type { Budget, Data, Holding, ID, Plan, Recurring, Tx } from './types';
 import { addDays, daysBetween, iso, occurrences, parse, periodRange, today, type Range } from './dates';
 import {
@@ -15,11 +19,13 @@ import {
 } from './ledger';
 
 /* ---------- Budgets ---------- */
+/** Which parts of transactions a budget counts: its tag and everything below, or all. */
 export function budgetMatcher(b: Budget, d: Data) {
   if (!b.tagId) return () => true;
   const set = subtree(d.tags, b.tagId);
   return (l: Line) => l.tags.some(t => set.has(t));
 }
+/** How a budget stands. Amounts in the main currency; `carry` is what came over from earlier periods. */
 export interface BudgetStatus {
   range: Range;
   used: number;
@@ -28,6 +34,7 @@ export interface BudgetStatus {
   left: number;
   pct: number;
 }
+/** How a budget stands in the period that holds `date`. */
 export function budgetStatus(b: Budget, d: Data, date = today()): BudgetStatus {
   const match = budgetMatcher(b, d),
     s = d.settings;
@@ -60,6 +67,7 @@ export function topBudgets(d: Data, kind: 'expense' | 'income') {
     (b, i) => !all.some((o, j) => j !== i && (o.tagId === b.tagId ? j < i : subtree(d.tags, o.tagId!).has(b.tagId!))),
   );
 }
+/** A budget as an amount per month, to compare budgets with different periods. */
 export const monthly = (b: Budget) =>
   Math.round(b.amount * (b.period === 'week' ? 52 / 12 : b.period === 'year' ? 1 / 12 : 1));
 
@@ -86,12 +94,15 @@ export function periodIncome(d: Data, r: Range, now = today()) {
 }
 
 /* ---------- Repeating ---------- */
+/** The days a repeating transaction was due and has not been added or skipped yet. */
 export const dueDates = (r: Recurring, to = today()) =>
   occurrences(r, r.doneThrough ? addDays(r.doneThrough, 1) : r.startDate, to);
+/** The next day a repeating transaction is due. Undefined when it has ended. */
 export const nextDate = (r: Recurring) => {
   const from = r.doneThrough ? addDays(r.doneThrough, 1) : r.startDate;
   return occurrences(r, from, addDays(from, 800))[0];
 };
+/** The transaction for one due day. Its ID follows from the day, so it can't be added twice. */
 export const recurringTx = (r: Recurring, date: string): Tx => ({
   ...structuredClone(r.template),
   id: `rec-${r.id}-${date}`,
@@ -101,16 +112,24 @@ export const recurringTx = (r: Recurring, date: string): Tx => ({
 });
 
 /* ---------- Forecast ---------- */
+/** Something expected on a day of the forecast. */
 export interface ForecastEvent {
   date: string;
   label: string;
   amount: number;
 }
+/** An account that is expected to go below its limit. */
 export interface Warning {
   accountId: ID;
   date: string;
   balance: number;
 }
+/**
+ * Balances for the coming days, from repeating transactions and what is left in budgets.
+ * @param d all data
+ * @param days how far to look ahead
+ * @param now the day to start from
+ */
 export function forecast(d: Data, days: number, now = today()) {
   const end = addDays(now, days),
     s = d.settings;
@@ -207,6 +226,7 @@ export function forecast(d: Data, days: number, now = today()) {
 }
 
 /* ---------- Insights ---------- */
+/** One tag's share of a total. Null: no tag. */
 export interface Slice {
   tagId: ID | null;
   amount: number;
@@ -239,6 +259,7 @@ export function comparable(cur: Range, prev: Range, now = today()): Range {
   const to = addDays(prev.from, daysBetween(cur.from, now));
   return { from: prev.from, to: to < prev.to ? to : prev.to };
 }
+/** Compares two periods, biggest change first. */
 export function movers(cur: Slice[], prev: Slice[]) {
   const ids = new Set([...cur, ...prev].map(s => s.tagId));
   const get = (a: Slice[], id: ID | null) => a.find(s => s.tagId === id)?.amount ?? 0;
@@ -252,6 +273,10 @@ export function movers(cur: Slice[], prev: Slice[]) {
     .filter(m => m.change)
     .sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
 }
+/**
+ * The running total for each day of a period.
+ * @param until stop here, for a period that is not over
+ */
 export function cumulative(txs: Tx[], r: Range, kind: 'expense' | 'income', d: Data, until = r.to): number[] {
   const day: number[] = Array(Math.max(0, daysBetween(r.from, until < r.to ? until : r.to) + 1)).fill(0);
   for (const tx of txs)
@@ -262,6 +287,7 @@ export function cumulative(txs: Tx[], r: Range, kind: 'expense' | 'income', d: D
   let t = 0;
   return day.map(v => (t += v));
 }
+/** Income and spending for each of the last `n` months. */
 export function monthlyTrend(d: Data, n = 12, now = today()) {
   return Array.from({ length: n }, (_, i) => {
     const r = periodRange('month', now, d.settings, i - n + 1),
@@ -269,6 +295,7 @@ export function monthlyTrend(d: Data, n = 12, now = today()) {
     return { date: r.from, income: sumLines(txs, 'income', d.settings), expense: sumLines(txs, 'expense', d.settings) };
   });
 }
+/** Net worth at the end of each of the last `n` months. */
 export function worthHistory(d: Data, n = 12, now = today()) {
   return Array.from({ length: n }, (_, i) => {
     const end = addDays(iso(new Date(parse(now).getFullYear(), parse(now).getMonth() - n + 2 + i, 1)), -1);
@@ -278,9 +305,17 @@ export function worthHistory(d: Data, n = 12, now = today()) {
 }
 
 /* ---------- Investments ---------- */
+/** What a holding is worth: quantity times price. */
 export const holdingValue = (h: Holding) => Math.round(h.quantity * h.price);
 
 /* ---------- Retirement, in today's money ---------- */
+/**
+ * Savings for every year until the end of the plan, in today's money.
+ * @param p the plan
+ * @param savings what there is now
+ * @param year the first year
+ * @returns the yearly values, and the age at which the money runs out, if it does
+ */
 export function project(p: Plan, savings: number, year = new Date().getFullYear()) {
   const real = (1 + p.returnPct / 100) / (1 + p.inflationPct / 100) - 1;
   const points: { age: number; year: number; value: number }[] = [];
@@ -296,11 +331,17 @@ export function project(p: Plan, savings: number, year = new Date().getFullYear(
 }
 
 /* ---------- Alerts ---------- */
+/** A notice for the home page. `to` is the page that deals with it. */
 export interface Alert {
   level: 'bad' | 'warn' | 'info';
   text: string;
   to: string;
 }
+/**
+ * Everything that needs attention now.
+ * @param f writes an amount
+ * @param missing currencies without a rate
+ */
 export function alerts(d: Data, f: (n: number, cur?: string) => string, missing: string[]): Alert[] {
   const out: Alert[] = [],
     now = today(),

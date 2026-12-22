@@ -1,3 +1,7 @@
+/**
+ * Lists of transactions, and the actions every page can start.
+ * @module
+ */
 import { createContext, useContext, useMemo, useState } from 'react';
 import { ME, type AccountType, type ID, type Tx } from '../lib/types';
 import { fmt } from '../lib/money';
@@ -6,9 +10,19 @@ import { fmtDate, parse, today } from '../lib/dates';
 import { Money, personName, useData } from './common';
 import { TYPE_LABEL, type TxPreset } from './TxForm';
 
-export const ActCtx = createContext<{ add: (p?: TxPreset) => void; edit: (t: Tx) => void; bulk: () => void }>(null!);
+/** Opens the forms. Provided by App. */
+export const ActCtx = createContext<{
+  /** Opens the form for a new transaction. */
+  add: (p?: TxPreset) => void;
+  /** Opens a transaction to change it. */
+  edit: (t: Tx) => void;
+  /** Opens the form for several at once. */
+  bulk: () => void;
+}>(null!);
+/** The actions from {@link ActCtx}. */
 export const useAct = () => useContext(ActCtx);
 
+/** The names of the kinds of account. */
 export const ACCOUNT_TYPES: Record<AccountType, string> = {
   checking: 'Checking',
   savings: 'Savings',
@@ -21,6 +35,10 @@ export const ACCOUNT_TYPES: Record<AccountType, string> = {
   vehicle: 'Vehicle',
   other: 'Other',
 };
+/**
+ * Transactions grouped by day.
+ * @param accountId shows amounts as this account sees them
+ */
 export function TxList({
   txs,
   accountId,
@@ -126,4 +144,5 @@ function sharedNote(d: ReturnType<typeof useData>, t: Tx) {
   return `${pay} paid${net ? `, ${net > 0 ? 'you lent' : 'you owe'} ${fmt(Math.abs(net), t.currency)}` : ''}`;
 }
 
+/** The short name of the month a day is in. */
 export const monthName = (s: string) => parse(s).toLocaleDateString(undefined, { month: 'short' });

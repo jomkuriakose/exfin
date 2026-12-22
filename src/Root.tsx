@@ -1,3 +1,7 @@
+/**
+ * Opens the storage, asks to unlock it if needed, then shows the app.
+ * @module
+ */
 import { useEffect, useState } from 'react';
 import App from './App';
 import { finishSignIn, moveOldLink } from './backup/drive';

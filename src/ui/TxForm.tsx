@@ -1,3 +1,7 @@
+/**
+ * Adding and changing transactions, one at a time or several at once.
+ * @module
+ */
 import { useState } from 'react';
 import { ME, type Freq, type ID, type Recurring, type Shared, type Tx, type TxStatus, type TxType } from '../lib/types';
 import { convert, CURRENCIES, fmt, rescale } from '../lib/money';
@@ -46,7 +50,9 @@ const EXTRA: [TxType, string][] = [
   ['loan', 'Loan'],
   ['investment', 'Investment'],
 ];
+/** The names of the kinds of transaction. */
 export const TYPE_LABEL = Object.fromEntries([...MAIN, ...EXTRA]) as Record<TxType, string>;
+/** What to fill in when the form opens. */
 export interface TxPreset {
   type?: TxType;
   accountId?: ID;
@@ -68,6 +74,7 @@ const splitOf = (s: Shared): SplitState => ({
   paid: s.payers,
 });
 
+/** The form for one transaction, or for a repeating one. */
 export function TxForm({
   tx,
   recurring,

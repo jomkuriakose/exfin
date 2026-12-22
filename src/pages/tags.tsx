@@ -1,3 +1,7 @@
+/**
+ * Tags.
+ * @module
+ */
 import { useMemo, useState } from 'react';
 import { type ID, type Tag } from '../lib/types';
 import { subtree, tagPath } from '../lib/ledger';
@@ -5,6 +9,7 @@ import { Card, Confirm, Empty, fail, Field, go, Page, Sheet, useData } from '../
 import { put, uid } from '../data/store';
 import { deleteTag } from '../data/actions';
 
+/** The Tags page. */
 export function Tags() {
   const d = useData(),
     [form, setForm] = useState<Tag | 'new' | null>(null),

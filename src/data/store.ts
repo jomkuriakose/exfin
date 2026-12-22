@@ -6,6 +6,7 @@
  *
  * Encryption must finish BEFORE the database transaction opens. A transaction ends by itself while it waits
  * for anything else, so encrypting inside one would lose data. That is why `change` takes a plain function.
+ * @module
  */
 import { useSyncExternalStore } from 'react';
 import type { Attachment, Data, DriveLink, Settings, Tx } from '../lib/types';
@@ -32,6 +33,7 @@ export const TABLES = [
 export const SYNCED: readonly Table[] = [...TABLES, 'links', 'spaces', 'gone', 'self', 'drive'];
 /** For this device only: an hour of Google access, what is signed in, and the server's copy of shared bills. */
 const HERE = ['device', 'mirror'];
+/** Whether a table stays on this device. */
 export const isLocal = (t: Table) => HERE.includes(t);
 /** Whether a change to this table means there is something new to back up. */
 export const backedUp = (t: Table | undefined) => !!t && !isLocal(t) && t !== 'drive';
@@ -42,10 +44,12 @@ export interface Gone {
   r: number;
   tx: Tx;
 }
+/** A value for this device only. */
 export interface DeviceRow {
   id: string;
   value: unknown;
 }
+/** The kind of record in each table. */
 export interface Records {
   accounts: Data['accounts'][number];
   transactions: Data['transactions'][number];
@@ -66,9 +70,12 @@ export interface Records {
   drive: DriveLink;
   mirror: Mirror;
 }
+/** The name of a table. */
 export type Table = keyof Records;
 const ALL: Table[] = [...SYNCED, 'device', 'mirror'];
+/** A new random ID. */
 export const uid = () => crypto.randomUUID();
+/** Settings before the person has chosen any. */
 export const DEFAULT_SETTINGS: Settings = {
   id: 'main',
   baseCurrency: 'USD',
@@ -130,17 +137,24 @@ const publish = (changed: Iterable<Table>) => {
   snapshot = build(changed, snapshot);
   listeners.forEach(f => f());
 };
+/** The data as it is now. Screens use {@link useStore} instead. */
 export const getData = () => snapshot;
+/**
+ * Calls `f` after every change.
+ * @returns a function that stops it
+ */
 export const subscribe = (f: () => void) => {
   listeners.add(f);
   return () => void listeners.delete(f);
 };
 /** Everything was replaced: other open tabs start over. */
 export const tellReplaced = () => channel?.postMessage('erased');
+/** All data, for a screen. The screen is drawn again when it changes. */
 export const useStore = () => useSyncExternalStore(subscribe, getData);
 
 /* ---------- One change at a time, across all open tabs ---------- */
 let queue: Promise<unknown> = Promise.resolve();
+/** Runs work alone: nothing else reads or writes the storage meanwhile, in this tab or another. */
 export function exclusive<T>(work: () => Promise<T>): Promise<T> {
   const run = () => (globalThis.navigator?.locks ? navigator.locks.request('exfin-vault', work) : work()) as Promise<T>;
   const result = queue.then(run, run);
@@ -170,8 +184,13 @@ export const pad = (s: string) => {
 export type Content = { t: Table; at?: number } & (
   { d: any; gone?: undefined } | { gone: 1; id: string; d?: undefined }
 );
+/**
+ * Decrypts one row.
+ * @throws if it was altered or belongs under another name
+ */
 export const contentOf = async (key: CryptoKey, row: { k: string; v: Bytes }) =>
   JSON.parse(decoder.decode(await open(key, row.v, row.k))) as Content;
+/** The table a stored row belongs to, if it has been read. */
 export const tableOf = (k: string): Table | undefined => names.get(k)?.[0];
 async function take(rows: Row[]): Promise<Set<Table>> {
   const { data } = currentKeys(),
@@ -219,6 +238,7 @@ export async function load() {
     publish(ALL);
   });
 }
+/** Reads what other tabs or the sync have written. Call inside {@link exclusive}. */
 export async function catchUp() {
   const rows = await vault.rows.where('r').above(seen).toArray();
   if (rows.length) publish(await take(rows));
@@ -228,6 +248,7 @@ export const refresh = () => exclusive(catchUp);
 
 /* ---------- Changing ---------- */
 type Op = { t: Table; id: string; rec: unknown | null };
+/** Collects the changes of one step. They are saved together after `work` in {@link change} returns. */
 export class Writer {
   readonly ops = new Map<string, Op>();
   readonly files = new Map<string, Bytes | null>();
@@ -235,20 +256,24 @@ export class Writer {
   before<T extends Table>(t: T, id: string): Records[T] | undefined {
     return maps[t].get(id);
   }
+  /** The record as it will be after this step. */
   get<T extends Table>(t: T, id: string): Records[T] | undefined {
     const op = this.ops.get(`${t}/${id}`);
     return op ? ((op.rec as Records[T]) ?? undefined) : maps[t].get(id);
   }
+  /** All records of a table as they will be after this step. */
   all<T extends Table>(t: T): Records[T][] {
     const out = new Map(maps[t]) as Map<string, Records[T]>;
     for (const op of this.ops.values())
       if (op.t === t) op.rec ? out.set(op.id, op.rec as Records[T]) : out.delete(op.id);
     return [...out.values()];
   }
+  /** Adds records or replaces them. */
   put<T extends Table>(t: T, ...recs: Records[T][]) {
     // A copy, in exactly the form it will have when read back.
     for (const r of recs) this.ops.set(`${t}/${r.id}`, { t, id: r.id, rec: JSON.parse(JSON.stringify(r)) });
   }
+  /** Changes some fields of a record. Does nothing if it is gone. */
   update<T extends Table>(t: T, id: string, patch: Partial<Records[T]>) {
     const r = this.get(t, id);
     if (r) this.put(t, { ...r, ...patch });
@@ -261,15 +286,19 @@ export class Writer {
       if (JSON.stringify(copy) !== JSON.stringify(r)) this.put(t, copy);
     }
   }
+  /** Deletes records. */
   remove(t: Table, ...ids: string[]) {
     for (const id of ids) this.ops.set(`${t}/${id}`, { t, id, rec: null });
   }
+  /** Deletes everything in a table. */
   clear(t: Table) {
     this.remove(t, ...this.all(t).map(r => r.id));
   }
+  /** Saves a file, encrypted. */
   putFile(name: string, bytes: Bytes) {
     this.files.set(name, bytes);
   }
+  /** Deletes a file. */
   removeFile(name: string) {
     this.files.set(name, null);
   }
@@ -347,9 +376,12 @@ async function commit(w: Writer, quiet: boolean) {
 }
 /** Shorthand for the commonest changes. */
 export const put = <T extends Table>(t: T, ...recs: Records[T][]) => change(w => void w.put(t, ...recs));
+/** Changes some fields of one record. */
 export const update = <T extends Table>(t: T, id: string, patch: Partial<Records[T]>) =>
   change(w => void w.update(t, id, patch));
+/** Deletes records. */
 export const remove = (t: Table, ...ids: string[]) => change(w => void w.remove(t, ...ids));
+/** All records of a table, unsorted. For code outside screens. */
 export const records = <T extends Table>(t: T): Records[T][] => [...maps[t].values()] as Records[T][];
 
 /** Files are read when needed, not kept in memory. */
@@ -367,11 +399,15 @@ export async function readFile(name: string): Promise<Bytes | null> {
 const keepFile = (f: FileRow) => exclusive(() => vault.files.add(f).catch(() => {})); // another tab may have been first
 /** Where to look for a receipt added on another device. Null: there is none. Throws when it cannot be reached. */
 let elsewhere: ((k: string) => Promise<Bytes | null>) | undefined;
+/** Sets where to fetch a receipt that is not on this device. */
 export const lookElsewhere = (f: typeof elsewhere) => void (elsewhere = f);
 /** Values for this device only. Never in a backup. */
 export const local = {
+  /** The value, or undefined. */
   get: async <T>(key: string) => maps.device.get(key)?.value as T | undefined,
+  /** Saves a value. */
   set: (key: string, value: unknown) => put('device', { id: key, value }),
+  /** Deletes values. */
   del: (...keys: string[]) => remove('device', ...keys),
 };
 /** Deletes everything, keys included. Other open tabs start over. */

@@ -1,3 +1,7 @@
+/**
+ * Backups in the person's own Google Drive: permission, upload, list and clearing out. The files are made in file.ts.
+ * @module
+ */
 import type { BackupFrequency, DriveLink } from '../lib/types';
 import { change, erase, local, records, type Snapshot } from '../data/store';
 import { api, ServerError, whoAmI } from '../sync/api';
@@ -11,16 +15,19 @@ const API = 'https://www.googleapis.com/drive/v3',
   UP = 'https://www.googleapis.com/upload/drive/v3';
 const PREFIX = 'exfin-backup-',
   KEEP = 7;
+/** An hour of access to Drive. */
 export interface Token {
   value: string;
   expires: number;
 }
+/** A backup in Drive. */
 export interface DriveFile {
   id: string;
   name: string;
   size?: string;
   createdTime: string;
 }
+/** Google access has ended. Only the person can give it again. */
 export class SignInNeeded extends Error {
   constructor() {
     super('Google access has expired. Connect again to continue.');
@@ -30,7 +37,9 @@ export class SignInNeeded extends Error {
 /** `device` is the store's values for this device. */
 export const clientIdNow = (device: Record<string, any>): string =>
   device.clientId || import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
+/** The Google ID in use on this device, as {@link clientIdNow}. */
 export const clientId = async () => clientIdNow({ clientId: await local.get<string>('clientId') });
+/** Where Google sends the person back to, when they use their own Google ID. */
 export const redirectUri = () => new URL('./', location.origin + location.pathname).href;
 const fresh = (t?: Token) => (t && t.expires > Date.now() + 60_000 ? t.value : null);
 /** The connection, shared by all of the person's devices. */
@@ -190,10 +199,12 @@ async function call(url: string, init: RequestInit = {}, again = true): Promise<
   }
   return r;
 }
+/** The email address of the Drive that is connected. */
 export async function account(): Promise<string> {
   const j = await (await call(`${API}/about?fields=user(emailAddress)`)).json();
   return j.user?.emailAddress ?? '';
 }
+/** The backups in Drive, newest first. */
 export async function list(): Promise<DriveFile[]> {
   const q = new URLSearchParams({
     spaces: 'appDataFolder',
@@ -204,8 +215,10 @@ export async function list(): Promise<DriveFile[]> {
   });
   return (await (await call(`${API}/files?${q}`)).json()).files ?? [];
 }
+/** Fetches a backup. */
 export const download = async (id: string) => (await call(`${API}/files/${encodeURIComponent(id)}?alt=media`)).blob();
 
+/** Sends a backup to ExFin's hidden folder. */
 export async function upload(blob: Blob): Promise<DriveFile> {
   const name = `${PREFIX}${new Date().toISOString().replace(/[:.]/g, '-')}.exfin`;
   const start = await call(`${UP}/files?uploadType=resumable&fields=id,name,size,createdTime`, {
@@ -248,6 +261,7 @@ export async function unprotected(files: DriveFile[]): Promise<string[]> {
   );
   return files.filter((_, i) => open[i]).map(f => f.id);
 }
+/** Deletes backups. */
 export const remove = async (ids: string[]) => {
   for (const id of ids) await call(`${API}/files/${encodeURIComponent(id)}`, { method: 'DELETE' });
 };

@@ -1,6 +1,7 @@
 /**
  * Moves data from ExFin 1.0, which stored it unencrypted, into the vault.
  * The old copy is deleted only after the new one has been read back and compared.
+ * @module
  */
 import Dexie from 'dexie';
 import type { Bytes } from '../crypto/box';
@@ -11,7 +12,9 @@ import { vault } from './vault';
 const OLD = 'exfin',
   EMPTIED = 1000; // a version no old release can have, so an old tab left open fails loudly instead of saving there
 
+/** All data of version 1.0, by table. */
 export type OldTables = Record<string, any[]>;
+/** Reads the data of version 1.0. Null when there is none. */
 export async function readOld(): Promise<OldTables | null> {
   if (!(await Dexie.exists(OLD))) return null;
   const old = new Dexie(OLD);
@@ -58,6 +61,7 @@ const noBytes = ({ id, name, mime }: any) => ({ id, name, mime });
 const tableOf = (old: OldTables, t: string) => (old[t] ?? []).map(t === 'attachments' ? noBytes : r => r);
 const LEFT_BEHIND = ['encKey', 'undo', 'oauth'];
 
+/** The move did not finish. The old data is untouched. */
 export class MoveFailed extends Error {}
 /** Opens ExFin's data, moving it first if needed. The vault must be unlocked. */
 export async function openData() {

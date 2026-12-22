@@ -1,4 +1,7 @@
-/** A new account key, for when a device was lost: what it knows then opens nothing that comes later. */
+/**
+ * A new account key, for when a device was lost: what it knows then opens nothing that comes later.
+ * @module
+ */
 import { moveToNewKey, newKeyDone, proofOf, sealedLock, sealText, syncInfo } from '../data/outbox';
 import { receipt } from '../data/actions';
 import { newSelf } from '../data/shared';
@@ -38,6 +41,7 @@ export async function changeAccountKey(secret: Bytes) {
     await revoke(drive);
   });
 }
+/** Tells the server about a new account key, if it has not heard of it yet. */
 export async function finishNewKey() {
   const next = (await syncInfo())?.newKey;
   if (!next) return;

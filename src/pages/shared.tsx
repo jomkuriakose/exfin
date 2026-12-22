@@ -1,3 +1,7 @@
+/**
+ * Shared bills, people and groups.
+ * @module
+ */
 import { useMemo, useState } from 'react';
 import { ME, type Group, type ID, type Person } from '../lib/types';
 import { fmt } from '../lib/money';
@@ -41,6 +45,7 @@ const Bal = ({ by }: { by: Record<string, number> }) => {
     <small>settled up</small>
   );
 };
+/** The Shared page. */
 export function SharedPage() {
   const d = useData(),
     act = useAct(),

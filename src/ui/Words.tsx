@@ -1,3 +1,7 @@
+/**
+ * Showing, checking and asking for recovery words.
+ * @module
+ */
 import { useEffect, useMemo, useState } from 'react';
 import { saveWords } from '../backup/file';
 import { newSecret } from '../crypto/words';
@@ -10,6 +14,7 @@ const pickThree = () => {
   while (out.size < 3) out.add(crypto.getRandomValues(new Uint8Array(1))[0] % 12);
   return [...out].sort((a, b) => a - b);
 };
+/** The words, numbered. */
 export const WordList = ({ words }: { words: string[] }) => (
   <ol className="words">
     {words.map((w, i) => (

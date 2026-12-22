@@ -1,6 +1,7 @@
 /**
  * Checks records that come from outside this device's own forms, such as a backup file.
  * One bad record can break totals or a whole page, so a record is either right or left out.
+ * @module
  */
 const TX = ['expense', 'income', 'refund', 'transfer', 'investment', 'shared', 'loan', 'settlement'];
 const FREQ = ['day', 'week', '2week', 'month', '3month', 'year'],
@@ -16,6 +17,7 @@ const list = (v: unknown, ok: (x: any) => boolean) => Array.isArray(v) && v.ever
 /** Missing is fine; present must be right. */
 const opt = (v: unknown, ok: (x: unknown) => boolean) => v === undefined || v === null || ok(v);
 const currency = (v: unknown) => str(v) && /^[A-Z]{3}$/.test(v);
+/** Whether this is a day that exists. */
 export const realDate = (v: unknown) => {
   const m = str(v) && /^(\d{4})-(\d\d)-(\d\d)$/.exec(v);
   if (!m) return false;

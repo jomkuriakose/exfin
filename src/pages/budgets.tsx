@@ -1,3 +1,7 @@
+/**
+ * Budgets.
+ * @module
+ */
 import { useState } from 'react';
 import { type Budget, type Period } from '../lib/types';
 import { fmt } from '../lib/money';
@@ -13,6 +17,7 @@ const PERIODS: [Period, string][] = [
   ['month', 'Month'],
   ['year', 'Year'],
 ];
+/** The Budgets page. */
 export function Budgets() {
   const d = useData(),
     s = d.settings,

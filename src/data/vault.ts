@@ -1,6 +1,7 @@
 /**
  * The database on this device, and the locks on its key. Everything here is encrypted except the revision
  * number, the number and size of records, and how the key is locked.
+ * @module
  */
 import Dexie, { type Table as Store } from 'dexie';
 import {
@@ -44,8 +45,10 @@ class VaultDB extends Dexie {
     this.version(2).stores({ rows: 'k, r, d', files: 'k, d' });
   }
 }
+/** The database. */
 export const vault = new VaultDB();
 
+/** The account key, encrypted with another key. `salt` belongs to that other key. */
 export interface Lock {
   salt: Bytes;
   box: Bytes;
@@ -62,10 +65,15 @@ const getLocks = async (): Promise<Locks | undefined> => (await vault.meta.get('
 const putLocks = (value: Locks) => vault.meta.put({ key: 'locks', value });
 
 let keys: Keys | null = null;
+/**
+ * The keys in use.
+ * @throws when ExFin is locked
+ */
 export const currentKeys = (): Keys => {
   if (!keys) throw new Error('ExFin is locked.');
   return keys;
 };
+/** Whether ExFin is unlocked. */
 export const isOpen = () => !!keys;
 
 async function lockWith(kek: CryptoKey, account: Bytes, how: string) {
@@ -88,8 +96,10 @@ export async function start(): Promise<'open' | 'locked'> {
   keys = await openKeys(await unlockWith(locks.device.key, locks.device.box, 'device'));
   return 'open';
 }
+/** What was given does not open the lock. */
 export class WrongLock extends Error {}
 
+/** What a person can unlock with. */
 export type Proof = { passphrase: string } | { words: string } | { finger: true };
 /** The account key itself. Held only for the moment it takes to open or re-lock. */
 async function accountKey(proof?: Proof): Promise<Bytes> {
@@ -125,20 +135,27 @@ async function accountKey(proof?: Proof): Promise<Bytes> {
         : 'That is not the right passphrase.',
   );
 }
+/**
+ * Opens ExFin.
+ * @throws WrongLock when the proof is not right
+ */
 export async function unlock(proof: Proof) {
   keys = await openKeys(await accountKey(proof));
 }
+/** Takes the keys out of memory. */
 export function forgetKeys() {
   keys = null;
 }
 
 /* ---------- App lock ---------- */
+/** How ExFin is locked. `lockAfter` is in minutes in the background. */
 export interface LockState {
   on: boolean;
   finger: boolean;
   words: boolean;
   lockAfter: number;
 }
+/** How ExFin is locked on this device. */
 export async function lockState(): Promise<LockState> {
   const l = await getLocks();
   return { on: !!l && !l.device, finger: !!l?.finger, words: !!l?.words, lockAfter: l?.lockAfter ?? 5 };
@@ -152,12 +169,14 @@ export async function setPassphrase(passphrase: string, proof?: Proof) {
   if (!locks.words) throw new Error('Save your recovery words first. They are the way back in if you forget this.');
   await putLocks({ ...locks, passphrase: { salt, box } });
 }
+/** Turns app lock off. The key is then kept on the device, still not exportable. */
 export async function turnOffLock(proof: Proof) {
   const account = await accountKey(proof),
     key = await deviceKey(),
     { passphrase: _, finger: __, ...locks } = (await getLocks())!;
   await putLocks({ ...locks, device: { key, box: await lockWith(key, account, 'device') } });
 }
+/** Sets after how many minutes in the background ExFin locks. */
 export const setLockAfter = async (lockAfter: number) => putLocks({ ...(await getLocks())!, lockAfter });
 
 /* ---------- Fingerprint or face ---------- */
@@ -189,6 +208,10 @@ async function fromFinger(got: PublicKeyCredential | null, salt: Bytes) {
   const bytes = new Uint8Array(secret instanceof ArrayBuffer ? secret : (secret as Uint8Array<ArrayBuffer>));
   return keyFromSecret(bytes, salt, 'exfin/finger');
 }
+/**
+ * Adds unlocking by fingerprint or face.
+ * @throws if the browser can't make a key with it
+ */
 export async function addFinger(proof: Proof) {
   const account = await accountKey(proof),
     salt = random(32);
@@ -211,6 +234,7 @@ export async function addFinger(proof: Proof) {
     box = await lockWith(kek, account, 'finger');
   await putLocks({ ...(await getLocks())!, finger: { credential, salt, box } });
 }
+/** Removes unlocking by fingerprint or face. */
 export async function removeFinger() {
   const { finger: _, ...locks } = (await getLocks())!;
   await putLocks(locks);
@@ -226,6 +250,7 @@ export async function setWords(secret: Bytes, proof?: Proof) {
 }
 /** The account key as locked by the words. Goes into each backup, so the words alone can open it. */
 export const wordsLock = async (): Promise<Lock | undefined> => (await getLocks())?.words;
+/** The keys behind a lock made by recovery words. */
 export const openWordsLock = async (secret: Bytes, lock: Lock) =>
   openKeys(await unlockWith(await keyFromSecret(secret, lock.salt, 'exfin/words'), lock.box, 'words'));
 /** Puts a lock made on another of your devices in use here. The caller checks that it is genuine. */

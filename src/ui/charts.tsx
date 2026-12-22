@@ -1,3 +1,7 @@
+/**
+ * Charts drawn as SVG. Each can also be read as a table.
+ * @module
+ */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { fmt } from '../lib/money';
 
@@ -27,12 +31,17 @@ function scale(lo: number, hi: number, n = 4) {
   for (let t = a; t <= b + step / 2; t += step) ticks.push(Math.round(t));
   return { a, b, ticks };
 }
+/** One line or set of columns. */
 export interface Series {
   name: string;
   values: number[];
   color: string;
   area?: boolean;
 }
+/**
+ * Amounts over time.
+ * @param mark a position to mark, such as today
+ */
 export function LineChart({
   labels,
   series,
@@ -168,6 +177,7 @@ export function LineChart({
     </figure>
   );
 }
+/** Amounts side by side per period. */
 export function ColumnChart({
   labels,
   series,
@@ -331,6 +341,10 @@ export function Bars({
     </ul>
   );
 }
+/**
+ * A bar that fills up, such as for a budget.
+ * @param pct 1 is full; more is over
+ */
 export function Meter({ pct, label }: { pct: number; label: string }) {
   return (
     <div className={`meter ${pct > 1 ? 'over' : pct >= 0.9 ? 'near' : ''}`} role="img" aria-label={label}>

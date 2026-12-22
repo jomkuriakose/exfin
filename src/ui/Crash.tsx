@@ -1,3 +1,7 @@
+/**
+ * The page shown when a screen has crashed. It can still save a backup.
+ * @module
+ */
 import { Component, type ReactNode } from 'react';
 import { emergencyWords, encodeNow } from '../backup/file';
 import { stamp } from '../lib/dates';
@@ -7,9 +11,11 @@ import { WordList } from './Words';
 /** If a page fails, say so and offer a way to save the data instead of leaving a blank screen. */
 export class Crash extends Component<{ children: ReactNode }, { error?: Error; words?: string[] }> {
   state: { error?: Error; words?: string[] } = {};
+  /** Called by React when a screen fails. */
   static getDerivedStateFromError(error: Error) {
     return { error };
   }
+  /** The screens, or the crash page. */
   render() {
     if (!this.state.error) return this.props.children;
     return (

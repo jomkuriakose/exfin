@@ -2,11 +2,16 @@
  * All encryption in ExFin. Uses only what the browser provides, and imports nothing from the rest of the app.
  *
  * Account key: 32 random bytes made on the device. Everything else is derived from it.
+ * @module
  */
+/** Bytes that own their memory, which is what the browser's encryption wants. */
 export type Bytes = Uint8Array<ArrayBuffer>;
 const utf8 = new TextEncoder();
+/** Text as bytes. */
 export const text = (s: string) => utf8.encode(s) as Bytes;
+/** Random bytes, fit for keys. */
 export const random = (n: number): Bytes => crypto.getRandomValues(new Uint8Array(n));
+/** Puts bytes together. */
 export const join = (...parts: Uint8Array[]): Bytes => {
   const out = new Uint8Array(parts.reduce((a, p) => a + p.length, 0));
   let at = 0;
@@ -16,11 +21,13 @@ export const join = (...parts: Uint8Array[]): Bytes => {
   }
   return out;
 };
+/** Bytes as text, for sending and for files. */
 export const b64 = (u: Uint8Array): string => {
   let s = '';
   for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768));
   return btoa(s);
 };
+/** The bytes that {@link b64} turned into text. */
 export const unb64 = (s: string): Bytes => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 
 /** AES-256-GCM. `label` is checked when opening, so a box cannot be passed off as a different one. */
@@ -45,11 +52,19 @@ const derive = (base: CryptoKey, purpose: string, salt: Bytes = new Uint8Array(3
     'encrypt',
     'decrypt',
   ]);
+/**
+ * A key from something random, such as the recovery words.
+ * @param purpose keeps keys for different uses apart
+ */
 export const keyFromSecret = async (secret: Bytes, salt: Bytes, purpose: string) =>
   derive(await hkdf(secret), purpose, salt);
 
 /** A key from something a person chose. Slow on purpose, so guessing is slow too. */
 export const PASS_ROUNDS = 600_000;
+/**
+ * A key from a passphrase.
+ * @param iterations how slow to make it
+ */
 export async function keyFromPassphrase(passphrase: string, salt: Bytes, iterations = PASS_ROUNDS) {
   const raw = await crypto.subtle.importKey('raw', text(passphrase), 'PBKDF2', false, ['deriveKey']);
   return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, raw, AES, false, [
@@ -62,8 +77,10 @@ export async function keyFromPassphrase(passphrase: string, salt: Bytes, iterati
 export interface Keys {
   data: CryptoKey;
   index: CryptoKey;
+  /** The key for one backup file. */
   backup: (salt: Bytes) => Promise<CryptoKey>;
 }
+/** Works out all keys from the account key. */
 export async function openKeys(accountKey: Bytes): Promise<Keys> {
   const base = await hkdf(accountKey);
   return {
@@ -93,6 +110,7 @@ export interface Pair {
   priv: string;
 }
 const CURVE = { name: 'ECDH', namedCurve: 'P-256' };
+/** Makes a key pair. The private half never leaves the person's devices unencrypted. */
 export async function newPair(): Promise<Pair> {
   const p = (await crypto.subtle.generateKey(CURVE, true, ['deriveBits'])) as CryptoKeyPair;
   return {
@@ -100,6 +118,7 @@ export async function newPair(): Promise<Pair> {
     priv: b64(new Uint8Array(await crypto.subtle.exportKey('pkcs8', p.privateKey))),
   };
 }
+/** The secret two people get from their own private half and the other's public half. */
 export async function pairSecret(priv: string, pub: string): Promise<Bytes> {
   const mine = await crypto.subtle.importKey('pkcs8', unb64(priv), CURVE, false, ['deriveBits']),
     theirs = await crypto.subtle.importKey('raw', unb64(pub), CURVE, false, []);

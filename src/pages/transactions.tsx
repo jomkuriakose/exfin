@@ -1,3 +1,7 @@
+/**
+ * All transactions, with search and filters.
+ * @module
+ */
 import { useMemo, useState } from 'react';
 import { type ID } from '../lib/types';
 import { fmt } from '../lib/money';
@@ -21,6 +25,7 @@ import { TYPE_LABEL } from '../ui/TxForm';
 import { put, remove } from '../data/store';
 import { TxList, useAct } from '../ui/TxList';
 
+/** The Transactions page. */
 export function Transactions() {
   const d = useData(),
     act = useAct(),

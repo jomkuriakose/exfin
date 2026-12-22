@@ -3,6 +3,7 @@
  * and passes encrypted records between them. It cannot read a name, an amount or a key.
  *
  * Every request about a space goes through `inSpace`, and about a connection through `myLink`.
+ * @module
  */
 import { coded, newKeys, PAGE, Refused, whole, type Database, type Statement } from './common';
 
@@ -16,6 +17,7 @@ const WEEK = 7 * 864e5,
   MAX_BILL = 150_000,
   MAX_KEYS = 20_000;
 
+/** The person making the request. */
 export interface Who {
   user: string;
   /** Keyed hash of the address Google confirmed at sign-in. */

@@ -1,3 +1,7 @@
+/**
+ * Expected balances.
+ * @module
+ */
 import { useMemo, useState } from 'react';
 import { fmt } from '../lib/money';
 import { forecast } from '../lib/planning';
@@ -5,6 +9,7 @@ import { fmtDate } from '../lib/dates';
 import { Card, Empty, Icon, Money, Page, Seg, useData } from '../ui/common';
 import { LineChart } from '../ui/charts';
 
+/** The Forecast page. */
 export function Forecast() {
   const d = useData(),
     cur = d.settings.baseCurrency,

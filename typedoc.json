@@ -1,0 +1,47 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "name": "ExFin: how the code works",
+  "entryPoints": [
+    "src/lib",
+    "src/crypto",
+    "src/data",
+    "src/backup",
+    "src/sync",
+    "src/ui",
+    "src/pages",
+    "src/App.tsx",
+    "src/Root.tsx",
+    "server"
+  ],
+  "entryPointStrategy": "expand",
+  "exclude": [
+    "src/crypto/wordlist.ts"
+  ],
+  "out": "docs/code",
+  "readme": "README.md",
+  "projectDocuments": [
+    "CHANGELOG.md",
+    "tests/README.md",
+    "docs/*.md"
+  ],
+  "excludePrivate": true,
+  "excludeExternals": true,
+  "skipErrorChecking": true,
+  "disableSources": true,
+  "githubPages": false,
+  "validation": {
+    "notExported": false,
+    "invalidLink": true,
+    "notDocumented": true
+  },
+  "requiredToBeDocumented": [
+    "Function",
+    "Class",
+    "Interface",
+    "TypeAlias",
+    "Variable"
+  ],
+  "ignoredHighlightLanguages": [
+    "mermaid"
+  ]
+}

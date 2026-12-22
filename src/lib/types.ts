@@ -1,8 +1,17 @@
+/**
+ * The shape of every record. Amounts are whole numbers in the currency's smallest unit; days are text (year-month-
+ * day).
+ * @module
+ */
+/** A random ID, made on the device. */
 export type ID = string;
+/** The person using ExFin, in lists of people. */
 export const ME = 'me';
 
+/** Kinds of account. */
 export type AccountType =
   'checking' | 'savings' | 'cash' | 'wallet' | 'credit' | 'loan' | 'investment' | 'house' | 'vehicle' | 'other';
+/** An account. Its balance is not stored: it follows from the opening balance and the transactions. */
 export interface Account {
   id: ID;
   name: string;
@@ -15,14 +24,19 @@ export interface Account {
   archived?: boolean;
   order: number;
 }
+/** Kinds of transaction. Transfers, loans and settlements never count as spending or income. */
 export type TxType = 'expense' | 'income' | 'refund' | 'transfer' | 'investment' | 'shared' | 'loan' | 'settlement';
+/** How far a transaction has been checked against the bank. */
 export type TxStatus = 'cleared' | 'pending' | 'reconciled';
+/** Ways to split a bill. */
 export type SplitMode = 'equal' | 'exact' | 'percent' | 'shares' | 'adjust' | 'items';
+/** One item on a bill, and who shared it. */
 export interface SplitItem {
   name: string;
   amount: number;
   people: ID[];
 }
+/** Who paid a bill and who owes what. Both add up to the amount of the transaction. */
 export interface Shared {
   payers: Record<ID, number>;
   shares: Record<ID, number>;
@@ -41,6 +55,7 @@ export interface Share {
   r: number;
   was?: unknown;
 }
+/** A transaction. */
 export interface Tx {
   id: ID;
   type: TxType;
@@ -68,6 +83,7 @@ export interface Tx {
   /** My version of the amounts, when a friend's was saved first. */
   clash?: unknown;
 }
+/** Someone you share bills with. */
 export interface Person {
   id: ID;
   name: string;
@@ -78,6 +94,7 @@ export interface Person {
   link?: ID;
   goesBy?: string;
 }
+/** People who share bills often, such as flatmates. */
 export interface Group {
   id: ID;
   name: string;
@@ -85,12 +102,15 @@ export interface Group {
   archived?: boolean;
   share?: Share;
 }
+/** A category. It can be inside another one. */
 export interface Tag {
   id: ID;
   name: string;
   parentId?: ID;
 }
+/** The length of a budget. */
 export type Period = 'week' | 'month' | 'year';
+/** A limit on spending, or a goal for income. */
 export interface Budget {
   id: ID;
   kind: 'expense' | 'income';
@@ -100,7 +120,9 @@ export interface Budget {
   rollover: boolean;
   startDate: string;
 }
+/** How often something repeats. */
 export type Freq = 'day' | 'week' | '2week' | 'month' | '3month' | 'year';
+/** A repeating transaction. `doneThrough` is the last day that was added or skipped. */
 export interface Recurring {
   id: ID;
   template: Omit<Tx, 'id' | 'date' | 'createdAt'>;
@@ -110,25 +132,32 @@ export interface Recurring {
   autoAdd: boolean;
   doneThrough?: string;
 }
+/** What a rule can look at. */
 export type RuleField = 'description' | 'amount' | 'date' | 'account' | 'type';
+/** One condition of a rule. */
 export interface RuleFilter {
   field: RuleField;
   op: string;
   value: string;
 }
+/** What a rule can do. */
 export type RuleActionKind =
   'addTags' | 'setDescription' | 'removeWords' | 'setType' | 'setStatus' | 'setFrom' | 'setTo';
+/** One thing a rule does. */
 export interface RuleAction {
   kind: RuleActionKind;
   value: string;
 }
+/** If all filters match, all actions are applied. Rules run in order. */
 export interface Rule {
   id: ID;
   filters: RuleFilter[];
   actions: RuleAction[];
   order: number;
 }
+/** Kinds of investment. */
 export type HoldingKind = 'stock' | 'fund' | 'bond' | 'crypto' | 'cash' | 'other';
+/** An investment in an account. Price and cost are per unit, in the account's smallest currency unit. */
 export interface Holding {
   id: ID;
   accountId: ID;
@@ -144,11 +173,13 @@ export interface Attachment {
   name: string;
   mime: string;
 }
+/** Money expected once, in or out, in a year of the retirement plan. */
 export interface PlanEvent {
   name: string;
   year: number;
   amount: number;
 }
+/** What the retirement page calculates with. Percentages are per year. */
 export interface Plan {
   birthYear: number;
   retireAge: number;
@@ -162,6 +193,7 @@ export interface Plan {
   startSavings?: number;
   events: PlanEvent[];
 }
+/** The person's choices, the same on all of their devices. */
 export interface Settings {
   id: 'main';
   /** What friends you share bills with see. */
@@ -175,6 +207,7 @@ export interface Settings {
   lowBalance: number;
   plan?: Plan;
 }
+/** How often ExFin backs up to Google Drive by itself. */
 export type BackupFrequency = 'off' | 'daily' | 'weekly' | 'monthly';
 /**
  * The connection to the person's Google Drive. One record for the whole account, so connecting on one device
@@ -191,6 +224,7 @@ export interface DriveLink {
   /** The latest backup, whichever device made it. */
   last?: { at: number; size: number };
 }
+/** Everything the calculations work with. */
 export interface Data {
   accounts: Account[];
   transactions: Tx[];

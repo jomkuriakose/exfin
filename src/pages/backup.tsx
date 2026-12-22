@@ -1,3 +1,7 @@
+/**
+ * Backup to Google Drive or a file, and restoring.
+ * @module
+ */
 import { useEffect, useState } from 'react';
 import { stamp } from '../lib/dates';
 import type { BackupFrequency } from '../lib/types';
@@ -23,6 +27,7 @@ import { WordsSheet } from '../ui/Words';
 const size = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1000))} KB` : `${(n / 1e6).toFixed(1)} MB`);
 const when = (t: number | string) =>
   new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+/** The Backup page. */
 export function BackupPage() {
   const d = useStore(),
     l = d.device,

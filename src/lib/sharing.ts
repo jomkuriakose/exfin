@@ -4,11 +4,13 @@
  * A bill has a shared part (Content), the same for everyone in it, and a private part that stays in your own
  * record: account, tags, status, note, link and receipt. In the shared part people go by their account's ID,
  * or by a record ID if they have no account, so that "me" never leaves this device.
+ * @module
  */
 import { accountDelta } from './ledger';
 import { distribute } from './split';
 import { ME, type Data, type Group, type ID, type Person, type SplitItem, type SplitMode, type Tx } from './types';
 
+/** What friends see of a bill. People are named by their account ID. Your account, tags and notes are never in it. */
 export interface BillContent {
   type: 'shared' | 'loan' | 'settlement';
   date: string;
@@ -21,10 +23,12 @@ export interface BillContent {
   inputs?: Record<ID, number>;
   items?: SplitItem[];
 }
+/** What friends see of a group. */
 export interface GroupContent {
   name: string;
   members: ID[];
 }
+/** What can be shared: a bill or a group. */
 export type Content = BillContent | GroupContent;
 /** A set of people who see the same bills, with its own key. `group` is set when it belongs to a group. */
 export interface Space {
@@ -58,6 +62,7 @@ export interface Link {
   /** An invitation I am accepting, until the server has confirmed it. */
   from?: { user: ID; name: string };
 }
+/** One version of something shared: who made it, and when. */
 export interface Version<C = Content> {
   by: ID;
   at: number;
@@ -78,6 +83,7 @@ export interface Mirror<C = Content> extends Version<C> {
   /** The server holds something older or unreadable: send this one again. */
   redo?: boolean;
 }
+/** The local ID for the server's copy of a shared record. */
 export const mirrorId = (s: ID, t: string, x: ID) => `${s}/${t}/${x}`;
 
 const sorted = (v: unknown): unknown =>
@@ -91,13 +97,16 @@ const sorted = (v: unknown): unknown =>
             .map(([k, x]) => [k, sorted(x)]),
         )
       : v;
+/** Whether two values are equal, whatever the order of their fields. */
 export const same = (a: unknown, b: unknown) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 
 /* ---------- Who is who ---------- */
+/** Turns this device's IDs for people into account IDs, for sending. */
 export const idOut =
   (me: ID, people: Person[]) =>
   (p: ID): ID =>
     p === ME ? me : (people.find(x => x.id === p)?.user ?? p);
+/** Turns account IDs into this device's IDs for people. */
 export const idIn =
   (me: ID, people: Person[]) =>
   (u: ID): ID =>
@@ -110,10 +119,13 @@ const mapKeys = (o: Record<ID, number>, f: Map1) => {
 };
 
 const KINDS = ['shared', 'loan', 'settlement'];
+/** Whether this kind of transaction can be shared. */
 export const canShare = (t: Tx) => !!t.shared && KINDS.includes(t.type);
+/** Everyone who paid or shares in a bill. */
 export const peopleIn = (c: { payers: Record<ID, number>; shares: Record<ID, number> }) => [
   ...new Set([...Object.keys(c.payers), ...Object.keys(c.shares)]),
 ];
+/** The part of a transaction that friends see. */
 export function billOut(t: Tx, out: Map1): BillContent {
   const s = t.shared!,
     inBill = new Set(peopleIn(s)),
@@ -137,6 +149,7 @@ export function billOut(t: Tx, out: Map1): BillContent {
       : undefined,
   };
 }
+/** The part of a group that friends see. */
 export const groupOut = (g: Group, out: Map1): GroupContent => ({
   name: g.name,
   members: [ME, ...g.memberIds].map(out).sort(),
@@ -207,6 +220,10 @@ export function merge(was: BillContent, mine: BillContent, theirs: BillContent):
     clash: iDid && theyDid && !same(money(mine), money(theirs)),
   };
 }
+/**
+ * Combines two changes to a group. Members added or removed by either side count.
+ * @param was the version both started from
+ */
 export function mergeGroup(was: GroupContent, mine: GroupContent, theirs: GroupContent): GroupContent {
   const added = mine.members.filter(m => !was.members.includes(m)),
     removed = was.members.filter(m => !mine.members.includes(m));
@@ -218,7 +235,9 @@ export function mergeGroup(was: GroupContent, mine: GroupContent, theirs: GroupC
 
 /* ---------- Where a bill belongs ---------- */
 const sameSet = (a: ID[], b: ID[]) => a.length === b.length && a.every(x => b.includes(x));
+/** The shared space for a bill: one that exists, one to make for these people, or none. */
 export type Home = { s: ID } | { make: ID[] } | null;
+/** Who can be shared with, and where. */
 export interface Circle {
   me: ID;
   people: Person[];
@@ -268,6 +287,7 @@ const perPerson = (v: unknown, ok: (n: unknown) => boolean) =>
 const adds = (v: unknown, total: unknown) =>
   perPerson(v, n => Number.isSafeInteger(n) && (n as number) >= 0) &&
   Object.values(v as object).reduce((a, b) => a + b, 0) === total;
+/** Whether a bill from a friend makes sense. Anything else is ignored. */
 export function goodBill(c: unknown, realDate: (v: unknown) => boolean): c is BillContent {
   return (
     obj(c) &&
@@ -297,6 +317,7 @@ export function goodBill(c: unknown, realDate: (v: unknown) => boolean): c is Bi
         )))
   );
 }
+/** Whether a group from a friend makes sense. */
 export const goodGroup = (c: unknown): c is GroupContent =>
   obj(c) &&
   str(c.name, 200) &&
@@ -304,6 +325,7 @@ export const goodGroup = (c: unknown): c is GroupContent =>
   Array.isArray(c.members) &&
   c.members.length <= 100 &&
   c.members.every(goodId);
+/** Whether the names that come with a bill make sense. */
 export const goodNames = (v: unknown): v is Mirror['names'] =>
   obj(v) &&
   Object.keys(v).length <= 300 &&

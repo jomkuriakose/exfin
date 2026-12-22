@@ -1,3 +1,7 @@
+/**
+ * Importing statements and exporting transactions.
+ * @module
+ */
 import { useMemo, useState } from 'react';
 import { type ID, type Tx } from '../lib/types';
 import { digits, fmt } from '../lib/money';
@@ -22,6 +26,7 @@ import { TYPE_LABEL } from '../ui/TxForm';
 import { put, remove, uid } from '../data/store';
 import { ensureTag } from '../data/actions';
 
+/** The Import and export page. */
 export function ImportPage() {
   const d = useData(),
     [accountId, setAccount] = useState<ID | undefined>(d.accounts.find(a => !a.archived)?.id),

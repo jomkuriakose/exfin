@@ -1,4 +1,7 @@
-/** Keeps this device in step with the account: after each change, on return to the app, and every minute. */
+/**
+ * Keeps this device in step with the account: after each change, on return to the app, and every minute.
+ * @module
+ */
 import { useSyncExternalStore } from 'react';
 import { b64, unb64 } from '../crypto/box';
 import {
@@ -20,6 +23,7 @@ import { api, Offline, ServerError } from './api';
 import { finishNewKey } from './newkey';
 import { shareBills } from './share';
 
+/** How syncing stands, for the screens. */
 export interface SyncState {
   /** off: not signed in on this device. out: signed in before, and has to sign in again. */
   is: 'off' | 'working' | 'done' | 'offline' | 'out' | 'failed';
@@ -35,7 +39,9 @@ const set = (s: Partial<SyncState>) => {
   state = { ...state, ...s };
   listeners.forEach(f => f());
 };
+/** How syncing stands now. */
 export const currentSync = () => state;
+/** How syncing stands, for a screen that follows it. */
 export const useSync = () =>
   useSyncExternalStore(
     f => {
@@ -50,6 +56,7 @@ type Answer = Reply & { more: boolean; lock: SealedLock };
 
 let running: Promise<void> | null = null,
   again = false;
+/** Syncs, and returns when it is done. During a sync, it asks for one more round. */
 export function syncNow(): Promise<void> {
   if (running) {
     again = true;
@@ -153,6 +160,10 @@ async function fetchFile(k: string) {
   }
 }
 lookElsewhere(fetchFile);
+/**
+ * Starts syncing by itself.
+ * @returns a function that stops it
+ */
 export function startSync() {
   let soon: ReturnType<typeof setTimeout>;
   const now = () => void syncNow(),

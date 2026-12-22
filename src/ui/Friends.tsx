@@ -1,4 +1,7 @@
-/** Everything on screen about sharing bills with friends who use ExFin. */
+/**
+ * Everything on screen about sharing bills with friends who use ExFin.
+ * @module
+ */
 import { useEffect, useMemo, useState } from 'react';
 import { bringBack, deletedBills, mirrorOf, useVersion, whoIs } from '../data/shared';
 import { local, useStore } from '../data/store';
@@ -398,6 +401,7 @@ export function ToCheck({ edit }: { edit: (t: Tx) => void }) {
     </Card>
   );
 }
+/** Shared bills deleted in the last 30 days, with a way to bring them back. */
 export function Deleted() {
   const d = useStore(),
     list = useMemo(deletedBills, [d]);

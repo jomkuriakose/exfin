@@ -1,3 +1,7 @@
+/**
+ * The overview.
+ * @module
+ */
 import { useMemo } from 'react';
 import { fmt } from '../lib/money';
 import { balances, inRange, missingRates, netWorth, personBalances, sumLines, tagPath, toBase } from '../lib/ledger';
@@ -9,6 +13,7 @@ import { TYPE_LABEL } from '../ui/TxForm';
 import { TxList, useAct } from '../ui/TxList';
 import { ToCheck } from '../ui/Friends';
 
+/** The Home page. */
 export function Home() {
   const d = useData(),
     act = useAct(),

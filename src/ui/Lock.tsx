@@ -1,8 +1,14 @@
+/**
+ * The lock screen, and choosing a passphrase.
+ * @module
+ */
 import { useEffect, useState, type ReactNode } from 'react';
 import { lockState, setPassphrase, turnOffLock, unlock, WrongLock, type Proof } from '../data/vault';
 import { Field } from './common';
 
+/** The shortest passphrase allowed. */
 export const MIN_PASS = 8;
+/** A field for a passphrase. */
 export const PassInput = (p: React.InputHTMLAttributes<HTMLInputElement>) => <input type="password" {...p} />;
 /** Two boxes for a new passphrase. `children` goes above the buttons. */
 export function NewPassphrase({

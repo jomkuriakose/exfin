@@ -5,8 +5,8 @@ The features asked for on 22 December 2026, in the order they are being built. E
 | # | Feature | State |
 |---|---|---|
 | 1 | One Google Drive connection for all your devices | Done |
-| 2 | Documentation made from comments in the code, and a complete README | Next |
-| 3 | Receipts: take a photo, crop it, make it smaller | |
+| 2 | Documentation made from comments in the code, and a complete README | Done. The README grows with each feature |
+| 3 | Receipts: take a photo, crop it, make it smaller | Next |
 | 4 | Home page, colours, welcome page, loading animation | |
 | 5 | Basic and advanced modes, working offline, sync settings, version and updates | |
 | 6 | Trips for a group, as PDF and as a copy to share outside ExFin | |

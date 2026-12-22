@@ -1,5 +1,6 @@
 /**
- * @file Ending ExFin's access at Google. Kept apart from drive.ts so that the sync code can use it too.
+ * Ending ExFin's access at Google. Kept apart from drive.ts so that the sync code can use it too.
+ * @module
  */
 
 /**

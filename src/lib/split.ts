@@ -1,3 +1,7 @@
+/**
+ * Splits a bill so that the parts always add up to it, and works out who should pay whom.
+ * @module
+ */
 import type { ID, SplitItem, SplitMode } from './types';
 
 /** Split an integer total by weights so the parts add up to it exactly (largest remainder). */
@@ -16,6 +20,7 @@ export function distribute(total: number, weights: number[]): number[] {
   for (let k = 0; left > 0; k++, left--) out[order[k % order.length][1]]++;
   return out.map(v => v * sign || 0);
 }
+/** Each person's share, and what is wrong with the entries, if anything. */
 export interface SplitResult {
   shares: Record<ID, number>;
   error?: string;

@@ -1,15 +1,21 @@
-/** Twelve recovery words, in the standard BIP-39 form: 128 random bits and a 4-bit check for typing mistakes. */
+/**
+ * Twelve recovery words, in the standard BIP-39 form: 128 random bits and a 4-bit check for typing mistakes.
+ * @module
+ */
 import { random, type Bytes } from './box';
 import { WORDS } from './wordlist';
 
 const check = async (secret: Bytes) => new Uint8Array(await crypto.subtle.digest('SHA-256', secret))[0] >> 4;
 const bits = (n: number, width: number) => n.toString(2).padStart(width, '0');
 
+/** A new secret for recovery words. */
 export const newSecret = () => random(16);
+/** The 12 words for a secret. */
 export async function toWords(secret: Bytes): Promise<string[]> {
   const all = [...secret].map(b => bits(b, 8)).join('') + bits(await check(secret), 4);
   return all.match(/.{11}/g)!.map(b => WORDS[parseInt(b, 2)]);
 }
+/** What was typed is not a set of recovery words. */
 export class WrongWords extends Error {}
 /** Accepts any spacing and capitals. The first four letters of a word are enough to tell it apart. */
 export async function fromWords(typed: string): Promise<Bytes> {

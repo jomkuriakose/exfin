@@ -1,4 +1,7 @@
-/** Changes that involve more than one record. */
+/**
+ * Changes that involve more than one record.
+ * @module
+ */
 import type { ID } from '../lib/types';
 import { dueDates, recurringTx } from '../lib/planning';
 import { change, getData, local, records, uid } from './store';
@@ -14,6 +17,7 @@ export const postOccurrence = (id: string, date: string, add: boolean) =>
     if (add) w.put('transactions', recurringTx(r, date));
     w.update('recurring', id, { doneThrough: date });
   });
+/** Adds all repeating transactions that are due and set to be added by themselves. */
 export async function postDue() {
   if (!getData().recurring.some(r => r.autoAdd && dueDates(r).length)) return;
   await change(w => {
@@ -45,6 +49,7 @@ export async function cleanReceipts() {
     if (JSON.stringify(still) !== JSON.stringify(loose)) w.put('device', { id: 'loose', value: still });
   });
 }
+/** Deletes a tag. Tags inside it move up; transactions, budgets and rules let go of it. */
 export const deleteTag = (id: ID) =>
   change(w => {
     const tag = w.get('tags', id);
@@ -78,6 +83,7 @@ export const deleteTag = (id: ID) =>
     w.remove('tags', id);
   });
 
+/** Tidies the spaces in a tag path. */
 export const normalTag = (s: string) =>
   s
     .split('/')
@@ -98,6 +104,10 @@ export const ensureTag = (path: string): Promise<ID> =>
     }
     return parentId!;
   });
+/**
+ * Finds a person by name, or adds them.
+ * @returns their ID
+ */
 export const ensurePerson = (name: string): Promise<ID> =>
   change(w => {
     const n = name.trim(),

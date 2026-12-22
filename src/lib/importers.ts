@@ -1,6 +1,11 @@
+/**
+ * Reads bank statements (CSV, OFX, QFX, QIF) and writes CSV. Works on text only: files are read by the import page.
+ * @module
+ */
 import { parseAmount } from './money';
 import { iso } from './dates';
 
+/** One line of a statement. The amount is in the currency's smallest unit; negative is money out. */
 export interface Row {
   date: string;
   amount: number;
@@ -9,6 +14,7 @@ export interface Row {
   category?: string;
   ref?: string;
 }
+/** Splits CSV into cells. Finds the separator itself, and understands quotes with separators and line breaks inside. */
 export function parseCSV(text: string): string[][] {
   text = text.replace(/^﻿/, '');
   const head = text.split('\n').slice(0, 5).join('\n');
@@ -45,6 +51,7 @@ export function parseCSV(text: string): string[][] {
   }
   return rows.filter(r => r.some(Boolean));
 }
+/** Whether 03/04 is the third of April or the fourth of March. */
 export type DateOrder = 'dmy' | 'mdy';
 const MON = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
 const build = (y: number, m: number, d: number) => {
@@ -52,6 +59,12 @@ const build = (y: number, m: number, d: number) => {
   const dt = new Date(y, m - 1, d);
   return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d ? iso(dt) : '';
 };
+/**
+ * Reads a date in any usual form.
+ * @param s the text from the statement
+ * @param order which comes first when only the numbers are given
+ * @returns the day, or empty if it is not a real date
+ */
 export function parseDate(s: string, order: DateOrder): string {
   s = s.trim();
   let m = s.match(/^(\d{4})[-/.]?(\d{2})[-/.]?(\d{2})(?!\d{3,}$)/);
@@ -75,6 +88,7 @@ export function detectOrder(values: string[]): DateOrder | null {
   }
   return null;
 }
+/** Which column holds what. -1 means there is none. */
 export interface Mapping {
   date: number;
   description: number;
@@ -84,6 +98,11 @@ export interface Mapping {
   memo: number;
   category: number;
 }
+/**
+ * Guesses the columns from their names.
+ * @param h the first row
+ * @returns the guess, which the person can change
+ */
 export function guessMapping(h: string[]): Mapping {
   const find = (...res: RegExp[]) => {
     for (const r of res) {
@@ -108,6 +127,11 @@ export function guessMapping(h: string[]): Mapping {
     category: find(/categor|tag/i),
   };
 }
+/**
+ * Turns rows of a CSV file into statement lines.
+ * @param flip for banks that show money out as positive
+ * @returns the lines, and how many could not be read
+ */
 export function mapRows(
   rows: string[][],
   m: Mapping,
@@ -146,6 +170,7 @@ const unescape = (s: string) =>
     .replace(/&quot;/g, '"')
     .replace(/&apos;|&#39;/g, "'")
     .replace(/&amp;/g, '&');
+/** Reads OFX and QFX, the format banks offer for accounting programs. */
 export function parseOFX(text: string, currency: string): Row[] {
   return text
     .split(/<STMTTRN>/i)
@@ -167,6 +192,7 @@ export function parseOFX(text: string, currency: string): Row[] {
         : [];
     });
 }
+/** Reads QIF, an older format. */
 export function parseQIF(text: string, currency: string, order: DateOrder): Row[] {
   return text.split(/^\^/m).flatMap(b => {
     const get = (c: string) =>
@@ -199,6 +225,7 @@ export function importKeys(rows: Row[], accountId: string): string[] {
     return `${k}#${seen[k]}`;
   });
 }
+/** Writes CSV. Text that a spreadsheet would run as a formula is made harmless. */
 export const toCSV = (rows: (string | number | undefined)[][]) =>
   rows
     .map(r =>

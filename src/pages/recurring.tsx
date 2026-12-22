@@ -1,3 +1,7 @@
+/**
+ * Repeating transactions and their calendar.
+ * @module
+ */
 import { useMemo, useState } from 'react';
 import { type Recurring } from '../lib/types';
 import { fmt } from '../lib/money';
@@ -9,6 +13,7 @@ import { remove } from '../data/store';
 import { postOccurrence } from '../data/actions';
 import { useAct } from '../ui/TxList';
 
+/** The Repeating page. */
 export function RecurringPage() {
   const d = useData(),
     act = useAct(),

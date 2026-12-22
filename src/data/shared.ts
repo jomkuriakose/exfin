@@ -2,6 +2,7 @@
  * Brings shared bills and your own records into line, in both directions. Network-free: `sync/share.ts` talks
  * to the server. What friends send arrives as Mirrors; `reconcile` puts them into your records, and `outgoing`
  * lists what they still have to be told.
+ * @module
  */
 import {
   b64,
@@ -51,6 +52,7 @@ const HISTORY = 10;
 const decode = (b: Bytes) => JSON.parse(new TextDecoder().decode(b));
 
 /* ---------- Keys and boxes ---------- */
+/** A random key for a connection or a space. */
 export const newKey = () => b64(random(32));
 const opened = new Map<string, Promise<Keys>>();
 const keysOf = (key: string) => {
@@ -58,12 +60,18 @@ const keysOf = (key: string) => {
   if (!k) opened.set(key, (k = openKeys(unb64(key))));
   return k;
 };
+/**
+ * Encrypts a value with a key that people share.
+ * @param label what it is for. It opens only under the same label.
+ */
 export const lockBox = async (key: string, label: string, value: unknown) =>
   b64(await seal((await keysOf(key)).data, pad(JSON.stringify(value)), label));
+/** Reads what {@link lockBox} made. */
 export const openBox = async (key: string, label: string, box: string) =>
   decode(await open((await keysOf(key)).data, unb64(box), label));
 /** My newest key pair first. */
 const selves = () => records('self').sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1));
+/** A new key pair for this account, for receiving keys from friends. */
 export const newSelf = async (): Promise<Self> => ({ id: crypto.randomUUID(), at: Date.now(), ...(await newPair()) });
 /** My public key. Made when it is first needed. */
 export async function myPub(): Promise<string> {
@@ -95,9 +103,14 @@ export async function openFrom(pubs: string[], label: string, box: string | null
       }
   return null;
 }
+/** My public keys, newest first. */
 export const myPubs = () => selves().map(s => s.pub);
 /** A public key locked with a key the others have, so that the server cannot put another in its place. */
 const readPubs = new Map<string, string>();
+/**
+ * Reads and remembers someone's public key.
+ * @returns the key, or undefined if it is missing or not genuine
+ */
 export async function openPub(key: string, where: string, user: ID, box: string | null | undefined) {
   if (!box) return;
   const name = `${where}/${user}/${box}`;
@@ -109,6 +122,7 @@ export async function openPub(key: string, where: string, user: ID, box: string 
   }
   return pub;
 }
+/** Encrypts a public key, so the server can't swap it for another. */
 export const lockPub = (key: string, where: string, user: ID, pub: string) =>
   lockBox(key, `${where}/pub/${user}`, { pub });
 
@@ -128,6 +142,7 @@ interface Envelope {
   h: Version[];
 }
 const recordName = async (s: Space, t: string, id: ID) => hiddenName((await keysOf(s.key)).index, `${t}/${id}`);
+/** A shared record as the server sends it. */
 export interface Far {
   s: ID;
   k: string;
@@ -238,6 +253,7 @@ function names(w: Writer, c: Content): Mirror['names'] {
 /** Where two spaces have the same bill, for a moment while it moves, everyone picks the same one. */
 const latest = (list: Mirror[]) => list.filter(m => !m.gone).sort((a, b) => b.n - a.n || (a.s < b.s ? -1 : 1))[0];
 
+/** Brings transactions and shared bills into line after either changed. */
 export function reconcile(w: Writer) {
   if (!w.get('device', 'user')) return;
   const bills = new Map<ID, Mirror[]>();
@@ -326,6 +342,7 @@ function billFrom(w: Writer, id: ID, list: Mirror[]) {
 }
 
 /* ---------- What friends still have to be told ---------- */
+/** A change to send to friends. */
 export interface Out {
   s: ID;
   t: 'bill' | 'group';
@@ -338,6 +355,7 @@ export interface Out {
   h: Version[];
   names: Mirror['names'];
 }
+/** Everything the server has to be told about sharing. */
 export interface Plan {
   push: Out[];
   /** Sets of people who need a space first, with the group it is for. */
@@ -438,6 +456,7 @@ export function outgoing(w: Writer): Plan {
   plan.push.sort((a, b) => Number(!!a.gone) - Number(!!b.gone));
   return plan;
 }
+/** Encrypts one change for everyone in the space. */
 export async function sealOut(s: Space, o: Out, me: ID, at: number): Promise<{ k: string; b: number; v: string }> {
   const keys = await keysOf(s.keys?.at(-1) ?? s.key),
     k = await recordName(s, o.t, o.x),
@@ -524,6 +543,7 @@ export function forgetSharing(w: Writer) {
 }
 
 /* ---------- For the screens ---------- */
+/** The server's copy of a shared bill, with its earlier versions. */
 export const mirrorOf = (t: Tx): Mirror<BillContent> | undefined =>
   t.share?.s
     ? (records('mirror').find(m => m.id === mirrorId(t.share!.s, 'bill', t.id)) as Mirror<BillContent> | undefined)
@@ -546,6 +566,7 @@ export function deletedBills() {
     .filter(m => m.t === 'bill' && m.gone && m.at > Date.now() - MONTH && spaces.has(m.s) && !have.has(m.x))
     .sort((a, b) => b.at - a.at);
 }
+/** Restores a deleted shared bill for everyone in it. */
 export const bringBack = (m: Mirror<BillContent>) =>
   change(w => {
     const me = circle(w).me,
@@ -553,6 +574,7 @@ export const bringBack = (m: Mirror<BillContent>) =>
     const t = billIn(undefined, m.x, m.c, idIn(me, w.all('people')), s?.group, Date.now(), w.all('accounts'));
     w.put('transactions', { ...t, share: { s: m.s, r: m.r } });
   });
+/** The name of someone by account ID. */
 export const whoIs = (user: ID): string => {
   const d = getData();
   return user === d.device.user ? 'You' : (d.people.find(p => p.user === user)?.name ?? 'Someone');

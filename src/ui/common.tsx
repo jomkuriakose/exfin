@@ -1,3 +1,7 @@
+/**
+ * Parts that many screens use: navigation, messages, dialogs, fields and icons.
+ * @module
+ */
 import { flushSync } from 'react-dom';
 import {
   createContext,
@@ -16,8 +20,11 @@ import { tagPath } from '../lib/ledger';
 import { ensureTag, normalTag as normal } from '../data/actions';
 import { dialogOpened, go } from './history';
 
+/** All data, for the screens. Provided by App. */
 export const DataCtx = createContext<Data>(null!);
+/** The data from {@link DataCtx}. */
 export const useData = () => useContext(DataCtx);
+/** A person's name, or "You". */
 export const personName = (d: Data, id: ID) =>
   id === ME ? 'You' : (d.people.find(p => p.id === id)?.name ?? 'Someone');
 
@@ -26,6 +33,7 @@ const sub = (f: () => void) => {
   addEventListener('hashchange', f);
   return () => removeEventListener('hashchange', f);
 };
+/** The page to show, from the part of the address after the #. */
 export function useRoute() {
   const hash = useSyncExternalStore(sub, () => location.hash);
   const [path, q = ''] = hash.replace(/^#\/?/, '').split('?');
@@ -65,6 +73,10 @@ const P: Record<string, string> = {
   lock: 'M6 11h12v10H6zM8.5 11V7.500a3.500 3.500 0 017 0V11M12 15v2',
   share: 'M12 15V3M8 7l4-4 4 4M5 12v9h14v-9',
 };
+/**
+ * A line icon.
+ * @param n its name in the list of drawings
+ */
 export const Icon = ({ n, size = 20 }: { n: string; size?: number }) => (
   <svg
     width={size}
@@ -90,13 +102,19 @@ const emit = (t: Toast[]) => {
   toasts = t;
   subs.forEach(f => f());
 };
+/**
+ * Shows a short message at the bottom.
+ * @param opts bad: an error, shown longer. action: a button, such as Undo
+ */
 export function toast(text: string, opts: Omit<Toast, 'id' | 'text'> = {}) {
   const id = ++tid;
   emit([...toasts.slice(-2), { id, text, ...opts }]);
   setTimeout(() => emit(toasts.filter(t => t.id !== id)), opts.action || opts.bad ? 8000 : 3500);
 }
+/** Shows what went wrong. */
 export const fail = (e: unknown) =>
   toast(e instanceof Error ? e.message : 'Something went wrong. Try again.', { bad: true });
+/** The messages now on screen. */
 export function Toasts() {
   const list = useSyncExternalStore(
     f => {
@@ -281,6 +299,7 @@ export function Sheet({
     </dialog>
   );
 }
+/** Asks before something that can't easily be undone. */
 export function Confirm({
   title,
   text,
@@ -320,6 +339,7 @@ export function Confirm({
     </Sheet>
   );
 }
+/** The heading of a page with its buttons, and the content. */
 export const Page = ({ title, actions, children }: { title: ReactNode; actions?: ReactNode; children: ReactNode }) => (
   <>
     <header className="page-head">
@@ -329,6 +349,7 @@ export const Page = ({ title, actions, children }: { title: ReactNode; actions?:
     {children}
   </>
 );
+/** A box with a heading. */
 export const Card = ({
   title,
   aside,
@@ -350,12 +371,14 @@ export const Card = ({
     {children}
   </section>
 );
+/** Shown instead of an empty list. */
 export const Empty = ({ text, action }: { text: string; action?: ReactNode }) => (
   <div className="empty">
     <p>{text}</p>
     {action}
   </div>
 );
+/** A field with its label, hint and error, linked for screen readers. */
 export function Field({
   label,
   hint,
@@ -375,6 +398,7 @@ export function Field({
     </label>
   );
 }
+/** Previous and next, such as for months. */
 export const Stepper = ({ label, onStep }: { label: string; onStep: (n: number) => void }) => (
   <div className="stepper">
     <button className="icon" aria-label="Previous" onClick={() => onStep(-1)}>
@@ -386,6 +410,7 @@ export const Stepper = ({ label, onStep }: { label: string; onStep: (n: number) 
     </button>
   </div>
 );
+/** A choice between a few options, side by side. */
 export const Seg = <T extends string>({
   value,
   options,
@@ -405,6 +430,10 @@ export const Seg = <T extends string>({
     ))}
   </div>
 );
+/**
+ * An amount.
+ * @param tone green for positive, red for negative
+ */
 export const Money = ({ v, cur, sign, tone }: { v: number; cur: string; sign?: boolean; tone?: boolean }) => (
   <span className={`num ${tone ? (v > 0 ? 'pos' : v < 0 ? 'neg' : '') : ''}`}>{fmt(v, cur, { sign })}</span>
 );
@@ -457,6 +486,7 @@ export function Amount({
 }
 /** For a list under a box. Safari would move the focus, and the list would close before the press counts. */
 export const keepFocus = (e: React.MouseEvent) => e.preventDefault();
+/** Chooses tags, or makes new ones. */
 export function TagPicker({
   value,
   onChange,
@@ -551,6 +581,7 @@ export function TagPicker({
     </div>
   );
 }
+/** Chooses an account. */
 export const AccountSelect = ({
   value,
   onChange,
@@ -598,6 +629,7 @@ function link(blob: Blob, name: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 600_000); // iPhones ask before saving, so leave time to answer
 }
+/** Opens the device's share sheet, or copies the text where there is none. */
 export async function shareText(title: string, text: string, copied = 'Summary copied.') {
   try {
     if (navigator.share) await navigator.share({ title, text });

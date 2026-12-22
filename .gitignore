@@ -4,3 +4,4 @@ dist
 .env*.local
 .wrangler
 test-results
+docs/code

@@ -12,6 +12,8 @@
     "deploy": "npm run build && npx wrangler@4.173.1 pages deploy --branch main",
     "test:e2e": "npm run build && playwright test --grep-invert @alone && playwright test --grep @alone --workers=1",
     "format": "prettier --write src server tests e2e",
+    "docs": "npx --yes typedoc@0.28.20",
+    "docs:check": "npx --yes typedoc@0.28.20 --emit none --treatWarningsAsErrors",
     "check": "prettier --check src server tests e2e && tsc --noEmit && vitest run"
   },
   "dependencies": {

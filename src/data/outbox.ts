@@ -3,6 +3,7 @@
  *
  * When two devices changed the same record, the later change wins. The time is inside the encrypted
  * record, so the server can neither see it nor decide.
+ * @module
  */
 import { b64, hiddenName, join, open, seal, unb64, type Bytes, type Keys } from '../crypto/box';
 import { receipt } from './actions';
@@ -43,17 +44,20 @@ interface Sync {
   /** The account key was changed here, and the server does not know yet. Nothing else is sent before that. */
   newKey?: NewKey;
 }
+/** What the server needs to replace the account's key. */
 export interface NewKey {
   was: string;
   proof: string;
   lock: SealedLock;
   name: string;
 }
+/** One encrypted record on its way. `k` is its hidden name and `b` the version it is based on. */
 export interface Sent {
   k: string;
   b: number;
   v: string;
 }
+/** The server's answer: which records it took, and what is new. */
 export interface Reply {
   rev: number;
   accepted: string[];
@@ -61,12 +65,15 @@ export interface Reply {
   after: Cursor;
 }
 const getSync = async (): Promise<Sync | undefined> => (await vault.meta.get('sync'))?.value;
+/** The state of syncing on this device. Undefined when it is off. */
 export const syncInfo = getSync;
 
 /** A value only the account key can produce. It proves to the server that this device may take part. */
 export const proofOf = (keys: Keys = currentKeys()) => hiddenName(keys.index, 'exfin/proof');
+/** Encrypts a short text for the server, such as the name of this device. */
 export const sealText = async (s: string, keys: Keys = currentKeys()) =>
   b64(await seal(keys.data, pad(s), 'exfin/text'));
+/** Reads a text made by {@link sealText}. */
 export const openText = async (s: string) =>
   new TextDecoder().decode(await open(currentKeys().data, unb64(s), 'exfin/text')).trimEnd();
 
@@ -91,6 +98,7 @@ export async function turnOnSync(user: string, again = false) {
     });
   });
 }
+/** How many changes have not been sent yet. */
 export const pendingCount = async () =>
   (await vault.rows.where('d').equals(1).count()) + (await vault.files.where('d').equals(1).count());
 
@@ -153,7 +161,9 @@ export async function settle(sent: Map<string, number>, reply: Reply) {
 }
 
 /* ---------- Receipts ---------- */
+/** The next receipt to send or delete on the server. */
 export const nextFile = (): Promise<FileRow | undefined> => vault.files.where('d').equals(1).first();
+/** Notes that the server has a receipt, or has deleted it. */
 export const fileDone = (k: string, deleted: boolean) =>
   deleted
     ? vault.files
@@ -163,12 +173,17 @@ export const fileDone = (k: string, deleted: boolean) =>
     : vault.files.update(k, { d: 0 });
 
 /* ---------- The lock made by the recovery words ---------- */
+/** The account key, locked by the recovery words, as the server keeps it. */
 export interface SealedLock {
   salt: string;
   box: string;
   /** Shows that a device with the account key made this lock, so the server cannot slip in another. */
   seal: string;
 }
+/**
+ * The words' lock in the form the server keeps.
+ * @param l the lock. Without it, the one in use here.
+ */
 export async function sealedLock(l?: Lock, keys: Keys = currentKeys()): Promise<SealedLock> {
   l ??= await wordsLock();
   if (!l) throw new Error('Save your recovery words first.');
@@ -178,6 +193,7 @@ export async function sealedLock(l?: Lock, keys: Keys = currentKeys()): Promise<
     seal: b64(await seal(keys.data, join(l.salt, l.box), 'exfin/words-lock')),
   };
 }
+/** The lock from the server's form. */
 export const lockFrom = (l: SealedLock): Lock => ({ salt: unb64(l.salt), box: unb64(l.box) });
 /** Starts using the words set on another device. Says whether it was genuine. */
 export async function takeLock(l: SealedLock): Promise<boolean> {
@@ -309,6 +325,7 @@ export async function moveToNewKey(user: string, keys: Keys, locks: Locks, how: 
   });
   tellReplaced();
 }
+/** Notes that the server has the new account key. */
 export const newKeyDone = () =>
   exclusive(async () => {
     const s = await getSync();

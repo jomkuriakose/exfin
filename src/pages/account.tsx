@@ -1,3 +1,7 @@
+/**
+ * Signing in, joining an account, and the list of devices.
+ * @module
+ */
 import { useEffect, useState } from 'react';
 import { getData, useStore } from '../data/store';
 import { lockState } from '../data/vault';
@@ -34,6 +38,7 @@ const ago = (t: number) => {
       : new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 };
 
+/** The Account page. */
 export function AccountPage() {
   const d = useStore(),
     sync = useSync(),

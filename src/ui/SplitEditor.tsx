@@ -1,3 +1,7 @@
+/**
+ * Choosing who paid and who owes what.
+ * @module
+ */
 import { ensurePerson } from '../data/actions';
 import { useRef, useState } from 'react';
 import { ME, type ID, type SplitItem, type SplitMode } from '../lib/types';
@@ -5,6 +9,7 @@ import { computeSplit, type SplitResult } from '../lib/split';
 import { fmt, rescale } from '../lib/money';
 import { Amount, fail, Icon, keepFocus, personName, Seg, useData } from './common';
 
+/** What has been entered so far. It may not add up yet. */
 export interface SplitState {
   groupId?: ID;
   people: ID[];
@@ -15,6 +20,7 @@ export interface SplitState {
   payers: ID[];
   paid: Record<ID, number>;
 }
+/** A split with only you in it. */
 export const newSplit = (): SplitState => ({
   people: [ME],
   mode: 'equal',
@@ -23,6 +29,7 @@ export const newSplit = (): SplitState => ({
   payers: [ME],
   paid: {},
 });
+/** The ways to split, with their names on screen. */
 export const MODES: [SplitMode, string][] = [
   ['equal', 'Equally'],
   ['exact', 'Amounts'],
@@ -50,8 +57,13 @@ export const rescaleSplit = (s: SplitState, from: string, to: string): SplitStat
     items: s.items.map(i => ({ ...i, amount: rescale(i.amount, from, to) })),
   };
 };
+/** Each person's share from what has been entered. */
 export const resolveSplit = (s: SplitState, total: number): SplitResult =>
   computeSplit(total, s.mode, s.people, s.inputs, s.items);
+/**
+ * What each person paid, from what has been entered.
+ * @returns also what is still missing, or too much
+ */
 export function resolvePayers(
   s: SplitState,
   total: number,
@@ -61,6 +73,7 @@ export function resolvePayers(
     left = total - Object.values(payers).reduce((a, b) => a + b, 0);
   return { payers, left, error: left ? 'What each person paid must add up to the bill.' : undefined };
 }
+/** Finds or adds a person by name. */
 export function PersonPicker({ exclude, onPick, label }: { exclude: ID[]; onPick: (id: ID) => void; label: string }) {
   const d = useData(),
     [q, setQ] = useState(''),
@@ -125,6 +138,7 @@ export function PersonPicker({ exclude, onPick, label }: { exclude: ID[]; onPick
     </div>
   );
 }
+/** The part of the form where a bill is split. */
 export function SplitEditor({
   s,
   set,
@@ -365,6 +379,7 @@ export function SplitEditor({
     </fieldset>
   );
 }
+/** A number field that also accepts a comma as the decimal sign. */
 export function Num({
   value,
   onChange,

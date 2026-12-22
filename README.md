@@ -23,6 +23,8 @@ A finance and shared-expense tracker that runs in the browser and installs on An
 | Document | What is in it |
 |---|---|
 | [Changes](CHANGELOG.md) | What changed, newest first |
+| Code documentation: run `npm run docs`, then open `docs/code/index.html` | Every file, function and record type, made from the comments in the code |
+| [Progress](docs/PROGRESS.md) | Features being added now, and what was left out |
 | [Tests](tests/README.md) | How to run them, what they cover, latest results |
 | [Features and architecture](docs/FEATURES-AND-ARCHITECTURE.md) | The feature list and the first design decisions |
 | [Security and structure review](docs/SECURITY-AND-STRUCTURE-REVIEW.md) | Known weaknesses, and what was done about them |
@@ -469,7 +471,8 @@ The build creates `sw.js`, which saves every app file on first visit. ExFin then
 2. Save through `change` in `data/store.ts`. Encryption, sync and keeping other tabs in step are then taken care of.
 3. Add the screen in `pages/`, and its route and menu entry in `App.tsx`.
 4. A new kind of record also goes into `lib/types.ts`, `TABLES` in `data/store.ts`, and `data/check.ts`, or restores will leave it out.
-5. If friends should see a new field of a bill, add it in `lib/sharing.ts`: what is sent, how it is merged, and how it is checked. Anything not listed there stays private.
+5. Describe what you add with a comment in the style of Doxygen: `/** What it does. @param ... @returns ... */`, with an `@module` comment at the top of a new file. `npm run docs:check` fails if something exported has none.
+6. If friends should see a new field of a bill, add it in `lib/sharing.ts`: what is sent, how it is merged, and how it is checked. Anything not listed there stays private.
 
 ## Run it on this computer
 

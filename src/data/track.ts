@@ -1,7 +1,11 @@
-/** Notices when a change made on any page touches what is shared with friends, so no page has to think of it. */
+/**
+ * Notices when a change made on any page touches what is shared with friends, so no page has to think of it.
+ * @module
+ */
 import { billOut, canShare, groupOut, idOut, same } from '../lib/sharing';
 import type { Writer } from './store';
 
+/** Marks shared bills that a change touches, so that friends hear about them. */
 export function track(w: Writer) {
   const me = w.get('device', 'user')?.value as string | undefined;
   if (!me) return;

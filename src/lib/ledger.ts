@@ -1,10 +1,17 @@
+/**
+ * Balances, debts and net worth: what follows from the list of transactions.
+ * @module
+ */
 import { ME, type Account, type Data, type ID, type Settings, type Tag, type Tx } from './types';
 import { convert } from './money';
 import { distribute, simplify } from './split';
 import { today, type Range } from './dates';
 
+/** Kinds of account that hold what you owe. */
 export const LIABILITY = ['credit', 'loan'];
+/** Whether a transaction falls in a period. */
 export const inRange = (tx: Tx, r: Range) => tx.date >= r.from && tx.date <= r.to;
+/** An amount in the main currency. 0 when there is no exchange rate; {@link missingRates} says which are missing. */
 export const toBase = (n: number, cur: string, s: Settings) =>
   convert(n, cur, s.baseCurrency, s.baseCurrency, s.rates) ?? 0;
 
@@ -60,6 +67,7 @@ export function owedToMe(tx: Tx, me: ID = ME): Record<ID, number> {
   return out;
 }
 type ByCurrency = Record<string, number>;
+/** What one person owes in one group and currency. Positive: they owe you. */
 export interface Debt {
   groupId?: ID;
   currency: string;
@@ -92,6 +100,7 @@ export function personDebts(txs: Tx[]): Record<ID, Debt[]> {
       }
   return out;
 }
+/** What each person owes you, per currency. Negative: you owe them. */
 export function personBalances(txs: Tx[]): Record<ID, ByCurrency> {
   const out: Record<ID, ByCurrency> = {};
   for (const [p, list] of Object.entries(personDebts(txs))) {
@@ -100,6 +109,7 @@ export function personBalances(txs: Tx[]): Record<ID, ByCurrency> {
   }
   return out;
 }
+/** Who is ahead and who is behind in a group, per currency. Each currency adds up to zero. */
 export function groupNets(txs: Tx[], groupId: ID): Record<string, Record<ID, number>> {
   const out: Record<string, Record<ID, number>> = {};
   for (const tx of txs)
@@ -116,9 +126,11 @@ export function myExpense(tx: Tx): number {
   if (tx.type === 'shared') return tx.shared?.shares[ME] ?? 0;
   return 0;
 }
+/** The part of a transaction that counts as income. */
 export const myIncome = (tx: Tx) =>
   tx.type === 'income' || (tx.type === 'investment' && tx.action === 'dividend') ? tx.amount : 0;
 
+/** One part of a transaction for reports: an amount with its tags. */
 export interface Line {
   tags: ID[];
   amount: number;
@@ -134,9 +146,14 @@ export function lines(tx: Tx, kind: 'expense' | 'income', s: Settings): Line[] {
   );
   return tx.tagSplits.map((t, i) => ({ tags: [t.tagId], amount: parts[i] }));
 }
+/**
+ * Adds up spending or income in the main currency.
+ * @param match counts only these parts. Without it, all.
+ */
 export const sumLines = (txs: Tx[], kind: 'expense' | 'income', s: Settings, match?: (l: Line) => boolean) =>
   txs.reduce((a, tx) => a + lines(tx, kind, s).reduce((b, l) => b + (!match || match(l) ? l.amount : 0), 0), 0);
 
+/** A tag and everything below it. */
 export function subtree(tags: Tag[], id: ID): Set<ID> {
   const out = new Set([id]);
   for (let grew = true; grew;) {
@@ -149,12 +166,14 @@ export function subtree(tags: Tag[], id: ID): Set<ID> {
   }
   return out;
 }
+/** The full name of a tag, such as "Food / Lunch". */
 export function tagPath(tags: Tag[], id: ID): string {
   const names: string[] = [];
   for (let t = tags.find(x => x.id === id), n = 0; t && n < 10; t = tags.find(x => x.id === t!.parentId), n++)
     names.unshift(t.name);
   return names.join(' / ') || 'Untagged';
 }
+/** The balance of every account at the end of a day, each in its own currency. */
 export function balances(d: Data, asOf = today()): Record<ID, number> {
   const out: Record<ID, number> = Object.fromEntries(d.accounts.map(a => [a.id, a.openingBalance]));
   for (const tx of d.transactions)
@@ -181,9 +200,11 @@ export function netWorth(d: Data, asOf?: string) {
   }
   return { assets, debts, total: assets + debts };
 }
+/** Currencies in use without an exchange rate. Their amounts are left out of totals. */
 export function missingRates(d: Data): string[] {
   const used = new Set([...d.accounts.map(a => a.currency), ...d.transactions.map(t => t.currency)]);
   return [...used].filter(c => c !== d.settings.baseCurrency && !d.settings.rates[c]);
 }
+/** Accounts to pay from: used in the forecast, unlike a house or a loan. */
 export const isLiquid = (a: Account) =>
   !a.archived && ['checking', 'savings', 'cash', 'wallet', 'credit'].includes(a.type);

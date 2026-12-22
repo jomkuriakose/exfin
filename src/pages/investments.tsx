@@ -1,3 +1,7 @@
+/**
+ * Holdings, their value and how they are spread.
+ * @module
+ */
 import { useState } from 'react';
 import { type Holding, type HoldingKind } from '../lib/types';
 import { fmt, rescale } from '../lib/money';
@@ -30,6 +34,7 @@ const KINDS: Record<HoldingKind, string> = {
   cash: 'Cash',
   other: 'Other',
 };
+/** The Investments page. */
 export function Investments() {
   const d = useData(),
     cur = d.settings.baseCurrency,

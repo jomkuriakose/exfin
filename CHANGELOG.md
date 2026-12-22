@@ -13,6 +13,9 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 
 ### 22 December 2026
 
+**Added**
+- Code documentation. Every file and everything it offers to the others has a comment that says what it does, and `npm run docs` turns them into pages you can browse and search.
+
 **Changed**
 - Google Drive backup now belongs to your account, not to one device. Connect once, and every device you sign in on uses the same connection, schedule and last backup. ExFin asks for it straight after your account is made, and you can refuse. Turning it off, or connecting again after Google ended it, also counts for all devices.
 - One device makes the backup for all of them. It first fetches what the others have changed, and a new device makes none until it has everything.

@@ -1,3 +1,7 @@
+/**
+ * Navigation, the first screen, automatic backup and the update notice.
+ * @module
+ */
 import { useEffect, useMemo, useState } from 'react';
 import type { Tx } from './lib/types';
 import { CURRENCIES } from './lib/money';
@@ -61,6 +65,10 @@ const workerUrl = (): string => {
   return tt ? (tt.createPolicy('exfin', { createScriptURL: () => url }).createScriptURL(url) as string) : url;
 };
 
+/**
+ * The app, once the storage is open.
+ * @param signIn the answer from Google, if this start is the way back from there
+ */
 export default function App({ signIn }: { signIn: { next?: string; error?: string } | null }) {
   const data = useStore(),
     { page, id, query } = useRoute();

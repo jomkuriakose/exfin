@@ -1,6 +1,11 @@
+/**
+ * Rules that fill in transactions: which ones they match and what they change.
+ * @module
+ */
 import type { Account, Rule, RuleFilter, Settings, Tx, TxStatus, TxType } from './types';
 import { convert, parseAmount } from './money';
 
+/** The comparisons on offer for each field, with their names on screen. */
 export const OPS: Record<string, [string, string][]> = {
   description: [
     ['contains', 'contains'],
@@ -38,6 +43,7 @@ export function wildcard(s: string, pattern: string): boolean {
   }
   return true;
 }
+/** Whether a transaction meets one condition of a rule. */
 export function matches(tx: Tx, f: RuleFilter): boolean {
   if (f.field === 'description') {
     const s = tx.description.toLowerCase().trim(),

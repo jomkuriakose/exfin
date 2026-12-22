@@ -1,11 +1,13 @@
 /**
  * ExFin's server: Google sign-in, the list of signed-in devices, and a store of encrypted records.
  * It never receives a key, a recovery word, an amount or a name. Nothing from a request is ever logged.
+ * @module
  */
 import { coded, newKeys, PAGE, Refused, whole, type Database, type FileStore, type Statement } from './common';
 import { emptySpaces, sharing } from './sharing';
 export type { Database, Statement };
 
+/** What Cloudflare gives the server: its storage, and the settings made in the dashboard. */
 export interface Env {
   DB?: Database;
   /** Receipts, in Cloudflare R2. Without it they are kept in the database. */
@@ -110,6 +112,12 @@ const lockOf = (v: unknown): string => {
   return JSON.stringify({ salt: coded(l.salt, 64), box: coded(l.box, 200), seal: coded(l.seal, 400) });
 };
 
+/**
+ * Answers every request to /api.
+ * @param req the request
+ * @param env storage and settings
+ * @returns the answer, always JSON or a redirect
+ */
 export async function handle(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url),
     path = url.pathname.replace(/^\/api/, ''),
