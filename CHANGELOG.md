@@ -30,6 +30,8 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 - For whoever runs the server: a page with how much it is used, a switch to close it for maintenance with a message, a switch for new accounts, and pausing an account. It shows no names, addresses or amounts.
 - Fixed: after deleting an account from the Add this device screen, the page could go on showing it.
 - The server refuses anyone who sends far more requests than ExFin needs.
+- A page called Your data: where your data is at this moment, who can read it, what the server knows, and how to take it out or delete it.
+- ExFin can be hosted without Cloudflare: with Docker, or with Node alone.
 - An animation while ExFin opens or fetches your data, shown only if that takes a moment.
 
 **Fixed**

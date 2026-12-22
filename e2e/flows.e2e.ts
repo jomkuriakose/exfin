@@ -521,6 +521,7 @@ test('investments: prices together, a mix to aim for, a fall; FIRE from the plan
   await page.getByLabel('Part of savings used each year').fill('3');
   await expect(page.locator('main')).toContainText('£1,000,000.00enough');
   await page.getByRole('button', { name: 'Save plan' }).click();
+  await expect(page.getByText('Plan saved.')).toBeVisible();
   await page.reload();
   await expect(page.locator('main')).toContainText('£1,000,000.00enough');
   await open(page, 'insights');

@@ -60,6 +60,16 @@ adb shell am set-debug-app --persistent com.android.chrome
 
 `npm run local` runs the app with its server at http://localhost:5197. Type any address at the stand-in for Google to be that person. Use a private window to be a friend.
 
+To test the server for hosting ExFin yourself in place of Cloudflare's, build both and leave the server running in one terminal, then run the account and sharing tests in another. They use the server that is already there.
+
+```bash
+npm run build && npm run build:server && node e2e/local.mjs --fresh --node
+```
+
+```bash
+npx playwright test account sharing --grep-invert @alone
+```
+
 ## What is covered
 
 ### Unit tests

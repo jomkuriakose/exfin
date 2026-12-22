@@ -31,6 +31,7 @@ import { Home } from './pages/home';
 import { ImportPage } from './pages/import';
 import { Insights } from './pages/insights';
 import { Investments } from './pages/investments';
+import { PrivacyPage } from './pages/privacy';
 import { RecurringPage } from './pages/recurring';
 import { Retirement } from './pages/retirement';
 import { Rules } from './pages/rules';
@@ -61,6 +62,7 @@ const NAV: [string, string, string][] = [
   ['security', 'Security', 'lock'],
   ['account', 'Account', 'user'],
   ['settings', 'Settings', 'gear'],
+  ['privacy', 'Your data', 'lock'],
   ['about', 'About', 'coins'],
 ];
 
@@ -167,9 +169,9 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
           <main className="welcome">
             <AccountPage />
           </main>
-        ) : page === 'about' ? (
+        ) : page === 'about' || page === 'privacy' ? (
           <main className="welcome wide">
-            <AboutPage />
+            {page === 'about' ? <AboutPage /> : <PrivacyPage />}
             <a className="button" href="#/home">
               Back
             </a>
@@ -202,6 +204,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
     security: <SecurityPage />,
     account: <AccountPage />,
     about: <AboutPage />,
+    privacy: <PrivacyPage />,
     join: <JoinPage />,
     settings: (
       <SettingsPage
@@ -484,6 +487,7 @@ function Welcome() {
           </li>
         </ul>
         <a href="#/about">About ExFin</a>
+        <a href="#/privacy">Where your data is kept</a>
       </section>
       <div className="setup">
         <h2>Set up in a moment</h2>

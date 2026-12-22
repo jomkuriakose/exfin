@@ -59,6 +59,8 @@ export interface Me {
   fresh?: boolean;
   /** The message, while the server is closed for maintenance. */
   closed?: string;
+  /** Who runs the server, in their own words. */
+  operator?: string;
   /** Runs this server. */
   admin?: boolean;
 }

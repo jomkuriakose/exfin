@@ -305,6 +305,25 @@ test('Settings: looks for a new version, and says which one is in use', async ({
   await page.getByRole('button', { name: 'Look for a new version' }).click();
   await expect(page.getByText('You have the latest version.')).toBeVisible();
 });
+test('your data: says where everything is, before and after setting up', async ({ page }) => {
+  await page.goto('/#/privacy');
+  await expect(page.getByText('Nothing: you are not signed in')).toBeVisible();
+  await expect(page.getByText('This address has no server part.')).toBeVisible();
+  await page.getByRole('link', { name: 'Back' }).click();
+  await start(page);
+  await restore(page, sample());
+  await open(page, 'privacy');
+  await expect(page.locator('main')).toContainText('301 transactions');
+  await expect(page.locator('main')).toContainText('Nothing: not connected');
+  for (const [link, to] of [
+    ['See and take it all:', 'import'],
+    ['Delete it here:', 'settings'],
+  ]) {
+    await page.getByRole('link', { name: link }).click();
+    await expect(page).toHaveURL(new RegExp(`#/${to}$`));
+    await open(page, 'privacy');
+  }
+});
 test('basic view: hides the advanced pages and brings them back, without losing anything', async ({
   page,
   isMobile,

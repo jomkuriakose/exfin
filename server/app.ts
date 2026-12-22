@@ -21,6 +21,8 @@ export interface Env {
   MAX_USERS?: string;
   /** Who may open the admin page: Google addresses, with commas between them. */
   ADMIN_EMAILS?: string;
+  /** Who runs this server and how to reach them. Everyone sees it on the Privacy page. */
+  OPERATOR?: string;
   /** Tests only, and ignored unless ExFin runs on this computer. */
   GOOGLE_STANDIN?: string;
 }
@@ -173,6 +175,7 @@ export async function handle(req: Request, env: Env): Promise<Response> {
           fresh: !!me && Date.now() - me.created < FRESH - 2 * 60_000,
           account: !!user?.proof,
           email: (me && email && decodeURIComponent(email)) || undefined,
+          operator: env.OPERATOR || undefined,
           closed: (me ? me.closed : (await serverState(db)).closed) ?? undefined,
           admin: (!!me && (await runsServer(env, me))) || undefined,
         },

@@ -358,6 +358,7 @@ export const PAGES = [
   'account',
   'join',
   'settings',
+  'privacy',
   'more',
 ];
 

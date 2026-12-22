@@ -249,6 +249,7 @@ test('friends: a shared group, both change the amount, and leaving', async ({ pa
   await look(bob);
   await shot(bob, 'conflict');
   await dlg(bob).getByRole('button', { name: 'Use mine' }).click();
+  await expect(dlg(bob)).toBeHidden();
   await sync(bob);
   await sync(ann);
   await open(bob, 'home');

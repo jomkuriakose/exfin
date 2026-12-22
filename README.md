@@ -239,6 +239,7 @@ server/               The server
   limit.ts            Holds back too many requests
   sharing.ts          Invitations, connections and shared bills
   common.ts           Parts both use
+  node.ts start.ts    The same server without Cloudflare, for hosting ExFin yourself
 functions/api/        Connects server/ to Cloudflare Pages
 migrations/           The server's database tables
 public/               Icons, app manifest, security rules (_headers)
@@ -248,6 +249,7 @@ docs/                 Plan, review, design decisions
 CHANGELOG.md          What changed, newest first
 vite.config.ts        Build; also generates the offline service worker
 wrangler.toml         Cloudflare Pages settings
+Dockerfile, compose.yaml, .env.example, vite.server.config.ts   Hosting ExFin yourself
 ```
 
 A test enforces three rules: only `data/` touches the database, `lib/` and `crypto/` import no screens or storage, and only `crypto/` uses the browser's encryption functions.
@@ -627,6 +629,8 @@ To use the admin page, store your Google address the same way. For more than one
    npx wrangler@4.173.1 pages secret put ADMIN_EMAILS --project-name exfin
    ```
 
+To tell people who runs the server, store a name and a way to reach you as `OPERATOR` in the same way. **Everyone can read it.**
+
 ## Connect Google Drive
 
 When you make an account, ExFin asks Google for access to Drive straight afterwards. Allow it, and the first backup is made at once, then one a day whenever ExFin is open. If you refuse, you can connect later under **Backup > Connect Google Drive**.
@@ -694,13 +698,92 @@ Full list, with priorities: [review](docs/SECURITY-AND-STRUCTURE-REVIEW.md).
 3. ~~Google login, and sync between your own devices.~~ Built and tested on this computer. Set up on the published site, where a first real Google sign-in worked. Syncing two devices there has not been tried.
 4. ~~Bills shared with friends, who can edit them too.~~ Built and tested on this computer, with stand-ins for Google.
 5. Run the checks by themselves on GitHub on every push. Not set up yet.
-6. Before inviting people: an outside security review, and a privacy notice. New keys when someone is removed or a device is lost are done.
+6. Before inviting people: an outside security review, and a lawyer's look at the privacy notice. New keys when someone is removed or a device is lost are done.
 
 Design, costs and decisions: [plan](docs/PLAN-LOGIN-AND-SHARING.md).
 
-## Using another host
+## Host it yourself
+
+ExFin doesn't need Cloudflare. `server/node.ts` runs the same server code on Node, with one database file and a folder for receipts. All data is encrypted by the devices before it gets there, as on Cloudflare.
+
+| Way | You need | Login and sync |
+|---|---|---|
+| Docker, on a rented or home server | [Docker](https://docs.docker.com/get-started/get-docker/) and a web address that points to it | Yes |
+| Node, without Docker | [Node](https://nodejs.org/) 24 or newer | Yes |
+| Any host for plain files | An HTTPS address | No. Everything else works |
+
+### With Docker
+
+1. Get the code on the server, and open its folder.
+2. Copy the settings file, then open `.env` in an editor and fill in `DOMAIN`. The other lines are explained there and can wait.
+
+   ```bash
+   cp .env.example .env
+   ```
+
+3. Start it. The first time takes a few minutes. Caddy, which stands in front, gets the HTTPS certificate by itself.
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+4. Open `https://` and your address. For login, make a Google client as in step 4 of [Turn on login](#turn-on-login), with `https://YOUR-ADDRESS/api/auth/callback`, put its ID and secret in `.env`, and run the command of step 3 again.
+
+To update, get the new code and run the command of step 3. New database tables are made at the start.
+
+These Docker files have been written but **not run**: Docker is not installed on the computer ExFin is developed on. The server inside them is tested as a program of its own (`tests/node.test.ts`, and the account and sharing tests with `--node`).
+
+### With Node
+
+```bash
+npm install
+```
+
+```bash
+npm run host
+```
+
+ExFin is then at http://localhost:8080. Settings come from the environment or a file called `.env`:
+
+| Setting | Means | Without it |
+|---|---|---|
+| `ADDRESS` | The address people type, such as `https://money.example.com` | `http://localhost:8080` |
+| `PORT` | The port it listens on | 8080 |
+| `DATA` | The folder for the data | `./data` |
+| `PROXY` | `1` when a program such as Caddy or nginx stands in front, which you need for HTTPS. Never set it without one | Off |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google login | No login |
+| `ADMIN_EMAILS` | Who may open the admin page | Nobody |
+| `OPERATOR` | Who runs it and how to reach them, shown on the **Your data** page | Nothing shown |
+| `MAX_USERS` | Accounts allowed | 100 |
+| `AUTH_SECRET` | Scrambles Google IDs, 32 characters or more | Made at the first start and kept in the data folder |
+
+Browsers only allow the encryption ExFin needs over HTTPS, or on the computer itself at `localhost`.
+
+### Save the server's data
+
+Stop ExFin, copy the whole data folder, and start it again. The folder holds `exfin.db`, `receipts` and `auth-secret`. **Without `auth-secret`, nobody's account is found again.** With Docker, the data is in the volume whose name ends in `_data`.
+
+### As plain files
 
 Upload `dist` to any static HTTPS host. `public/_headers` (security policy and caching) is read by Cloudflare Pages and Netlify; other hosts ignore it. Don't add a rule that answers missing files with the home page.
+
+## Privacy and the law
+
+**More > Your data** (`pages/privacy.tsx`) tells each person where their data is at that moment, what the server knows, how to take the data out and how to delete it. It opens before ExFin is set up too.
+
+What ExFin does towards laws such as India's DPDP Act and the European GDPR:
+
+| Asked for | In ExFin |
+|---|---|
+| Collect little | The server gets no name, address or amount in readable form |
+| Keep it safe | Encrypted on the device, with keys the server never gets |
+| See, correct, move and delete | The person does it alone, at once: export, edit, Delete account, Erase this device |
+| Say how long things are kept | Sign-ins 180 days, unused devices 90 days, invitations 7 days, everything else until deleted |
+| Say who is responsible | Set `OPERATOR` to a name and a way to reach you |
+
+**This is not legal advice, and no lawyer has checked it.** If you let people outside your family use your server, you are responsible for their data. Ask a lawyer about a full privacy notice, consent, children and reporting a breach.
+
+**Where the published copy is:** in Cloudflare's Asia-Pacific region (`npx wrangler@4.173.1 d1 info exfin` shows it). Cloudflare chose it when the database was made. It can't be moved afterwards, only made again in another region or, for the European Union, with a fixed jurisdiction.
 
 ## Updating
 

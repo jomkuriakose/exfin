@@ -1,0 +1,30 @@
+# ExFin, and Caddy in front of it for HTTPS. Copy .env.example to .env and fill it in first.
+services:
+  exfin:
+    build: .
+    restart: unless-stopped
+    environment:
+      ADDRESS: https://${DOMAIN:?Put your web address in .env}
+      PROXY: "1"
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      OPERATOR: ${OPERATOR:-}
+      MAX_USERS: ${MAX_USERS:-100}
+    volumes:
+      - data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    # Gets and renews the certificate by itself. The domain has to point to this computer already.
+    command: caddy reverse-proxy --from ${DOMAIN} --to exfin:8080
+    ports: ["80:80", "443:443"]
+    volumes:
+      - caddy:/data
+    depends_on: [exfin]
+volumes:
+  data:
+  caddy:

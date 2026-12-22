@@ -1,16 +1,18 @@
 /**
  * Runs ExFin with its server on this computer, at http://localhost:5197. Build first (`npm run local` does both).
  * Google is replaced by a page where you type any address, so no Google account or setup is needed.
- * Data is kept in .wrangler/local. With --fresh it starts empty.
+ * Data is kept in .wrangler/local. With --fresh it starts empty. With --node it uses the server for hosting ExFin
+ * yourself (`npm run build:server` first) in place of Cloudflare's.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 
 const fresh = process.argv.includes('--fresh'),
+  own = process.argv.includes('--node'), // the server for hosting ExFin yourself, in place of Cloudflare's
   store = fresh ? '.wrangler/test' : '.wrangler/local',
   wrangler = ['--yes', 'wrangler@4.173.1'];
-if (fresh) rmSync(store, { recursive: true, force: true });
+if (fresh) for (const s of [store, `${store}-node`]) rmSync(s, { recursive: true, force: true });
 
 const people = new Map();
 createServer(async (req, res) => {
@@ -52,10 +54,12 @@ createServer(async (req, res) => {
   } else res.writeHead(404).end();
 }).listen(5196, 'localhost');
 
-const made = spawnSync('npx', [...wrangler, 'd1', 'migrations', 'apply', 'exfin', '--local', '--persist-to', store], {
-  stdio: 'inherit',
-  env: { ...process.env, CI: '1' },
-});
+const made = own
+  ? {}
+  : spawnSync('npx', [...wrangler, 'd1', 'migrations', 'apply', 'exfin', '--local', '--persist-to', store], {
+      stdio: 'inherit',
+      env: { ...process.env, CI: '1' },
+    });
 if (made.status) process.exit(made.status);
 const bind = {
   GOOGLE_CLIENT_ID: 'local',
@@ -64,14 +68,19 @@ const bind = {
   ADMIN_EMAILS: 'admin@example.com',
   GOOGLE_STANDIN: 'http://localhost:5196',
 };
-const child = spawn(
-  'npx',
-  [
-    ...wrangler,
-    ...['pages', 'dev', '--port', '5197', '--persist-to', store],
-    ...Object.entries(bind).flatMap(([k, v]) => ['--binding', `${k}=${v}`]),
-  ],
-  { stdio: 'inherit' },
-);
+const child = own
+  ? spawn('node', ['build/server.mjs'], {
+      stdio: 'inherit',
+      env: { ...process.env, ...bind, PORT: '5197', DATA: `${store}-node`, ADDRESS: 'http://localhost:5197' },
+    })
+  : spawn(
+      'npx',
+      [
+        ...wrangler,
+        ...['pages', 'dev', '--port', '5197', '--persist-to', store],
+        ...Object.entries(bind).flatMap(([k, v]) => ['--binding', `${k}=${v}`]),
+      ],
+      { stdio: 'inherit' },
+    );
 child.on('exit', c => process.exit(c ?? 0));
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => child.kill(s));

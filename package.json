@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:server": "vite build --config vite.server.config.ts",
+    "host": "npm run build && npm run build:server && node --env-file-if-exists=.env build/server.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "local": "npm run build && node e2e/local.mjs",
