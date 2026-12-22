@@ -1,0 +1,27 @@
+# Progress
+
+The features asked for on 22 December 2026, in the order they are being built. Each one is tested, documented and committed before the next one starts.
+
+| # | Feature | State |
+|---|---|---|
+| 1 | One Google Drive connection for all your devices | Done |
+| 2 | Documentation made from comments in the code, and a complete README | Next |
+| 3 | Receipts: take a photo, crop it, make it smaller | |
+| 4 | Home page, colours, welcome page, loading animation | |
+| 5 | Basic and advanced modes, working offline, sync settings, version and updates | |
+| 6 | Trips for a group, as PDF and as a copy to share outside ExFin | |
+| 7 | More insights, FIRE planning, investment analysis, GST | |
+| 8 | Login history, limits on requests, maintenance switch, admin page | |
+| 9 | Privacy and "where is my data" pages, hosting with Docker | |
+| 10 | Everything tested again on the web, Android and iOS | |
+
+## Left out, and why
+
+| Feature | Why |
+|---|---|
+| Leaving Google's testing mode, live domain | Needs your own web address, which costs money |
+| Receipts in Cloudflare R2 | Built. Needs a payment method at Cloudflare to be switched on |
+| Dropbox, OneDrive and other backup places; other logins | Each needs an account and approval at another company |
+| Buy me a coffee | Needs an account of yours there |
+| Licence | Yours to choose |
+| Kubernetes | Cloudflare already does this job |

@@ -1,5 +1,5 @@
 import type { Browser, Page } from '@playwright/test';
-import { addAccount, dlg, expect, fakeGoogle, newTx, open, saveTx, start, takeWords, test } from './helpers';
+import { addAccount, dlg, expect, fakeGoogle, newTx, noDrive, open, saveTx, start, takeWords, test } from './helpers';
 
 /** ExFin with its server and a stand-in for Google (e2e/local.mjs). */
 const SITE = 'http://localhost:5197';
@@ -16,7 +16,7 @@ async function google(p: Page, email: string) {
   await p.getByRole('button', { name: 'Continue' }).click();
   await expect(p).toHaveURL(/localhost:5197/);
 }
-async function firstDevice(p: Page, email: string) {
+async function firstDevice(p: Page, email: string, drive = false) {
   await start(p, 'GBP', SITE);
   await addAccount(p, 'Bank', '100');
   await open(p, 'account');
@@ -24,6 +24,12 @@ async function firstDevice(p: Page, email: string) {
   await expect(p.getByText(`Signed in as ${email}. This account is new.`)).toBeVisible();
   await p.getByRole('button', { name: 'Save words and turn on' }).click();
   const words = await takeWords(p);
+  if (!drive) await noDrive(p);
+  else {
+    await p.getByRole('button', { name: 'Continue' }).click();
+    await expect(p.getByText('Connected as test@example.com')).toBeVisible();
+  }
+  await open(p, 'account');
   await expect(p.getByText(/Up to date/)).toBeVisible();
   await expect(p.getByText(`Google account: ${email}`)).toBeVisible();
   return words;
@@ -112,6 +118,7 @@ async function firstDeviceFrom(p: Page, email: string) {
   await google(p, email);
   await p.getByRole('button', { name: 'Save words and turn on' }).click();
   await takeWords(p);
+  await noDrive(p);
   await expect(p.getByText(/Up to date/)).toBeVisible();
 }
 test('login: a device with its own data chooses; cancelling Google; deleting the account', async ({
@@ -254,6 +261,47 @@ test.describe('Google Drive after signing in', () => {
     await expect.poll(() => files.length, { timeout: 15_000 }).toBe(2);
     await expect(page.getByText('backup is due')).toHaveCount(0);
     await expect(page.getByText('Keep an encrypted backup')).toHaveCount(0);
+  });
+  test('Google Drive: allowed once while signing up, it works on every device', async ({ page, browser }) => {
+    const files = await fakeGoogle(page),
+      email = someone(),
+      words = await firstDevice(page, email, true);
+    await open(page, 'backup');
+    await expect(page.getByText('Connected as test@example.com')).toBeVisible();
+    await expect.poll(() => files.length).toBe(1);
+    await page.getByLabel('Back up automatically').selectOption('weekly');
+    await open(page, 'account');
+    await page.getByRole('button', { name: 'Sync now' }).click();
+    await expect(page.getByText(/Up to date/)).toBeVisible();
+
+    const other = await another(browser);
+    await other.addInitScript(() => {
+      delete (Navigator.prototype as any).serviceWorker;
+    });
+    await fakeGoogle(other);
+    await join(other, email, words);
+    await expect(other.getByText('£100.00').first()).toBeVisible();
+    await expect(other.getByText('Keep an encrypted backup')).toHaveCount(0);
+    await open(other, 'backup');
+    await expect(other.getByText('Connected as test@example.com')).toBeVisible();
+    await expect(other.getByText(/Last backup/)).toBeVisible();
+    await expect(other.getByLabel('Back up automatically')).toHaveValue('weekly');
+    await other.getByRole('button', { name: 'Back up now' }).click();
+    await expect(other.getByText('Backed up to Google Drive.')).toBeVisible();
+
+    // Disconnecting is for all of them too.
+    await other.route('https://oauth2.googleapis.com/**', r =>
+      r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' } }),
+    );
+    await other.getByRole('button', { name: 'Disconnect' }).click();
+    await expect(other.getByRole('button', { name: 'Connect Google Drive' })).toBeVisible();
+    await open(other, 'account');
+    await other.getByRole('button', { name: 'Sync now' }).click();
+    await expect(other.getByText(/Up to date/)).toBeVisible();
+    await page.getByRole('button', { name: 'Sync now' }).click();
+    await open(page, 'backup');
+    await expect(page.getByRole('button', { name: 'Connect Google Drive' })).toBeVisible();
+    await other.context().close();
   });
   test('Google Drive: when Google ends the access, ExFin says so and connects again', async ({ page }) => {
     const files = await fakeGoogle(page),

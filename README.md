@@ -100,6 +100,7 @@ The calculations behind these are in `lib/planning.ts`.
 
 **Backup** (`pages/backup.tsx`, `backup/`)
 - To your own Google Drive, or to a file. Always encrypted.
+- Connect Google Drive once: every device signed in to your account uses the same connection and schedule.
 - Automatic daily, weekly or monthly Drive backups while ExFin is open. The newest seven are kept.
 - A restore shows what is inside first, leaves out damaged records, and can be undone once.
 
@@ -189,7 +190,8 @@ src/
     migrate.ts        Moves data from version 1.0, which was not encrypted
   backup/
     file.ts           Backup file format, restore, undo
-    drive.ts          Google sign-in for Drive, upload, list, rotate
+    drive.ts          Google sign-in for Drive, upload, list, rotate. The connection is shared by all your devices
+    google.ts         Ends ExFin's access at Google
   sync/               Login and sync. Sees only encrypted data
     api.ts            Requests to the server
     engine.ts         When to send and fetch
@@ -348,6 +350,7 @@ sequenceDiagram
 - A record that is altered, swapped, rolled back or invented by the server is refused, and the device puts its own version back. A brand-new device cannot tell whether the server gives it an old copy.
 - If the server is restored from an old copy, devices notice and send what it lost.
 - Receipts are fetched the first time they are opened on another device.
+- The Google Drive connection is a record like any other, so a new device has it as soon as it has your data.
 
 **If you lose a device,** open **Account > I lost a device** on one you still have. Turn app lock off first, and have paper ready.
 
@@ -494,9 +497,9 @@ Open http://localhost:5199. To try the real build, including offline use, run `n
 npm run check
 ```
 
-This runs formatting, type checks and the 146 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes.
+This runs formatting, type checks and the 153 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes.
 
-On 16 December 2026 all 146 unit tests and 229 browser tests passed, including in Safari's engine. Before the change to Google Drive, so did 53 in real Safari on an iPhone simulator. An earlier run on an Android emulator is described in the README for the tests. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 22 December 2026 all 153 unit tests and 237 browser tests passed, including in Safari's engine. Before the change to Google Drive, so did 53 in real Safari on an iPhone simulator. An earlier run on an Android emulator is described in the README for the tests. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 
@@ -581,29 +584,33 @@ Then publish. At most 100 people can create an account; set a `MAX_USERS` variab
 
 ## Connect Google Drive
 
-Press **Connect** when ExFin offers it after signing in, or **Backup > Connect Google Drive**, and allow access on Google's page. The first backup is made straight away, then one a day whenever ExFin is open. People have nothing to set up.
+When you make an account, ExFin asks Google for access to Drive straight afterwards. Allow it, and the first backup is made at once, then one a day whenever ExFin is open. If you refuse, you can connect later under **Backup > Connect Google Drive**.
+
+**You connect once, not on each device.** The connection, how often to back up and when the last backup was made are kept in your account, encrypted. Any device you sign in on has them as soon as your data arrives. Disconnecting on one device disconnects all.
+
+**A new device does not need a restore.** Signing in and typing the 12 words brings your current data from your account, which is newer than any backup. Restoring from Drive is for when the account is gone, or to go back to an earlier day.
 
 **Once, for the owner of the site,** in the same Google project as [login](#turn-on-login):
 
 1. Open the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) and choose **Enable**.
-2. Under [Audience](https://console.cloud.google.com/auth/audience), choose **Publish app** when you want everyone to be able to use it. While the app is in **Testing**, only listed test users can connect, and Google ends their Drive access after 7 days, so they have to connect again each week.
+2. Under [Audience](https://console.cloud.google.com/auth/audience), choose **Publish app** when you want everyone to be able to use it. While the app is in **Testing**, only listed test users can connect, and Google ends their Drive access after 7 days, so they have to connect again each week. Once, on any one of their devices.
 
 No new redirect address or secret is needed.
 
-**How access is kept:** Google's access lasts an hour. To renew it, Google also gives a lasting key, and wants ExFin's own secret each time. So the device keeps the lasting key, encrypted, and sends it to ExFin's server when a renewal is needed. The server passes it to Google and returns an hour of access. It stores and logs neither. Backups themselves go straight from the device to Google, already encrypted.
+**How access is kept:** Google's access lasts an hour. To renew it, Google also gives a lasting key, and wants ExFin's own secret each time. So the devices of one account keep the lasting key, encrypted with a key the server never has, and send it to ExFin's server when a renewal is needed. The server passes it to Google and returns an hour of access. It stores and logs neither. Backups themselves go straight from the device to Google, already encrypted.
 
 **What that means if the server is taken over:** nothing stored there gives access to anyone's Drive. Someone who controls the running server could catch keys as they pass, and reach ExFin's hidden folder: the encrypted backups could be copied or deleted, but not read, and no other files can be reached.
 
 **Without ExFin's server,** for example on a simple host of your own, each person still needs their own free Google ID. The Backup page then shows the steps.
 
 - ExFin asks only for its own hidden folder in your Drive. It cannot see your other files, and you won't see the backups in the normal file list.
-- **Disconnect** and **Erase this device** end the access at Google, for your other devices too. They then ask you to connect again.
+- **Disconnect** ends the access at Google for all your devices. So does **I lost a device**; connect again afterwards. **Erase this device** ends it only if you never signed in, because your other devices still need it.
 - The newest seven backups are kept. If your backups suddenly become much smaller, the largest older one is kept too.
 - If Drive still holds unencrypted backups from version 1.0, the Backup page marks them and offers to delete them once an encrypted one exists.
 
 ## What backup does and doesn't do
 
-- A backup holds everything: accounts, transactions, shared bills, budgets, rules, settings and receipts. Connections with friends are not in it: they come back when you sign in. The Google connection and app lock stay on the device.
+- A backup holds everything: accounts, transactions, shared bills, budgets, rules, settings and receipts. Connections with friends are not in it: they come back when you sign in. Neither is the Google connection.
 - Restoring **replaces** what is on the device. One restore can be undone.
 - It is a safety copy. To keep two phones in step, sign in on both. If you are signed in, restoring changes your other devices too.
 - Automatic backups run only while ExFin is open. With your own Google ID, access lasts only about an hour at a time. If Google ends the access, the Backup page says so and shows **Connect again**. On other pages, a banner says so when the next backup is due.
@@ -625,7 +632,8 @@ No new redirect address or secret is needed.
 | A stolen Google login gives no data without the 12 words | It can delete the server's copy. Your devices and backups keep theirs |
 | A lost device can be shut out for good with a new key (**Account > I lost a device**) | That device keeps the data it already has, and if it is still signed in to Google it could delete your account on the server: sign it out in your Google account too. Plain **Sign out** does not change the key, so such a device could sign back in |
 | No third-party scripts; strict browser security rules | Someone who takes over the website and changes the app's code |
-| Google access limited to ExFin's own hidden folder | The number and rough size of records |
+| Google access limited to ExFin's own hidden folder | Every device of your account can reach that folder until you disconnect or report the device lost. Signing it out is not enough |
+| The server can't read your records | The number and rough size of records |
 | Restored files are checked record by record | Traces of old, deleted files may stay on a disk until it reuses the space |
 
 Choose a passphrase of several words. Someone with a copy of the device's storage could try guesses for as long as they like.

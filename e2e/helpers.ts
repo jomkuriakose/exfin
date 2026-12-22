@@ -418,3 +418,9 @@ export async function fakeGoogle(page: Page, o: { deny?: boolean; fail?: boolean
   });
   return files;
 }
+/** After signing up, ExFin asks Google for Drive too. This refuses, and goes back to the Account page. */
+export async function noDrive(p: Page) {
+  await p.getByRole('link', { name: 'Cancel' }).click();
+  await expect(p.getByText('Google access was not granted.')).toBeVisible();
+  await open(p, 'account');
+}

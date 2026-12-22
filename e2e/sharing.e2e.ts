@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Browser, Page } from '@playwright/test';
-import { addAccount, dlg, expect, open, saveTx, start, takeWords, test } from './helpers';
+import { addAccount, dlg, expect, noDrive, open, saveTx, start, takeWords, test } from './helpers';
 
 /** Two people, each with their own browser, on ExFin with its server and a stand-in for Google.
  * On a phone or emulator, Ann is on the phone and the other person in Chrome on this computer. */
@@ -13,6 +13,7 @@ async function signUp(p: Page, email: string) {
   await p.getByRole('button', { name: 'Continue' }).click();
   await p.getByRole('button', { name: 'Save words and turn on' }).click();
   await takeWords(p);
+  await noDrive(p);
   await expect(p.getByText(/Up to date/)).toBeVisible();
 }
 const another = async (browser: Browser, like: object) =>

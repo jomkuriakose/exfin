@@ -1,6 +1,6 @@
 /** One test for each flaw fixed after the security review (docs/SECURITY-AND-STRUCTURE-REVIEW.md). */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { change, getData, local, put } from '../src/data/store';
+import { change, getData, local, put, records } from '../src/data/store';
 import { vault } from '../src/data/vault';
 import { decode, encode, encodeNow, isProtected, plainBackup, restore, snapshot } from '../src/backup/file';
 import { disconnect, eraseDevice, signIn, surplus, unprotected } from '../src/backup/drive';
@@ -42,10 +42,10 @@ it('disconnecting and erasing give up the lasting Google access, also when the h
       return new Response();
     });
     await local.set('token', { value: 'old', expires: 1 });
-    await local.set('driveRefresh', 'lasting');
+    await put('drive', { id: 'main', on: true, frequency: 'daily', refresh: 'lasting' });
     await leave();
     await vi.waitFor(() => expect(calls).toEqual(['https://oauth2.googleapis.com/revoke token=lasting']));
-    expect(await local.get('driveRefresh')).toBeUndefined();
+    expect(records('drive')[0]?.refresh).toBeUndefined();
   }
 });
 it('A3, A4: erasing leaves nothing behind, and cuts off Google', async () => {
@@ -56,9 +56,6 @@ it('A3, A4: erasing leaves nothing behind, and cuts off Google', async () => {
   });
   for (const [k, v] of Object.entries({
     token: { value: 'tok', expires: Date.now() + 36e5 },
-    driveConnected: true,
-    frequency: 'daily',
-    driveEmail: 'e',
     undo: 'u',
     clientId: 'c',
   }))

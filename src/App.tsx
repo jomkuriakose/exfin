@@ -92,11 +92,11 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
     if (signIn?.next)
       drive
         .account()
-        .then(e => local.set('driveEmail', e))
+        .then(e => drive.setLink({ email: e }))
         .catch(() => {})
         .then(async () => {
           // The first backup is made straight away, if there is something to back up and words to open it with.
-          const first = !(await local.get('lastBackup')) && !!(await local.get('wordsSaved')) && getData().ready;
+          const first = !getData().drive?.last && !!(await local.get('wordsSaved')) && getData().ready;
           if (signIn.next === 'backup' || first) {
             await drive.backupNow();
             toast('Backed up to Google Drive.');
@@ -132,7 +132,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
         () => {},
       );
     const check = async () => {
-      if (!(await drive.backupDue())) return setDue(false);
+      if (!(await drive.backupDueNow())) return setDue(false);
       if (!navigator.onLine) return setDue(true);
       try {
         if (!(await drive.token())) return setDue(true);
@@ -307,23 +307,19 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
               </button>
             </div>
           )}
-          {data.device.account &&
-            words &&
-            !data.device.driveConnected &&
-            !data.device.driveAsked &&
-            page !== 'backup' && (
-              <div className="banner">
-                <span>Keep an encrypted backup in your Google Drive too?</span>
-                <button onClick={() => drive.signIn('connect').catch(fail)}>Connect</button>
-                <button className="link" onClick={() => void local.set('driveAsked', true)}>
-                  Not now
-                </button>
-              </div>
-            )}
+          {data.device.account && words && !data.drive && page !== 'backup' && (
+            <div className="banner">
+              <span>Keep an encrypted backup in your Google Drive too? Connect once, for all your devices.</span>
+              <button onClick={() => drive.signIn('connect').catch(fail)}>Connect</button>
+              <button className="link" onClick={() => void drive.setLink({ on: false })}>
+                Not now
+              </button>
+            </div>
+          )}
           {due && words && page !== 'backup' && (
             <div className="banner">
               <span>
-                {drive.ended(data.device) ? 'Google Drive backups have stopped.' : 'Your Google Drive backup is due.'}
+                {drive.ended(data) ? 'Google Drive backups have stopped.' : 'Your Google Drive backup is due.'}
               </span>
               <button
                 onClick={() =>
@@ -340,7 +336,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
                     .catch(fail)
                 }
               >
-                {drive.ended(data.device) ? 'Connect again' : 'Back up'}
+                {drive.ended(data) ? 'Connect again' : 'Back up'}
               </button>
               <button className="link" onClick={() => setDue(false)}>
                 Later

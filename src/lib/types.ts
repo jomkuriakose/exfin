@@ -175,6 +175,22 @@ export interface Settings {
   lowBalance: number;
   plan?: Plan;
 }
+export type BackupFrequency = 'off' | 'daily' | 'weekly' | 'monthly';
+/**
+ * The connection to the person's Google Drive. One record for the whole account, so connecting on one device
+ * connects them all. Like everything else it reaches the server encrypted. Never in a backup.
+ */
+export interface DriveLink {
+  id: 'main';
+  /** False: turned off, or refused. ExFin does not offer it again by itself. */
+  on: boolean;
+  /** Google's lasting key. Missing when Google has ended the access, or when it gives an hour at a time only. */
+  refresh?: string;
+  email?: string;
+  frequency: BackupFrequency;
+  /** The latest backup, whichever device made it. */
+  last?: { at: number; size: number };
+}
 export interface Data {
   accounts: Account[];
   transactions: Tx[];

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useStore } from '../data/store';
+import { getData, useStore } from '../data/store';
 import { lockState } from '../data/vault';
 import { Offline, signInWithGoogle, whoAmI, type Me } from '../sync/api';
 import {
@@ -13,6 +13,7 @@ import {
   wasMine,
   type Device,
 } from '../sync/account';
+import { signIn as connectDrive } from '../backup/drive';
 import { syncNow, useSync } from '../sync/engine';
 import { changeAccountKey } from '../sync/newkey';
 import { Card, Confirm, count, fail, Field, go, Page, Sheet, toast, useRoute } from '../ui/common';
@@ -104,7 +105,17 @@ export function AccountPage() {
       ) : me.account && needKey ? (
         <Join me={me} />
       ) : !me.account ? (
-        <NewAccount me={me} busy={busy} create={() => task(() => createAccount(me))} />
+        <NewAccount
+          me={me}
+          busy={busy}
+          create={() =>
+            task(async () => {
+              await createAccount(me);
+              // One sign-in should be enough to have backups too. Google asks separately, so it can be refused.
+              if (!getData().drive) await connectDrive('connect');
+            })
+          }
+        />
       ) : (
         <p>{sync.is === 'working' ? 'Starting…' : 'Checking…'}</p>
       )}
@@ -121,7 +132,7 @@ function NewAccount({ me, busy, create }: { me: Me; busy: boolean; create: () =>
         <>
           <p>
             Set up ExFin on this device first. If you expected to find your data, you may have used another Google
-            account.
+            account. If you have a backup, choose Set up ExFin, then Restore a backup.
           </p>
           <div className="row wrap">
             <button className="primary" onClick={() => go('home')}>
@@ -136,6 +147,12 @@ function NewAccount({ me, busy, create }: { me: Me; busy: boolean; create: () =>
             An encrypted copy of what is on this device goes to your account.
             {!d.device.wordsSaved && ' First, save your 12 recovery words. You need them to add another device.'}
           </p>
+          {!d.drive && (
+            <p>
+              Google then asks whether ExFin may keep an encrypted backup in your Drive. You can allow or cancel it, and
+              your other devices follow.
+            </p>
+          )}
           <div className="row">
             <button
               className="primary"
@@ -334,6 +351,7 @@ function LostDevice({ onClose }: { onClose: () => void }) {
       <ul>
         <li>You get 12 new recovery words. Have paper ready.</li>
         <li>All your other devices are signed out. Enter the new words on each one you still have.</li>
+        <li>Google Drive backup stops, so the lost device can’t reach it. Connect it again afterwards.</li>
         <li>Bills you share with friends get new keys too. Your friends don’t have to do anything.</li>
       </ul>
       <p>

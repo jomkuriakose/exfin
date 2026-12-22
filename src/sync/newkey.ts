@@ -4,6 +4,7 @@ import { receipt } from '../data/actions';
 import { newSelf } from '../data/shared';
 import { local, readFile, records } from '../data/store';
 import { lockState, newAccountKey } from '../data/vault';
+import { revoke } from '../backup/google';
 import type { Bytes } from '../crypto/box';
 import { api, ServerError } from './api';
 import { alone, currentSync, syncNow } from './engine';
@@ -30,9 +31,11 @@ export async function changeAccountKey(secret: Bytes) {
       lock: await sealedLock(locks.words, keys),
       name: await sealText(deviceName(), keys),
     };
+  const drive = records('drive')[0]?.refresh; // the lost device has it too
   await alone(async () => {
     await moveToNewKey(user, keys, locks, { newKey, self: await newSelf() });
     await finishNewKey().catch(() => {}); // tried again after the page has started over
+    await revoke(drive);
   });
 }
 export async function finishNewKey() {

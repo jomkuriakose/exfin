@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import App from './App';
-import { finishSignIn } from './backup/drive';
+import { finishSignIn, moveOldLink } from './backup/drive';
 import { plainBackup } from './backup/file';
 import { MoveFailed, openData, readOld } from './data/migrate';
 import { exclusive, forget } from './data/store';
@@ -18,6 +18,7 @@ export function Root({ back }: { back: string }) {
   const failed = (e: unknown) => setState({ at: 'failed', error: e as Error });
   const enter = async () => {
     await openData();
+    await moveOldLink();
     setState({ at: 'open', signIn: back ? await finishSignIn(back) : null });
   };
   useEffect(() => {

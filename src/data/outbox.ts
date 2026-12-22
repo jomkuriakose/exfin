@@ -203,6 +203,12 @@ export async function moveToAccount(user: string, keys: Keys, locks: Locks, keep
   };
   // Time 0: if the account already has the same record, for example from the same backup, the account's one stays.
   for (const t of TABLES) if (keep && t !== 'settings') await Promise.all(records(t).map(r => add(t, unshared(r), 0)));
+  // Used only if the account has no Drive connection of its own.
+  await Promise.all(
+    records('drive')
+      .filter(r => r.on)
+      .map(r => add('drive', r, 0)),
+  );
   await Promise.all(
     records('device')
       .filter(r => !DROP.includes(r.id))
@@ -265,6 +271,11 @@ export async function moveToNewKey(user: string, keys: Keys, locks: Locks, how: 
         c.d.renew = true;
         c.at = Date.now();
       }
+      // So that it can't reach the backups either. The page asks to connect again.
+      if (how.newKey && c.t === 'drive' && !c.gone) {
+        delete c.d.refresh;
+        c.at = Date.now();
+      }
       await add(c);
     }
     if (how.self) await add({ t: 'self', at: Date.now(), d: how.self });
@@ -310,7 +321,7 @@ const unshared = <T extends object>(r: T): T => {
   return rest as T;
 };
 /** About the old key. */
-const AFRESH = ['undo', 'expired'],
+const AFRESH = ['undo', 'expired', 'complete'],
   STAMPS = ['wordsSaved', 'account', 'user', 'sentLock'];
 /** And about the data that was here. */
-const DROP = [...AFRESH, ...STAMPS, 'cursors', 'loose'];
+const DROP = [...AFRESH, ...STAMPS, 'cursors', 'loose', 'token'];

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { stamp } from '../lib/dates';
+import type { BackupFrequency } from '../lib/types';
 import * as drive from '../backup/drive';
 import {
   decode,
@@ -23,10 +24,11 @@ const size = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1000))} KB`
 const when = (t: number | string) =>
   new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 export function BackupPage() {
-  const l = useStore().device,
+  const d = useStore(),
+    l = d.device,
     cid = drive.clientIdNow(l),
-    hasToken = drive.connected(l),
-    ended = drive.ended(l);
+    hasToken = drive.connected(d),
+    ended = drive.ended(d);
   const [files, setFiles] = useState<drive.DriveFile[] | null>(null),
     [busy, setBusy] = useState(''),
     [open, setOpen] = useState<{ blob: Blob; label: string } | null>(null),
@@ -43,7 +45,7 @@ export function BackupPage() {
         () => {},
       );
   }, [cid]);
-  const last = l.lastBackup as { at: number; size: number } | undefined;
+  const last = d.drive?.last;
   /** Backups need recovery words, so ask for them first if there are none. */
   const withWords = (f: () => void) => (l.wordsSaved ? f() : setThen(() => f));
   const task = async (name: string, f: () => Promise<unknown>) => {
@@ -77,7 +79,7 @@ export function BackupPage() {
               Set up Google Drive
             </button>
           </>
-        ) : !l.driveConnected ? (
+        ) : !d.drive?.on ? (
           <>
             <p>
               Sign in with Google and allow access, and ExFin keeps an encrypted backup in your Drive by itself. It goes
@@ -96,14 +98,15 @@ export function BackupPage() {
               <div className="note">
                 <p role="alert">
                   Google access has ended, so nothing is being backed up
-                  {l.driveEmail ? ` to ${l.driveEmail}` : ''}. Backups already in your Drive are still there.
+                  {d.drive.email ? ` to ${d.drive.email}` : ''}. Backups already in your Drive are still there.
                 </p>
               </div>
             )}
             <p>
-              {ended ? '' : l.driveEmail ? `Connected as ${l.driveEmail}. ` : 'Connected. '}
+              {ended ? '' : d.drive.email ? `Connected as ${d.drive.email}. ` : 'Connected. '}
               {last ? `Last backup ${when(last.at)}, ${size(last.size)}.` : 'No backup yet.'}
             </p>
+            {l.account && <p>This applies to all your signed-in devices. You only connect once.</p>}
             <div className="row wrap">
               {ended ? (
                 <button className="primary" onClick={() => drive.signIn('connect').catch(fail)}>
@@ -131,7 +134,11 @@ export function BackupPage() {
                   void task('off', async () => {
                     await drive.disconnect();
                     setFiles(null);
-                    toast('Disconnected. Your backups stay in Google Drive.');
+                    toast(
+                      l.account
+                        ? 'Disconnected on all your devices. Your backups stay in Google Drive.'
+                        : 'Disconnected. Your backups stay in Google Drive.',
+                    );
                   })
                 }
               >
@@ -141,17 +148,17 @@ export function BackupPage() {
             <Field
               label="Back up automatically"
               hint={
-                l.driveRefresh || !cid
+                d.drive.refresh || !cid
                   ? 'Runs by itself whenever ExFin is open and a backup is due.'
                   : 'Runs while ExFin is open. Google access lasts about an hour, so ExFin may ask you to tap once when a backup is due.'
               }
             >
               <select
-                value={l.frequency ?? 'off'}
+                value={d.drive.frequency}
                 onChange={e => {
-                  const v = e.target.value;
-                  if (v === 'off') void local.set('frequency', v);
-                  else withWords(() => void local.set('frequency', v));
+                  const frequency = e.target.value as BackupFrequency;
+                  if (frequency === 'off') void drive.setLink({ frequency });
+                  else withWords(() => void drive.setLink({ frequency }));
                 }}
               >
                 <option value="off">Off</option>

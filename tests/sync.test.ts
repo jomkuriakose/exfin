@@ -512,3 +512,152 @@ it('Drive: a separate permission for one folder, passed to the device and never 
   for (const t of tables)
     expect(JSON.stringify(server.sql.prepare(`SELECT * FROM ${t.name}`).all())).not.toContain('lasting');
 });
+
+/* ---------- One Google Drive connection for the whole account ---------- */
+const drive = (d: Device) => d.data.drive;
+it('Drive: connecting on one device connects the others, also ones that join later', async () => {
+  const b = await second();
+  expect(drive(b)).toBeUndefined();
+  a.use();
+  await a.app.drive.setLink({ refresh: 'Zanzibar-key', email: 'me@example.com', last: { at: 5, size: 6 } });
+  await a.sync();
+  await b.sync();
+  expect(drive(b)).toEqual(drive(a));
+  expect(b.app.drive.connected(b.data)).toBe(true);
+  const c = await second();
+  expect(drive(c)).toMatchObject({ on: true, refresh: 'Zanzibar-key', frequency: 'daily' });
+  // The server has it only encrypted.
+  expect(server.sent.join() + JSON.stringify(server.sql.prepare('SELECT * FROM records').all())).not.toContain(
+    'Zanzibar',
+  );
+  // Turned off on one, off on all, and not offered again.
+  c.use();
+  await c.app.drive.setLink({ on: false, refresh: undefined });
+  await c.sync();
+  await a.sync();
+  expect(drive(a)).toMatchObject({ on: false });
+  expect(a.app.drive.connected(a.data)).toBe(false);
+});
+it('Drive: a device that joins keeps the connection of the account, or brings its own if there is none', async () => {
+  const own = (d: Device) => d.app.drive.setLink({ refresh: 'from-b', frequency: 'weekly' });
+  const b = await second(false, own);
+  await a.sync();
+  expect(drive(a)).toMatchObject({ refresh: 'from-b', frequency: 'weekly' });
+  a.use();
+  await a.app.drive.setLink({ refresh: 'from-a' });
+  await a.sync();
+  const c = await second(true, d => d.app.drive.setLink({ refresh: 'from-c' }));
+  await b.sync();
+  await a.sync();
+  expect([a, b, c].map(d => drive(d)?.refresh)).toEqual(['from-a', 'from-a', 'from-a']);
+});
+/** Google accepts only this key. Requests to ExFin's server go through as usual. */
+function googleAccepts(d: Device, good: string) {
+  d.use();
+  const asked: string[] = [];
+  vi.stubGlobal('fetch', async (u: string, i?: RequestInit) => {
+    if (u !== '/api/auth/drive/renew') return d.browser.fetch(u, i);
+    const { refresh } = JSON.parse(String(i!.body));
+    asked.push(refresh);
+    return refresh === good
+      ? Response.json({ value: 'tok', seconds: 3599 })
+      : Response.json({ error: 'ended' }, { status: 410 });
+  });
+  return asked;
+}
+it('Drive: connecting again on one device is enough, even while another still has the old key', async () => {
+  a.use();
+  await a.app.drive.setLink({ refresh: 'old' });
+  await a.sync();
+  const b = await second();
+  a.use();
+  await a.app.drive.setLink({ refresh: 'new' });
+  await a.sync();
+  // b has not heard of it yet, and must not undo it.
+  const asked = googleAccepts(b, 'new');
+  expect(await b.app.drive.token()).toBe('tok');
+  expect(asked).toEqual(['old', 'new']);
+  await a.sync();
+  expect(drive(a)?.refresh).toBe('new');
+  // When Google has really ended it, every device says so.
+  await b.app.store.local.del('token');
+  expect(googleAccepts(b, 'none') && (await b.app.drive.token())).toBeNull();
+  await b.sync();
+  await a.sync();
+  for (const d of [a, b]) expect(d.app.drive.ended(d.data)).toBe(true);
+});
+it('Drive: a device that does not have everything yet makes no backup', async () => {
+  a.use();
+  await a.app.drive.setLink({ refresh: 'key' });
+  await a.sync();
+  const b = await makeDevice(server);
+  await b.app.account.joinWithWords(await b.signIn(), words, false);
+  await b.reload();
+  b.use();
+  b.browser.online = false;
+  await expect(b.app.drive.backupNow()).rejects.toThrow('does not have all of your data yet');
+  b.browser.online = true;
+  await b.sync();
+  expect(await b.app.store.local.get('complete')).toBe(true);
+});
+it('Drive: one device makes the backup for all, and changes that arrive later make the next one due', async () => {
+  const day = 864e5;
+  a.use();
+  await a.app.drive.setLink({ refresh: 'key' });
+  await a.sync();
+  const b = await second();
+  await put(b, tx({ id: 'late', amount: 2 }));
+  // Meanwhile a makes a backup, without what b has not sent yet.
+  a.use();
+  await a.app.drive.setLink({ last: { at: Date.now() + 1, size: 9 } });
+  await a.sync();
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 2 * day });
+  try {
+    a.use();
+    expect(await a.app.drive.backupDueNow()).toBe(false);
+    await b.sync();
+    b.use();
+    expect(await b.app.drive.backupDueNow()).toBe(true);
+    a.use();
+    await a.app.store.local.set('changedAt', Date.now());
+    b.use();
+    await b.app.drive.setLink({ last: { at: Date.now() + 1, size: 9 } });
+    await b.sync();
+    // It would be due here too, but b was first.
+    a.use();
+    expect(await a.app.drive.backupDue()).toBe(true);
+    expect(await a.app.drive.backupDueNow()).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+it('Drive: erasing one device leaves the others connected; reporting one lost ends the access', async () => {
+  a.use();
+  await a.app.drive.setLink({ refresh: 'key' });
+  await a.sync();
+  const b = await second(),
+    revoked: string[] = [];
+  const watch = (d: Device) => {
+    d.use();
+    vi.stubGlobal('fetch', async (u: string, i?: RequestInit) => {
+      if (!u.startsWith('https://oauth2.googleapis.com/revoke')) return d.browser.fetch(u, i);
+      revoked.push(String(i!.body));
+      return new Response();
+    });
+  };
+  watch(b);
+  await b.app.drive.eraseDevice();
+  await new Promise(r => setTimeout(r, 20));
+  expect(revoked).toEqual([]);
+  await a.sync();
+  expect(drive(a)?.refresh).toBe('key');
+
+  await a.signIn();
+  await a.app.account.rejoin(await a.app.api.whoAmI());
+  watch(a);
+  await a.app.newkey.changeAccountKey(newSecret());
+  expect(revoked).toEqual(['token=key']);
+  await a.reload();
+  await a.sync();
+  expect(a.app.drive.ended(a.data)).toBe(true);
+});

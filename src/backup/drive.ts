@@ -1,6 +1,9 @@
-import { erase, local } from '../data/store';
+import type { BackupFrequency, DriveLink } from '../lib/types';
+import { change, erase, local, records, type Snapshot } from '../data/store';
 import { api, ServerError, whoAmI } from '../sync/api';
+import { currentSync, syncNow } from '../sync/engine';
 import { encodeNow, isProtected } from './file';
+import { revoke } from './google';
 
 /** drive.appdata reaches only ExFin's own hidden folder, never the person's other files. */
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
@@ -18,7 +21,6 @@ export interface DriveFile {
   size?: string;
   createdTime: string;
 }
-export type Frequency = 'off' | 'daily' | 'weekly' | 'monthly';
 export class SignInNeeded extends Error {
   constructor() {
     super('Google access has expired. Connect again to continue.');
@@ -31,10 +33,38 @@ export const clientIdNow = (device: Record<string, any>): string =>
 export const clientId = async () => clientIdNow({ clientId: await local.get<string>('clientId') });
 export const redirectUri = () => new URL('./', location.origin + location.pathname).href;
 const fresh = (t?: Token) => (t && t.expires > Date.now() + 60_000 ? t.value : null);
+/** The connection, shared by all of the person's devices. */
+const link = (): DriveLink | undefined => records('drive')[0];
+/** Changes part of the connection, on every device. */
+export const setLink = (patch: Partial<DriveLink>) =>
+  change(w =>
+    w.put('drive', { id: 'main', on: true, frequency: 'daily', ...w.get('drive', 'main'), ...patch } as DriveLink),
+  );
 /** Whether Drive can be used without sending the person to Google. */
-export const connected = (device: Record<string, any>) => !!device.driveRefresh || !!fresh(device.token);
+export const connected = (d: Snapshot) => !!d.drive?.on && (!!d.drive.refresh || !!fresh(d.device.token));
 /** Drive was connected, but Google no longer lets ExFin in. Nothing is backed up until the person connects again. */
-export const ended = (device: Record<string, any>) => !!device.driveConnected && !connected(device);
+export const ended = (d: Snapshot) => !!d.drive?.on && !connected(d);
+
+const OLD = ['driveConnected', 'driveRefresh', 'driveEmail', 'driveAsked', 'frequency', 'lastBackup'];
+/**
+ * Until 22 December 2026 each device had its own connection. This one becomes the account's, unless another device
+ * was first. One that Google has ended is not worth passing on: it could replace a working one.
+ */
+export const moveOldLink = () =>
+  change(w => {
+    const old = Object.fromEntries(OLD.map(k => [k, w.get('device', k)?.value as any]));
+    if (OLD.every(k => old[k] === undefined)) return;
+    if (!w.get('drive', 'main') && old.driveConnected && (old.driveRefresh || !w.get('device', 'account')))
+      w.put('drive', {
+        id: 'main',
+        on: true,
+        refresh: old.driveRefresh,
+        email: old.driveEmail,
+        frequency: old.frequency ?? 'off',
+        last: old.lastBackup,
+      });
+    w.remove('device', ...OLD);
+  }, 'sync');
 interface Access {
   value: string;
   seconds: number;
@@ -45,23 +75,33 @@ let renewing: Promise<string | null> | null = null;
 /** Access to Drive. It lasts an hour, so it is renewed when needed. Null: the person has to connect again. */
 export async function token(): Promise<string | null> {
   const now = fresh(await local.get<Token>('token')),
-    refresh = await local.get<string>('driveRefresh');
+    refresh = link()?.refresh;
   if (now || !refresh) return now;
-  return (renewing ??= (async () => {
-    try {
-      const a = await api<Access>('POST', '/auth/drive/renew', { refresh });
-      // Disconnected or erased meanwhile: leave nothing behind.
-      if ((await local.get('driveRefresh')) !== refresh) return null;
-      await keep(a);
-      return a.value;
-    } catch (e) {
-      if (!(e instanceof ServerError && e.status === 410)) throw e;
-      await local.del('driveRefresh', 'token');
-      return null;
-    }
-  })().finally(() => {
+  return (renewing ??= renew(refresh).finally(() => {
     renewing = null;
   }));
+}
+/** @param refresh the lasting key to use. @param again whether to look for a newer one if Google refuses it. */
+async function renew(refresh: string, again = true): Promise<string | null> {
+  try {
+    const a = await api<Access>('POST', '/auth/drive/renew', { refresh });
+    // Disconnected or erased meanwhile: leave nothing behind.
+    if (link()?.refresh !== refresh) return null;
+    await keep(a);
+    return a.value;
+  } catch (e) {
+    if (!(e instanceof ServerError && e.status === 410)) throw e;
+    // Another device may have connected again since.
+    if (again) await syncNow();
+    const newer = link()?.refresh;
+    if (again && newer && newer !== refresh) return renew(newer, false);
+    await change(w => {
+      const d = w.get('drive', 'main');
+      if (d?.refresh === refresh) w.put('drive', { ...d, refresh: undefined });
+      w.remove('device', 'token');
+    });
+    return null;
+  }
 }
 /**
  * Full-page redirect rather than a popup: popups fail inside installed iPhone web apps.
@@ -75,7 +115,7 @@ export async function signIn(next: 'connect' | 'backup') {
   }
   const state = crypto.randomUUID();
   await local.set('oauth', { state, next, at: Date.now() });
-  const email = await local.get<string>('driveEmail');
+  const email = link()?.email;
   location.assign(
     'https://accounts.google.com/o/oauth2/v2/auth?' +
       new URLSearchParams({
@@ -119,10 +159,12 @@ export async function finishSignIn(hash: string): Promise<{ next?: string; error
   if (!got.scope.split(' ').includes(SCOPE))
     return { error: 'ExFin needs the Drive app-data permission to save backups.' };
   await keep(got);
-  if (got.refresh) await local.set('driveRefresh', got.refresh);
-  await local.set('driveConnected', true);
   // Connecting is for keeping backups, so they start by themselves. The Backup page can turn them off.
-  if (!(await local.get('frequency'))) await local.set('frequency', 'daily');
+  await setLink({
+    on: true,
+    ...(got.refresh && { refresh: got.refresh }),
+    ...(!link()?.on && { frequency: 'daily', email: undefined }),
+  });
   return { next: saved.next };
 }
 async function call(url: string, init: RequestInit = {}, again = true): Promise<Response> {
@@ -136,7 +178,7 @@ async function call(url: string, init: RequestInit = {}, again = true): Promise<
   }
   if (r.status === 401) {
     await local.del('token');
-    if (again && (await local.get('driveRefresh'))) return call(url, init, false);
+    if (again && link()?.refresh) return call(url, init, false);
     throw new SignInNeeded();
   }
   if (!r.ok) {
@@ -209,14 +251,23 @@ export async function unprotected(files: DriveFile[]): Promise<string[]> {
 export const remove = async (ids: string[]) => {
   for (const id of ids) await call(`${API}/files/${encodeURIComponent(id)}`, { method: 'DELETE' });
 };
+/** Brings this device in step with the account first, so that a backup never leaves out what is on the others. */
+async function haveEverything() {
+  if (!(await local.get('account'))) return;
+  await syncNow();
+  if (currentSync().is !== 'done' && !(await local.get('complete')))
+    throw new Error('This device does not have all of your data yet. The backup can be made once it does.');
+}
 let running: Promise<void> | null = null;
+/** Makes a backup now. Asked for twice at once, it still makes one. */
 export function backupNow(): Promise<void> {
   return (running ??= (async () => {
+    await haveEverything();
     const startedAt = Date.now(),
       blob = await encodeNow();
     const made = await upload(blob);
     if (Number(made.size) !== blob.size) throw new Error('The backup did not upload completely. Try again.');
-    await local.set('lastBackup', { at: startedAt, size: blob.size });
+    await setLink({ last: { at: startedAt, size: blob.size } });
     // Older copies go only after the new one is confirmed. A failed cleanup does not fail the backup.
     for (const f of surplus(await list().catch(() => []), blob.size))
       await call(`${API}/files/${f.id}`, { method: 'DELETE' }).catch(() => {});
@@ -224,30 +275,34 @@ export function backupNow(): Promise<void> {
     running = null;
   }));
 }
+const DAYS: Record<BackupFrequency, number> = { off: Infinity, daily: 1, weekly: 7, monthly: 30 };
+/** Whether something changed since the last backup, and that one is old enough. */
 export async function backupDue(): Promise<boolean> {
-  const f = (await local.get<Frequency>('frequency')) ?? 'off';
-  if (f === 'off' || !(await local.get('driveConnected'))) return false;
-  const last = (await local.get<{ at: number }>('lastBackup'))?.at ?? 0;
+  const l = link();
+  if (!l?.on || l.frequency === 'off') return false;
+  const last = l.last?.at ?? 0;
   if (((await local.get<number>('changedAt')) ?? 0) <= last) return false;
-  return Date.now() - last > { daily: 1, weekly: 7, monthly: 30 }[f] * 864e5;
+  return Date.now() - last > DAYS[l.frequency] * 864e5;
 }
-const revoke = async (t: string | null) => {
-  if (t)
-    await fetch('https://oauth2.googleapis.com/revoke', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ token: t }),
-    }).catch(() => {});
-};
-/** Giving up the lasting access gives up the hourly one too. */
-const held = async () => (await local.get<string>('driveRefresh')) ?? fresh(await local.get<Token>('token'));
-/** Clears this device completely: data, keys, Google connection, automatic backup. Drive is not touched. */
+/** For the check that runs by itself. Another device may just have made the backup, so it asks the account first. */
+export async function backupDueNow(): Promise<boolean> {
+  if (!(await backupDue())) return false;
+  if (await local.get('account')) await syncNow();
+  return backupDue();
+}
+const held = async () => link()?.refresh ?? fresh(await local.get<Token>('token'));
+/** Clears this device completely: data, keys, and its part in the account. Drive is not touched. */
 export async function eraseDevice() {
-  const t = await held();
+  // The other devices of the account go on using the same access.
+  const key = (await local.get('user')) ? null : await held();
   await erase();
-  void revoke(t); // the data is already gone, so don't wait for the connection
+  void revoke(key); // the data is already gone, so don't wait for the connection
 }
+/** Ends backups to Drive for the whole account. */
 export async function disconnect() {
   await revoke(await held());
-  await local.del('token', 'driveRefresh', 'driveConnected', 'driveEmail', 'frequency');
+  await change(w => {
+    w.put('drive', { id: 'main', on: false, frequency: 'daily' });
+    w.remove('device', 'token');
+  });
 }

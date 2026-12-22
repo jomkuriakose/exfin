@@ -147,6 +147,7 @@ export async function makeDevice(server: Server) {
       account: await import('../src/sync/account'),
       api: await import('../src/sync/api'),
       file: await import('../src/backup/file'),
+      drive: await import('../src/backup/drive'),
       newkey: await import('../src/sync/newkey'),
       share: await import('../src/sync/share'),
       shared: await import('../src/data/shared'),

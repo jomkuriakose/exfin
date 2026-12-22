@@ -8,7 +8,7 @@
  * for anything else, so encrypting inside one would lose data. That is why `change` takes a plain function.
  */
 import { useSyncExternalStore } from 'react';
-import type { Attachment, Data, Settings, Tx } from '../lib/types';
+import type { Attachment, Data, DriveLink, Settings, Tx } from '../lib/types';
 import type { Link, Mirror, Self, Space } from '../lib/sharing';
 import { track } from './track';
 import { hiddenName, open, seal, text, type Bytes } from '../crypto/box';
@@ -28,11 +28,13 @@ export const TABLES = [
   'attachments',
   'settings',
 ] as const;
-/** Also kept in step between your own devices, but not in backups: friends, shared keys, and bills being deleted. */
-export const SYNCED: readonly Table[] = [...TABLES, 'links', 'spaces', 'gone', 'self'];
-/** For this device only: the Google connection and backup times, and the server's copy of shared bills. */
+/** Also kept in step between your own devices, but not in backups: friends, shared keys, bills being deleted, and the Google Drive connection. */
+export const SYNCED: readonly Table[] = [...TABLES, 'links', 'spaces', 'gone', 'self', 'drive'];
+/** For this device only: an hour of Google access, what is signed in, and the server's copy of shared bills. */
 const HERE = ['device', 'mirror'];
 export const isLocal = (t: Table) => HERE.includes(t);
+/** Whether a change to this table means there is something new to back up. */
+export const backedUp = (t: Table | undefined) => !!t && !isLocal(t) && t !== 'drive';
 /** A shared bill deleted here, until everyone has been told. */
 export interface Gone {
   id: string;
@@ -61,6 +63,7 @@ export interface Records {
   spaces: Space;
   gone: Gone;
   self: Self;
+  drive: DriveLink;
   mirror: Mirror;
 }
 export type Table = keyof Records;
@@ -83,6 +86,8 @@ export interface Snapshot extends Data {
   device: Record<string, any>;
   links: Link[];
   spaces: Space[];
+  /** Missing until Google Drive was connected or refused, on any of the person's devices. */
+  drive?: DriveLink;
   /** Records that could not be decrypted. */
   unreadable: number;
 }
@@ -113,6 +118,7 @@ function build(changed: Iterable<Table> = ALL, old?: Snapshot): Snapshot {
       next.settings = { ...DEFAULT_SETTINGS, ...rows[0] };
       next.ready = rows.length > 0;
     } else if (t === 'device') next.device = Object.fromEntries(rows.map((r: DeviceRow) => [r.id, r.value]));
+    else if (t === 'drive') next.drive = rows[0];
     else if (!['attachments', 'mirror', 'gone', 'self'].includes(t))
       (next as any)[t] = SORT[t] ? rows.sort(SORT[t] as any) : rows;
   }
@@ -291,7 +297,7 @@ export function change<R>(
 async function commit(w: Writer, quiet: boolean) {
   if (!w.ops.size && !w.files.size) return;
   // Something new to back up.
-  if ([...w.ops.values()].some(o => !isLocal(o.t))) w.put('device', { id: 'changedAt', value: Date.now() });
+  if ([...w.ops.values()].some(o => backedUp(o.t))) w.put('device', { id: 'changedAt', value: Date.now() });
   const { data, index } = currentKeys(),
     ops = [...w.ops.values()].filter(o => o.rec || maps[o.t].has(o.id));
   const rows = await Promise.all(

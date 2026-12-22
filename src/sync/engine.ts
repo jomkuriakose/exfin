@@ -14,7 +14,7 @@ import {
   type Reply,
   type SealedLock,
 } from '../data/outbox';
-import { change, local, lookElsewhere, subscribe } from '../data/store';
+import { backedUp, change, local, lookElsewhere, subscribe, tableOf } from '../data/store';
 import { wordsLock } from '../data/vault';
 import { api, Offline, ServerError } from './api';
 import { finishNewKey } from './newkey';
@@ -92,6 +92,8 @@ async function exchange() {
   await finishNewKey();
   await ownRecords();
   if (await shareBills()) await ownRecords();
+  // From now on this device has everything, so a backup made here is a complete one.
+  if (!(await local.get('complete'))) await local.set('complete', true);
 }
 async function ownRecords() {
   for (;;) {
@@ -103,6 +105,9 @@ async function ownRecords() {
       continue;
     }
     await settle(sent, r);
+    // The last backup may have been made by a device that did not have these yet.
+    if ([...sent.keys(), ...r.rows.map(x => x.k)].some(k => backedUp(tableOf(k))))
+      await local.set('changedAt', Date.now());
     await matchLock(r.lock);
     if (!r.more && !(await nextBatch()).push.length) break;
   }

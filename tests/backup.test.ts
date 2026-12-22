@@ -14,7 +14,17 @@ import {
   snapshot,
   undoRestore,
 } from '../src/backup/file';
-import { backupDue, backupNow, download, finishSignIn, list, SignInNeeded, token } from '../src/backup/drive';
+import {
+  backupDue,
+  backupNow,
+  download,
+  finishSignIn,
+  list,
+  SignInNeeded,
+  token,
+  moveOldLink,
+  setLink,
+} from '../src/backup/drive';
 import { newSecret, toWords } from '../src/crypto/words';
 import { fresh, giveWords } from './vault';
 import { data, tx } from './helpers';
@@ -196,6 +206,7 @@ function fakeDrive(opts: { failUpload?: boolean } = {}) {
   });
   return { files, seen };
 }
+const link = () => records('drive')[0];
 const connect = () => local.set('token', { value: 'tok', expires: Date.now() + 36e5 });
 
 it('uploads to the app folder, restores from it, and keeps the newest seven', async () => {
@@ -213,7 +224,7 @@ it('a failed upload deletes nothing and is not recorded as a backup', async () =
   const { seen } = fakeDrive({ failUpload: true });
   await expect(backupNow()).rejects.toThrow('quota');
   expect(seen.some(s => s.startsWith('DELETE'))).toBe(false);
-  expect(await local.get('lastBackup')).toBeUndefined();
+  expect(link()?.last).toBeUndefined();
 });
 it('asks for sign-in when access has expired', async () => {
   await local.set('token', { value: 'tok', expires: Date.now() - 1 });
@@ -232,7 +243,7 @@ it('accepts only the sign-in it started', async () => {
 });
 it('renews Google access by itself, once for several requests, and stops when Google has ended it', async () => {
   await local.set('token', { value: 'old', expires: Date.now() - 1 });
-  await local.set('driveRefresh', 'lasting');
+  await setLink({ refresh: 'lasting' });
   let asked = 0,
     status = 200;
   vi.stubGlobal('fetch', async (u: string, i: any) => {
@@ -249,10 +260,11 @@ it('renews Google access by itself, once for several requests, and stops when Go
   await local.set('token', { value: 'old', expires: 1 });
   status = 502;
   await expect(token()).rejects.toThrow();
-  expect(await local.get('driveRefresh')).toBe('lasting');
+  expect(link()?.refresh).toBe('lasting');
   status = 410;
   expect(await token()).toBeNull();
-  expect(await local.get('driveRefresh')).toBeUndefined();
+  expect(link()).toMatchObject({ on: true });
+  expect(link()?.refresh).toBeUndefined();
 });
 it('connecting through the server turns on daily backups, and keeps a choice already made', async () => {
   vi.stubGlobal('fetch', async (u: string, i: any) => {
@@ -261,26 +273,49 @@ it('connecting through the server turns on daily backups, and keeps a choice alr
   });
   // A link made by someone else: this device did not start it.
   expect((await finishSignIn('#drive_code=c1'))?.error).toBeTruthy();
-  expect(await local.get('driveRefresh')).toBeUndefined();
+  expect(link()).toBeUndefined();
   await local.set('oauth', { next: 'connect', at: Date.now() });
   expect(await finishSignIn('#drive_code=c1')).toEqual({ next: 'connect' });
-  expect([await local.get('driveRefresh'), await local.get('frequency')]).toEqual(['lasting', 'daily']);
+  expect(link()).toMatchObject({ on: true, refresh: 'lasting', frequency: 'daily' });
   expect(JSON.stringify(await snapshot())).not.toContain('lasting');
-  await local.set('frequency', 'off');
+  await setLink({ frequency: 'off' });
   await local.set('oauth', { next: 'connect', at: Date.now() });
   await finishSignIn('#drive_code=c1');
-  expect(await local.get('frequency')).toBe('off');
+  expect(link()?.frequency).toBe('off');
 });
 it('knows when a backup is due', async () => {
-  await local.set('driveConnected', true);
   await local.set('changedAt', Date.now());
   expect(await backupDue()).toBe(false);
-  await local.set('frequency', 'daily');
-  expect(await backupDue()).toBe(true);
-  await local.set('lastBackup', { at: Date.now() - 2 * 864e5 });
-  expect(await backupDue()).toBe(true);
-  await local.set('lastBackup', { at: Date.now() + 1 });
+  await setLink({ frequency: 'off' });
   expect(await backupDue()).toBe(false);
+  await setLink({ frequency: 'daily' });
+  expect(await backupDue()).toBe(true);
+  await setLink({ last: { at: Date.now() - 2 * 864e5, size: 1 } });
+  expect(await backupDue()).toBe(true);
+  await setLink({ last: { at: Date.now() + 1, size: 1 } });
+  expect(await backupDue()).toBe(false);
+  await setLink({ on: false, last: undefined });
+  expect(await backupDue()).toBe(false);
+});
+it('a connection from before it belonged to the account is taken over once', async () => {
+  const last = { at: 5, size: 6 };
+  await change(w => {
+    for (const [id, value] of Object.entries({
+      driveConnected: true,
+      driveRefresh: 'old',
+      driveEmail: 'me@example.com',
+      frequency: 'weekly',
+      lastBackup: last,
+    }))
+      w.put('device', { id, value });
+  });
+  await moveOldLink();
+  const now = { id: 'main', on: true, refresh: 'old', email: 'me@example.com', frequency: 'weekly', last };
+  expect(link()).toEqual(now);
+  for (const k of ['driveConnected', 'driveRefresh', 'driveEmail', 'frequency', 'lastBackup'])
+    expect(await local.get(k)).toBeUndefined();
+  await moveOldLink();
+  expect(link()).toEqual(now);
 });
 it('posts a repeating transaction once', async () => {
   await put('recurring', { id: 'r', template: tx({}), freq: 'month', startDate: '2026-01-01', autoAdd: true });
