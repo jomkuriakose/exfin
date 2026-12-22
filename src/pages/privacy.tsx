@@ -23,6 +23,20 @@ function Place({ name, state, children }: { name: string; state: string; childre
     </li>
   );
 }
+/** Something the person can do alone, and the page for it. */
+function Choice({ name, to, label, children }: { name: string; to: string; label: string; children: ReactNode }) {
+  return (
+    <li>
+      <div className="place">
+        <b>{name}</b>
+        <a className="button" href={`#/${to}`}>
+          {label}
+        </a>
+        <p>{children}</p>
+      </div>
+    </li>
+  );
+}
 /** The Privacy page. */
 export function PrivacyPage() {
   const d = useStore(),
@@ -103,23 +117,23 @@ export function PrivacyPage() {
         </p>
       </Card>
       <Card title="Your choices">
-        <ul className="plain">
-          <li>
-            <a href="#/import">See and take it all:</a> save every transaction as a file that spreadsheets open.
-          </li>
-          <li>Correct it: you can change or delete everything in ExFin at any time, yourself.</li>
-          <li>
-            <a href="#/account">Delete the server’s copy:</a> Delete account removes it at once.
-          </li>
-          <li>
-            <a href="#/backup">End Google Drive access:</a> Disconnect. To delete the backups too, open Google Drive’s
-            settings on the web, then Manage apps, ExFin, Delete hidden app data.
-          </li>
-          <li>
-            <a href="#/settings">Delete it here:</a> Erase this device.
-          </li>
-          <li>Use ExFin without an account. Then nothing leaves this device.</li>
+        <ul className="places">
+          <Choice name="See it all and take it with you" to="import" label="Import and export">
+            Save every transaction as a file that spreadsheets open. Everything can also be changed or deleted in ExFin
+            itself.
+          </Choice>
+          <Choice name="Delete the server’s copy" to="account" label="Account">
+            Delete account removes it at once.
+          </Choice>
+          <Choice name="End Google Drive access" to="backup" label="Backup">
+            Choose Disconnect. To delete the backups too, open Google Drive’s settings on the web, then Manage apps,
+            ExFin, Delete hidden app data.
+          </Choice>
+          <Choice name="Delete what is on this device" to="settings" label="Settings">
+            Choose Erase this device.
+          </Choice>
         </ul>
+        <p>You can also use ExFin without an account. Then nothing leaves this device.</p>
         <small>
           Privacy laws such as India’s Digital Personal Data Protection Act and the European GDPR give you rights to
           see, correct, move and delete your data. These buttons do that without having to ask anyone.

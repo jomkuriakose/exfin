@@ -1719,4 +1719,8 @@ form.stack {
   .place .muted {
     text-align: left;
   }
+  .place .button {
+    grid-row: 3;
+    justify-self: start;
+  }
 }

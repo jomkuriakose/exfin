@@ -309,17 +309,17 @@ test('your data: says where everything is, before and after setting up', async (
   await page.goto('/#/privacy');
   await expect(page.getByText('Nothing: you are not signed in')).toBeVisible();
   await expect(page.getByText('This address has no server part.')).toBeVisible();
-  await page.getByRole('link', { name: 'Back' }).click();
+  await page.getByRole('link', { name: 'Back', exact: true }).click();
   await start(page);
   await restore(page, sample());
   await open(page, 'privacy');
   await expect(page.locator('main')).toContainText('301 transactions');
   await expect(page.locator('main')).toContainText('Nothing: not connected');
   for (const [link, to] of [
-    ['See and take it all:', 'import'],
-    ['Delete it here:', 'settings'],
+    ['Import and export', 'import'],
+    ['Settings', 'settings'],
   ]) {
-    await page.getByRole('link', { name: link }).click();
+    await page.locator('main').getByRole('link', { name: link }).click();
     await expect(page).toHaveURL(new RegExp(`#/${to}$`));
     await open(page, 'privacy');
   }
