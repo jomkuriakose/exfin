@@ -3,6 +3,7 @@
  * One bad record can break totals or a whole page, so a record is either right or left out.
  * @module
  */
+import { COLOURS } from '../lib/colours';
 const TX = ['expense', 'income', 'refund', 'transfer', 'investment', 'shared', 'loan', 'settlement'];
 const FREQ = ['day', 'week', '2week', 'month', '3month', 'year'],
   PERIOD = ['week', 'month', 'year'],
@@ -105,6 +106,8 @@ const SETTING: Record<string, (v: unknown) => boolean> = {
   weekStart: v => int(v) && v >= 0 && v <= 6,
   monthStart: v => int(v) && v >= 1 && v <= 28,
   theme: v => ['auto', 'light', 'dark'].includes(v as string),
+  view: v => v === 'basic' || v === 'all',
+  colours: v => typeof v === 'string' && Object.hasOwn(COLOURS, v),
   bigTx: num,
   lowBalance: num,
   plan: v =>

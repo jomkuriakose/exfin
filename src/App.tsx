@@ -9,14 +9,18 @@ import { cleanReceipts, postDue } from './data/actions';
 import { change, DEFAULT_SETTINGS, getData, local, refresh, uid, useStore } from './data/store';
 import * as drive from './backup/drive';
 import { NeedWords } from './backup/file';
-import { DataCtx, fail, Field, go, Icon, Page, toast, Toasts, useRoute, IOS } from './ui/common';
+import { count, DataCtx, fail, Field, go, Icon, Page, toast, Toasts, useRoute, IOS } from './ui/common';
 import { ActCtx } from './ui/TxList';
 import { BulkForm, TxForm, type TxPreset } from './ui/TxForm';
-import { startSync } from './sync/engine';
+import { startSync, syncNow, useSync } from './sync/engine';
+import { network, setNetwork } from './data/network';
+import { showsAll, showsPage } from './lib/features';
+import { useUpdate } from './ui/update';
 import { Offline, signInWithGoogle, whoAmI } from './sync/api';
 import { AccountPage, Fetching } from './pages/account';
 import { JoinPage } from './ui/Friends';
 import { secretIn } from './sync/share';
+import { AboutPage } from './pages/about';
 import { Accounts } from './pages/accounts';
 import { BackupPage } from './pages/backup';
 import { Budgets } from './pages/budgets';
@@ -54,16 +58,8 @@ const NAV: [string, string, string][] = [
   ['security', 'Security', 'lock'],
   ['account', 'Account', 'user'],
   ['settings', 'Settings', 'gear'],
+  ['about', 'About', 'coins'],
 ];
-
-/** The browser refuses script addresses that don't come from here. This is the only one ExFin needs. */
-const workerUrl = (): string => {
-  const tt = (
-      window as { trustedTypes?: { createPolicy(name: string, o: object): { createScriptURL(u: string): unknown } } }
-    ).trustedTypes,
-    url = './sw.js';
-  return tt ? (tt.createPolicy('exfin', { createScriptURL: () => url }).createScriptURL(url) as string) : url;
-};
 
 /**
  * The app, once the storage is open.
@@ -77,7 +73,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
     [bulk, setBulk] = useState(false),
     [due, setDue] = useState(false);
   const [install, setInstall] = useState<any>(null),
-    [update, setUpdate] = useState<ServiceWorker | 'running' | null>(null);
+    update = useUpdate();
   const act = useMemo(
     () => ({
       add: (preset?: TxPreset) => setForm({ preset }),
@@ -111,36 +107,8 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
           } else toast('Google Drive connected.');
         })
         .catch(fail);
-    if ('serviceWorker' in navigator && import.meta.env.PROD)
-      navigator.serviceWorker.register(workerUrl()).then(
-        r => {
-          const watch = (w: ServiceWorker | null) =>
-            w?.addEventListener('statechange', () => {
-              if (w.state === 'installed' && r.active && r.active !== w)
-                setUpdate(w); /* not on a first visit, when w itself becomes the active one */
-            });
-          if (r.waiting && navigator.serviceWorker.controller) setUpdate(r.waiting);
-          watch(r.installing);
-          r.addEventListener('updatefound', () => watch(r.installing));
-          // An iPhone starting the installed app can switch to a new version before this page runs, and then no event says so.
-          // So compare the file this page came from with the one that opens next time.
-          const compare = async () => {
-            const a = await fetch('./'),
-              mine = import.meta.url.split('/').pop()!;
-            const next = a.ok ? /assets\/(index-[\w-]+\.js)/.exec(await a.text())?.[1] : undefined;
-            if (next && next !== mine) setUpdate(u => u ?? 'running');
-          };
-          void compare().catch(() => {});
-          navigator.serviceWorker.addEventListener('controllerchange', () => void compare().catch(() => {}));
-          // Phones keep the app open in the background for days, so look again each time it comes back. Offline, this fails quietly.
-          document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'visible') void r.update().catch(() => {});
-          });
-        },
-        () => {},
-      );
     const check = async () => {
-      if (!(await drive.backupDueNow())) return setDue(false);
+      if (network() === 'offline' || !(await drive.backupDueNow())) return setDue(false);
       if (!navigator.onLine) return setDue(true);
       try {
         if (!(await drive.token())) return setDue(true);
@@ -180,6 +148,10 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
     if (!theme || theme === 'auto') delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = theme;
   }, [theme]);
+  const colours = data.settings.colours;
+  useEffect(() => {
+    document.documentElement.dataset.colours = colours ?? 'green';
+  }, [colours]);
   useEffect(() => {
     scrollTo(0, 0);
   }, [page, id]);
@@ -192,13 +164,21 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
           <main className="welcome">
             <AccountPage />
           </main>
+        ) : page === 'about' ? (
+          <main className="welcome wide">
+            <AboutPage />
+            <a className="button" href="#/home">
+              Back
+            </a>
+          </main>
         ) : (
           <Welcome />
         )}
         <Toasts />
       </>
     );
-  const key = `${page}/${id ?? ''}?${query}`;
+  const key = `${page}/${id ?? ''}?${query}`,
+    menu = NAV.filter(([k]) => showsPage(data.settings, k));
   const body = {
     home: <Home />,
     transactions: <Transactions key={key} />,
@@ -216,9 +196,11 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
     backup: <BackupPage />,
     security: <SecurityPage />,
     account: <AccountPage />,
+    about: <AboutPage />,
     join: <JoinPage />,
     settings: (
       <SettingsPage
+        update={update}
         install={
           install &&
           (() => {
@@ -231,13 +213,21 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
     more: (
       <Page title="More">
         <div className="morelist">
-          {NAV.filter(([k]) => !TABS.includes(k)).map(([k, l, i]) => (
-            <button key={k} onClick={() => go(k)}>
-              <Icon n={i} />
-              {l}
-            </button>
-          ))}
+          {menu
+            .filter(([k]) => !TABS.includes(k))
+            .map(([k, l, i]) => (
+              <button key={k} onClick={() => go(k)}>
+                <Icon n={i} />
+                {l}
+              </button>
+            ))}
         </div>
+        {!showsAll(data.settings) && (
+          <div className="row wrap">
+            <span className="muted">Forecast, investments, retirement and rules are hidden.</span>
+            <button onClick={() => go('settings')}>Show everything</button>
+          </div>
+        )}
       </Page>
     ),
   }[page] ?? <Home />;
@@ -263,7 +253,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
           <button className="primary" onClick={() => act.add()}>
             <Icon n="plus" size={18} /> Add transaction
           </button>
-          {NAV.map(([k, l, i]) => (
+          {menu.map(([k, l, i]) => (
             <a key={k} href={`#/${k}`} aria-current={page === k ? 'page' : undefined}>
               <Icon n={i} />
               {l}
@@ -271,20 +261,13 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
           ))}
         </nav>
         <main id="main" tabIndex={-1}>
-          {update && (
+          {update.ready && (
             <div className="banner">
               <span>A new version of ExFin is ready.</span>
-              <button
-                onClick={() => {
-                  if (update === 'running') return location.reload();
-                  navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
-                  update.postMessage('update');
-                }}
-              >
-                Update
-              </button>
+              <button onClick={update.apply}>Update</button>
             </div>
           )}
+          {data.device.account && page === 'home' && <OfflineNote />}
           {data.unreadable > 0 && (
             <div className="banner">
               <span>
@@ -384,6 +367,26 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
     </DataCtx.Provider>
   );
 }
+/** On Home: this device is not in step with the others now, and what is waiting. */
+function OfflineNote() {
+  const s = useSync(),
+    chosen = useStore().device.network === 'offline';
+  if (!chosen && s.is !== 'offline') return null;
+  return (
+    <p className="offline" role="status">
+      <Icon n="cloud" size={18} />
+      <span>
+        {chosen ? 'You are working offline.' : 'No connection.'}{' '}
+        {s.waiting > 0 ? `${count(s.waiting, 'change')} will be sent later.` : 'Everything still works.'}
+      </span>
+      {chosen && (
+        <button className="link" onClick={() => void setNetwork('auto').then(syncNow).catch(fail)}>
+          Go online
+        </button>
+      )}
+    </p>
+  );
+}
 const STARTER: [string, string[]][] = [
   ['Food', ['Groceries', 'Eating out']],
   ['Home', ['Rent', 'Utilities']],
@@ -421,7 +424,8 @@ function Welcome() {
     );
   })();
   const [cur, setCur] = useState(guess),
-    [tags, setTags] = useState(true);
+    [tags, setTags] = useState(true),
+    [all, setAll] = useState(false);
   const [login, setLogin] = useState(false),
     invited = !!useStore().device.invite;
   useEffect(
@@ -435,7 +439,7 @@ function Welcome() {
   const start = async (to: string) => {
     try {
       await change(w => {
-        w.put('settings', { ...DEFAULT_SETTINGS, baseCurrency: cur });
+        w.put('settings', { ...DEFAULT_SETTINGS, baseCurrency: cur, view: all ? 'all' : 'basic' });
         if (tags && to !== 'backup')
           for (const [name, kids] of STARTER) {
             const id = uid();
@@ -449,52 +453,80 @@ function Welcome() {
     }
   };
   return (
-    <main className="welcome">
-      <img src="./icon.svg" alt="" width="64" height="64" />
-      <h1>ExFin</h1>
-      <p>
-        Track your accounts, budgets and shared bills. Everything is encrypted on this device, and so is every backup.
-      </p>
-      {invited && (
-        <p role="status">A friend invited you to share bills. Set up ExFin first; the invitation waits for you.</p>
-      )}
-      {IOS && !matchMedia('(display-mode: standalone)').matches && (
-        <p>
-          <b>On iPhone and iPad, install ExFin first.</b> Open the menu beside the address, tap Share, then Add to Home
-          Screen. The installed app keeps its own data, separate from Safari.
+    <main className="welcome first">
+      <section className="hero-card pitch">
+        <p className="brand">
+          <img src="./icon.svg" alt="" width="40" height="40" />
+          ExFin
         </p>
-      )}
-      <form
-        className="card"
-        onSubmit={e => {
-          e.preventDefault();
-          void start('home');
-        }}
-      >
-        <Field label="Main currency">
-          <select value={cur} onChange={e => setCur(e.target.value)}>
-            {CURRENCIES.map(c => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-        </Field>
-        <label className="check">
-          <input type="checkbox" checked={tags} onChange={e => setTags(e.target.checked)} /> Start with common tags,
-          such as Food and Rent
-        </label>
-        <div className="actions">
-          <button className="primary">Start</button>
-          <button type="button" onClick={() => void start('backup')}>
-            Restore a backup
-          </button>
-        </div>
-      </form>
-      {login && (
-        <div className="row wrap">
-          <span>Already use ExFin on another device?</span>
-          <button onClick={signInWithGoogle}>Sign in with Google</button>
-        </div>
-      )}
+        <h1>Your money, in one private place.</h1>
+        <ul>
+          <li>
+            <Icon n="card" />
+            Accounts, budgets, investments and plans together
+          </li>
+          <li>
+            <Icon n="people" />
+            Bills split with friends, and who owes whom
+          </li>
+          <li>
+            <Icon n="lock" />
+            Encrypted on this device, and so is every backup
+          </li>
+          <li>
+            <Icon n="cloud" />
+            Works without internet
+          </li>
+        </ul>
+        <a href="#/about">About ExFin</a>
+      </section>
+      <div className="setup">
+        <h2>Set up in a moment</h2>
+        {invited && (
+          <p role="status">A friend invited you to share bills. Set up ExFin first; the invitation waits for you.</p>
+        )}
+        {IOS && !matchMedia('(display-mode: standalone)').matches && (
+          <p>
+            <b>On iPhone and iPad, install ExFin first.</b> Open the menu beside the address, tap Share, then Add to
+            Home Screen. The installed app keeps its own data, separate from Safari.
+          </p>
+        )}
+        <form
+          className="card"
+          onSubmit={e => {
+            e.preventDefault();
+            void start('home');
+          }}
+        >
+          <Field label="Main currency">
+            <select value={cur} onChange={e => setCur(e.target.value)}>
+              {CURRENCIES.map(c => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </Field>
+          <label className="check">
+            <input type="checkbox" checked={tags} onChange={e => setTags(e.target.checked)} /> Start with common tags,
+            such as Food and Rent
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={all} onChange={e => setAll(e.target.checked)} /> Show everything, also
+            investments, forecast and retirement
+          </label>
+          <div className="actions">
+            <button className="primary">Start</button>
+            <button type="button" onClick={() => void start('backup')}>
+              Restore a backup
+            </button>
+          </div>
+        </form>
+        {login && (
+          <div className="row wrap">
+            <span>Already use ExFin on another device?</span>
+            <button onClick={signInWithGoogle}>Sign in with Google</button>
+          </div>
+        )}
+      </div>
     </main>
   );
 }

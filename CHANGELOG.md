@@ -11,6 +11,20 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 **Changed**
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
+### 23 December 2026
+
+**Added**
+- A new Home page: net worth, how much it changed since last month, and this month's income, spending and what is left are together at the top. Below are buttons to add an expense, income, shared bill or transfer straight away.
+- Four sets of colours to choose from in Settings: green, blue, russet and plum. Each is a combination from Sanzo Wada's A Dictionary of Color Combinations (Japan, 1933).
+- A new first screen that says what ExFin does, and an About page with its promises, logo and colours.
+- Basic or everything: Basic leaves forecast, investments, retirement and rules out of the menu. You choose when you start, and can switch in Settings. Nothing is deleted. If you already use ExFin, everything stays visible.
+- Internet and sync, in Settings: sync by itself, sync only when you press Sync now, or work offline. Each device has its own choice. Home shows how many changes are waiting.
+- Version, in Settings: which version you have, and a button to look for a newer one.
+- An animation while ExFin opens or fetches your data, shown only if that takes a moment.
+
+**Fixed**
+- Sync now on the Account page responds as soon as it is pressed.
+
 ### 22 December 2026
 
 **Added**

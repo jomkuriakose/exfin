@@ -3,6 +3,8 @@
  * @module
  */
 import { useMemo } from 'react';
+import type { TxType } from '../lib/types';
+import { showsAll } from '../lib/features';
 import { fmt } from '../lib/money';
 import { balances, inRange, missingRates, netWorth, personBalances, sumLines, tagPath, toBase } from '../lib/ledger';
 import { alerts, breakdown, budgetStatus, nextDate, worthHistory } from '../lib/planning';
@@ -13,6 +15,13 @@ import { TYPE_LABEL } from '../ui/TxForm';
 import { TxList, useAct } from '../ui/TxList';
 import { ToCheck } from '../ui/Friends';
 
+/** What the buttons under the net worth add. */
+const QUICK: [TxType, string, string][] = [
+  ['expense', 'Expense', 'card'],
+  ['income', 'Income', 'coins'],
+  ['shared', 'Shared bill', 'people'],
+  ['transfer', 'Transfer', 'repeat'],
+];
 /** The Home page. */
 export function Home() {
   const d = useData(),
@@ -34,7 +43,9 @@ export function Home() {
   }
   const notes = useMemo(() => alerts(d, (n, c = cur) => fmt(n, c), missingRates(d)), [d]);
   const history = useMemo(() => worthHistory(d, 12), [d]),
-    bal = useMemo(() => balances(d), [d]);
+    bal = useMemo(() => balances(d), [d]),
+    before = history.at(-2)!,
+    change = worth.total - before.value;
   const next = d.recurring
     .map(x => ({ r: x, date: nextDate(x) }))
     .filter(x => x.date && x.date <= addDays(today(), 14))
@@ -82,46 +93,67 @@ export function Home() {
         </Card>
       )}
       <ToCheck edit={act.edit} />
-      <Card
-        title="Net worth"
-        aside={
+      <section className="card hero-card" aria-label="Net worth">
+        <div className="card-head">
+          <h2>Net worth</h2>
           <button className="link" onClick={() => go('insights')}>
             Insights
           </button>
-        }
-      >
+        </div>
         <p className="hero">{fmt(worth.total, cur)}</p>
         <p className="muted">
           {fmt(worth.assets, cur)} owned, {fmt(-worth.debts, cur)} owed
+          {change !== 0 && (
+            <>
+              <br />
+              {fmt(Math.abs(change), cur)} {change > 0 ? 'more' : 'less'} than on {fmtDate(before.date)}
+            </>
+          )}
         </p>
-        {d.transactions.length > 0 && (
+        {history.some(h => h.value) && (
           <LineChart
             title="Net worth over 12 months"
             labels={history.map(h => fmtDate(h.date, { month: 'short' }))}
-            series={[{ name: 'Net worth', values: history.map(h => h.value), color: 'var(--accent)', area: true }]}
+            series={[{ name: 'Net worth', values: history.map(h => h.value), color: 'var(--beside)', area: true }]}
             cur={cur}
             height={150}
           />
         )}
-      </Card>
-      <div className="tiles">
-        <button className="tile" onClick={() => go('insights')}>
-          <span>Spent this month</span>
-          <b>{fmt(spent, cur)}</b>
-        </button>
-        <button className="tile" onClick={() => go('insights?kind=income')}>
-          <span>Income this month</span>
-          <b>{fmt(income, cur)}</b>
-        </button>
-        <button className="tile" onClick={() => go('shared')}>
-          <span>Friends owe you</span>
-          <b>{fmt(owed, cur)}</b>
-        </button>
-        <button className="tile" onClick={() => go('shared')}>
-          <span>You owe friends</span>
-          <b>{fmt(owe, cur)}</b>
-        </button>
+        <div className="tiles">
+          <button className="tile" onClick={() => go('insights?kind=income')}>
+            <span>Income this month</span>
+            <b>{fmt(income, cur)}</b>
+          </button>
+          <button className="tile" onClick={() => go('insights')}>
+            <span>Spent this month</span>
+            <b>{fmt(spent, cur)}</b>
+          </button>
+          <button className="tile" onClick={() => go(showsAll(s) ? 'forecast' : 'insights')}>
+            <span>{income >= spent ? 'Left this month' : 'Over this month'}</span>
+            <b>{fmt(Math.abs(income - spent), cur)}</b>
+          </button>
+        </div>
+      </section>
+      <div className="quick" role="group" aria-label="Add">
+        {QUICK.map(([type, label, icon]) => (
+          <button key={type} onClick={() => act.add({ type })}>
+            <Icon n={icon} size={20} />
+            {label}
+          </button>
+        ))}
       </div>
+      {(owed > 0 || owe > 0) && (
+        <div className="tiles">
+          <button className="tile" onClick={() => go('shared')}>
+            <span>Friends owe you</span>
+            <b>{fmt(owed, cur)}</b>
+          </button>
+          <button className="tile" onClick={() => go('shared')}>
+            <span>You owe friends</span>
+            <b>{fmt(owe, cur)}</b>
+          </button>
+        </div>
+      )}
       <div className="cols">
         <Card
           title="Accounts"

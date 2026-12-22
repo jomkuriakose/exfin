@@ -2,6 +2,7 @@
  * Signing in, joining an account, and the list of devices.
  * @module
  */
+import { network } from '../data/network';
 import { useEffect, useState } from 'react';
 import { getData, useStore } from '../data/store';
 import { lockState } from '../data/vault';
@@ -57,7 +58,9 @@ export function AccountPage() {
       setMe(m);
     } catch (e) {
       setErr(
-        e instanceof Offline ? 'You are offline, or ExFin’s server can’t be reached. Try again.' : (e as Error).message,
+        e instanceof Offline && network() !== 'offline'
+          ? 'You are offline, or ExFin’s server can’t be reached. Try again.'
+          : (e as Error).message,
       );
     }
   };
@@ -380,6 +383,8 @@ function LostDevice({ onClose }: { onClose: () => void }) {
 function SignedIn() {
   const d = useStore(),
     s = useSync(),
+    [asked, setAsked] = useState(false), // from the press on, before the sync itself has begun
+    busy = asked || s.is === 'working',
     [list, setList] = useState<Device[] | null>(null),
     [out, setOut] = useState<Device | null>(null),
     [lost, setLost] = useState(false),
@@ -413,18 +418,26 @@ function SignedIn() {
       <Card title="Signed in">
         <p>{d.device.email ? `Google account: ${d.device.email}` : 'Signed in with Google.'}</p>
         <p role="status">
-          {s.is === 'working'
+          {busy
             ? 'Syncing…'
             : s.is === 'offline'
-              ? `Offline. ${s.waiting ? `${count(s.waiting, 'change')} will be sent when you are back online.` : 'ExFin will sync when you are back online.'}`
+              ? `${network() === 'offline' ? 'Working offline, as you chose.' : 'Offline.'} ${s.waiting ? `${count(s.waiting, 'change')} will be sent when you are back online.` : 'ExFin will sync when you are back online.'}`
               : s.is === 'failed'
                 ? `Sync did not finish: ${s.error}`
-                : s.at
-                  ? `Up to date, ${ago(s.at)}.`
-                  : 'Not synced yet.'}
+                : s.waiting
+                  ? `${count(s.waiting, 'change')} not sent yet.`
+                  : s.at
+                    ? `Up to date, ${ago(s.at)}.`
+                    : 'Not synced yet.'}
         </p>
         <div className="row wrap">
-          <button disabled={s.is === 'working'} onClick={() => void syncNow()}>
+          <button
+            disabled={busy}
+            onClick={() => {
+              setAsked(true);
+              void syncNow().finally(() => setAsked(false));
+            }}
+          >
             Sync now
           </button>
           {s.signIn && (
@@ -432,6 +445,7 @@ function SignedIn() {
               Sign in with Google
             </button>
           )}
+          <button onClick={() => go('settings')}>Sync settings</button>
           <button
             onClick={() => void signOut().then(() => toast('Signed out. Your data is still on this device.'), fail)}
           >
@@ -489,7 +503,13 @@ export function Fetching() {
   const s = useSync();
   return (
     <main className="welcome">
-      <img src="./icon.svg" alt="" width="64" height="64" />
+      <img
+        className={s.is === 'offline' || s.is === 'failed' || s.is === 'out' ? '' : 'busy'}
+        src="./icon.svg"
+        alt=""
+        width="64"
+        height="64"
+      />
       <h1>Getting your data</h1>
       {s.is === 'offline' || s.is === 'failed' || s.is === 'out' ? (
         <>

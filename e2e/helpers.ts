@@ -56,6 +56,7 @@ export const dlg = (p: Page) => p.getByRole('dialog');
 export async function start(p: Page, currency = 'GBP', at = '/') {
   await p.goto(at);
   await p.getByLabel('Main currency').selectOption(currency);
+  await p.getByLabel('Show everything').check();
   await p.getByRole('button', { name: 'Start' }).click();
   await expect(p.getByRole('heading', { name: 'Welcome to ExFin' })).toBeVisible();
 }

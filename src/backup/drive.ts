@@ -4,7 +4,8 @@
  */
 import type { BackupFrequency, DriveLink } from '../lib/types';
 import { change, erase, local, records, type Snapshot } from '../data/store';
-import { api, ServerError, whoAmI } from '../sync/api';
+import { Offline, api, ServerError, whoAmI } from '../sync/api';
+import { CHOSE_OFFLINE, network } from '../data/network';
 import { currentSync, syncNow } from '../sync/engine';
 import { encodeNow, isProtected } from './file';
 import { revoke } from './google';
@@ -177,6 +178,7 @@ export async function finishSignIn(hash: string): Promise<{ next?: string; error
   return { next: saved.next };
 }
 async function call(url: string, init: RequestInit = {}, again = true): Promise<Response> {
+  if (network() === 'offline') throw new Offline(CHOSE_OFFLINE);
   const t = await token();
   if (!t) throw new SignInNeeded();
   let r: Response;

@@ -3,6 +3,7 @@
  * day).
  * @module
  */
+import type { ColourSet } from './colours';
 /** A random ID, made on the device. */
 export type ID = string;
 /** The person using ExFin, in lists of people. */
@@ -203,6 +204,10 @@ export interface Settings {
   weekStart: number;
   monthStart: number;
   theme: 'auto' | 'light' | 'dark';
+  /** Green when missing. */
+  colours?: ColourSet;
+  /** Basic leaves some pages out of the menu. Everything is shown when missing. */
+  view?: 'basic' | 'all';
   bigTx: number;
   lowBalance: number;
   plan?: Plan;

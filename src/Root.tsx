@@ -10,7 +10,7 @@ import { MoveFailed, openData, readOld } from './data/migrate';
 import { exclusive, forget } from './data/store';
 import { forgetKeys, lockState, start } from './data/vault';
 import { stamp } from './lib/dates';
-import { download } from './ui/common';
+import { download, Splash } from './ui/common';
 import { LockScreen } from './ui/Lock';
 
 type SignIn = Awaited<ReturnType<typeof finishSignIn>>;
@@ -43,7 +43,7 @@ function Starting() {
     const t = setTimeout(() => setLong(true), 5000);
     return () => clearTimeout(t);
   }, []);
-  if (!long) return null;
+  if (!long) return <Splash />;
   return (
     <main className="fatal" role="status">
       <h1>Still opening</h1>

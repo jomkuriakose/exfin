@@ -1,5 +1,6 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 
@@ -42,7 +43,21 @@ self.addEventListener('fetch', e => {
 });
 /** The local preview uses the same security policy as the published app. */
 const policy = readFileSync('public/_headers', 'utf8').match(/Content-Security-Policy: (.*)/)![1];
+/** The day of the last change, so that building the same code twice gives the same files. */
+const changed = () => {
+  try {
+    return execSync('git log -1 --format=%cs', { stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString()
+      .trim();
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+};
 export default defineConfig({
+  define: {
+    __VERSION__: JSON.stringify(JSON.parse(readFileSync('package.json', 'utf8')).version),
+    __DATE__: JSON.stringify(changed()),
+  },
   base: './',
   plugins: [react(), serviceWorker()],
   server: { port: 5199, strictPort: true },

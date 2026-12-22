@@ -2,7 +2,9 @@
  * Talks to ExFin's server. Only encrypted data and scrambled names go in.
  * @module
  */
-/** The server could not be reached. */
+import { CHOSE_OFFLINE, network } from '../data/network';
+
+/** The server could not be reached, or the person chose to work offline. */
 export class Offline extends Error {}
 /** The server refused. `status` is the HTTP code, and the message can be shown. */
 export class ServerError extends Error {
@@ -19,6 +21,7 @@ export class ServerError extends Error {
  * @throws Offline or ServerError
  */
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+  if (network() === 'offline') throw new Offline(CHOSE_OFFLINE);
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {

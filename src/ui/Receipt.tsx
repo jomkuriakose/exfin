@@ -178,9 +178,7 @@ function Preview({ file }: { file: Blob & { name?: string } }) {
   return <img className="receipt" src={url} alt="Receipt" onError={() => setBad(true)} />;
 }
 /**
- * The receipt field.
- * @param saved the receipt the transaction already has
- * @param file a new one, not saved yet
+ * The receipt field. `saved` is the receipt the transaction already has, `file` a new one that is not saved yet.
  */
 export function ReceiptField({
   saved,

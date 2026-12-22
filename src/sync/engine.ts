@@ -18,6 +18,7 @@ import {
   type SealedLock,
 } from '../data/outbox';
 import { backedUp, change, local, lookElsewhere, subscribe, tableOf } from '../data/store';
+import { network } from '../data/network';
 import { wordsLock } from '../data/vault';
 import { api, Offline, ServerError } from './api';
 import { finishNewKey } from './newkey';
@@ -92,6 +93,12 @@ async function once() {
     });
   }
 }
+/** Shows what is waiting, without sending it. */
+async function stand() {
+  const s = await syncInfo();
+  if (!s || !(await local.get('account'))) return once();
+  if (state.is !== 'failed') set({ is: 'done', at: s.at, waiting: await pendingCount() });
+}
 /** One tab at a time is enough: the others see its changes. */
 export const alone = <T>(work: () => Promise<T>): Promise<T> =>
   navigator.locks ? (navigator.locks.request('exfin-sync', work) as Promise<T>) : work();
@@ -161,12 +168,12 @@ async function fetchFile(k: string) {
 }
 lookElsewhere(fetchFile);
 /**
- * Starts syncing by itself.
+ * Starts syncing by itself, as far as the person wants that on this device.
  * @returns a function that stops it
  */
 export function startSync() {
   let soon: ReturnType<typeof setTimeout>;
-  const now = () => void syncNow(),
+  const now = () => void (network() === 'manual' ? stand().catch(() => {}) : syncNow()),
     visible = () => document.visibilityState === 'visible' && now(),
     stop = subscribe(() => {
       clearTimeout(soon);

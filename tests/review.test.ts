@@ -220,3 +220,10 @@ it('C5: both sides of a bill see the same debt, and everyone gets the same payme
     expect(plan([...bills].reverse())).toEqual(plan(bills));
   }
 }, 30_000);
+it('a colour set this version does not know is left out, and green is used', () => {
+  expect(clean({ settings: [{ id: 'main', colours: 'plum' }] }).tables.settings).toEqual([
+    { id: 'main', colours: 'plum' },
+  ]);
+  for (const colours of ['pink', 'constructor', 3])
+    expect(clean({ settings: [{ id: 'main', colours }] }).tables.settings).toEqual([{ id: 'main' }]);
+});

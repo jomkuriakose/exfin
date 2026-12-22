@@ -5,7 +5,7 @@ import { addAccount, dlg, expect, fakeGoogle, newTx, noDrive, open, saveTx, star
 const SITE = 'http://localhost:5197';
 test.use({ baseURL: SITE });
 test.beforeEach(({}, info) => {
-  const two = /own data/.test(info.title);
+  const two = /own data|by choice/.test(info.title);
   test.skip(two && info.project.name === 'android-device', 'Needs a second, separate browser.');
 });
 
@@ -147,6 +147,58 @@ test('login: a device with its own data chooses; cancelling Google; deleting the
   await open(page, 'accounts');
   await expect(page.locator('main')).toContainText('Bank');
   await other.context().close();
+});
+test('login: working offline by choice, then only on request, then by itself again', async ({ page, browser }) => {
+  const email = someone(),
+    words = await firstDevice(page, email),
+    other = await another(browser);
+  await join(other, email, words);
+  await expect(other.getByRole('heading', { name: 'Home' })).toBeVisible();
+  const mode = async (label: string) => {
+      await open(page, 'settings');
+      await page.getByLabel('On this device').selectOption({ label });
+    },
+    spend = async (what: string) => {
+      const d = await newTx(page);
+      await d.getByLabel('Amount').fill('3');
+      await d.getByLabel('Description').fill(what);
+      await saveTx(page);
+    },
+    fetchOther = async () => {
+      await open(other, 'account');
+      await other.getByRole('button', { name: 'Sync now' }).click();
+      await expect(other.getByText(/^Up to date/)).toBeVisible();
+      await open(other, 'transactions');
+    };
+  await mode('Work offline');
+  let calls = 0;
+  page.on('request', r => {
+    if (/\/api\/|google/.test(r.url())) calls++;
+  });
+  await spend('On a plane');
+  await open(page, 'home');
+  await expect(page.getByText(/You are working offline\. 1 change will be sent later\./)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/You are working offline\. 1 change will be sent later\./)).toBeVisible();
+  expect(calls).toBe(0);
+  await fetchOther();
+  await expect(other.getByText('On a plane')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Go online' }).click();
+  await expect(page.getByText(/working offline/)).toHaveCount(0);
+  await open(page, 'account');
+  await expect(page.getByText(/^Up to date/)).toBeVisible();
+  await fetchOther();
+  await expect(other.getByText('On a plane')).toBeVisible();
+
+  await mode('Sync only when I press Sync now');
+  await spend('By hand');
+  await open(page, 'account');
+  await expect(page.getByText('1 change not sent yet.')).toBeVisible();
+  await page.getByRole('button', { name: 'Sync now' }).click();
+  await expect(page.getByText(/^Up to date/)).toBeVisible();
+  await fetchOther();
+  await expect(other.getByText('By hand')).toBeVisible();
 });
 test('login: a new device without an account is told to set up first', async ({ page }) => {
   await page.goto(SITE);

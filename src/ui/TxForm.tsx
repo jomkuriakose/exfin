@@ -3,6 +3,7 @@
  * @module
  */
 import { useState } from 'react';
+import { showsType } from '../lib/features';
 import { ReceiptField } from './Receipt';
 import { ME, type Freq, type ID, type Recurring, type Shared, type Tx, type TxStatus, type TxType } from '../lib/types';
 import { convert, CURRENCIES, fmt, rescale } from '../lib/money';
@@ -331,7 +332,7 @@ export function TxForm({
         {tx?.share?.s && <SharedNote tx={tx} onClose={onClose} />}
         <Seg label="Type" value={type} options={MAIN} onChange={pickType} />
         <div className="row wrap">
-          {EXTRA.map(([v, l]) => (
+          {EXTRA.filter(([v]) => showsType(d.settings, v, src?.type ?? preset.type)).map(([v, l]) => (
             <button
               type="button"
               key={v}

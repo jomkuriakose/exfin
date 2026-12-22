@@ -146,9 +146,56 @@ test('a paused tab that keeps the storage to itself is explained, not a blank pa
     void navigator.locks.request('exfin-vault', () => new Promise(done => Object.assign(window, { release: done })));
   });
   await page.goto('/');
+  await expect(page.getByText('Opening ExFin…')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Still opening' })).toBeVisible({ timeout: 9000 });
   await page.evaluate(() => (window as any).release());
   await expect(page.getByLabel('Main currency')).toBeVisible();
+});
+test('colours: chosen in settings, kept, and readable in light and dark', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Bank', '1500');
+  const set = () => page.evaluate(() => document.documentElement.dataset.colours);
+  expect(await set()).toBe('green');
+  for (const name of ['Blue', 'Russet', 'Plum', 'Green']) {
+    await open(page, 'settings');
+    await page.getByRole('radio', { name }).click();
+    await expect.poll(set).toBe(name.toLowerCase());
+    await open(page, 'home');
+    for (const theme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      const r = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze();
+      expect(r.violations.flatMap(v => v.nodes.map(n => `${name} ${theme} ${n.target}`))).toEqual([]);
+    }
+  }
+  await open(page, 'settings');
+  await page.getByRole('radio', { name: 'Plum' }).click();
+  await expect.poll(set).toBe('plum');
+  await page.reload();
+  await expect.poll(set).toBe('plum');
+});
+test('the About page opens before ExFin is set up, and leads back', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'About ExFin' }).click();
+  await expect(page.getByRole('heading', { name: 'About ExFin' })).toBeVisible();
+  await page.getByRole('link', { name: 'Back' }).click();
+  await expect(page.getByLabel('Main currency')).toBeVisible();
+});
+test('Home: the buttons under the net worth open the right form', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Bank', '100');
+  await open(page, 'home');
+  const quick = page.getByRole('group', { name: 'Add', exact: true });
+  await quick.getByRole('button', { name: 'Income' }).click();
+  await dlg(page).getByLabel('Amount').fill('40');
+  await saveTx(page);
+  await expect(page.getByRole('button', { name: /^Income this month/ })).toContainText('£40.00');
+  await expect(page.getByRole('button', { name: /^Left this month/ })).toContainText('£40.00');
+  await expect(page.getByRole('region', { name: 'Net worth' })).toContainText('£40.00 more than on');
+  await quick.getByRole('button', { name: 'Shared bill' }).click();
+  await expect(dlg(page).getByRole('button', { name: 'Shared bill', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
 });
 test('hostile text is shown as text', async ({ page }) => {
   await start(page);
@@ -248,6 +295,38 @@ test('offers a new version and switches to it without losing data @alone', async
   } finally {
     writeFileSync(file, real);
   }
+});
+test('Settings: looks for a new version, and says which one is in use', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Bank', '42');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await open(page, 'settings');
+  await expect(page.getByText(/^ExFin \d+\.\d+\.\d+, from \d+ \w+ \d{4}$/)).toBeVisible();
+  await page.getByRole('button', { name: 'Look for a new version' }).click();
+  await expect(page.getByText('You have the latest version.')).toBeVisible();
+});
+test('basic view: hides the advanced pages and brings them back, without losing anything', async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Start' }).click();
+  await addAccount(page, 'Bank', '10');
+  const menu = async () => {
+    if (isMobile) await open(page, 'more');
+    return isMobile ? page.locator('main .morelist') : page.getByRole('navigation', { name: 'Main' }).first();
+  };
+  await expect(await menu()).toContainText('Budgets');
+  for (const x of ['Investments', 'Forecast', 'Retirement', 'Rules']) await expect(await menu()).not.toContainText(x);
+  const d = await newTx(page);
+  await expect(d.getByRole('button', { name: 'Loan', exact: true })).toBeVisible();
+  await expect(d.getByRole('button', { name: 'Investment', exact: true })).toHaveCount(0);
+  await d.getByRole('button', { name: 'Close' }).click();
+  await open(page, 'settings');
+  await page.getByRole('button', { name: 'Everything' }).click();
+  await expect(await menu()).toContainText('Investments');
+  await open(page, 'accounts');
+  await expect(page.locator('main')).toContainText('Bank');
 });
 test('says so when a new version took over before the page noticed', async ({ page }) => {
   await start(page);

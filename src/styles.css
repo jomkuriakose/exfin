@@ -8,9 +8,12 @@
   --line: #dfe5e2;
   --strong: #b9c4bf;
   --wash: #ecf1ef;
-  --accent: #12594a;
+  --deep: #004f46;
+  --beside: #fdbf68;
+  --accent-dark: #59c2a5;
+  --accent: var(--deep);
   --on-accent: #fff;
-  --accent-wash: #dcebe6;
+  --accent-wash: color-mix(in srgb, var(--accent) 14%, var(--surface));
   --pos: #006c10;
   --neg: #b3262b;
   --bad: #dc3c3d;
@@ -38,9 +41,9 @@
     --line: #2c3532;
     --strong: #4b5854;
     --wash: #232b28;
-    --accent: #59c2a5;
-    --on-accent: #08231c;
-    --accent-wash: #1d3a33;
+    --accent: var(--accent-dark);
+    --on-accent: #101413;
+    --accent-wash: color-mix(in srgb, var(--accent) 20%, var(--surface));
     --pos: #53c556;
     --neg: #ff8b8b;
     --quiet: #6b7873;
@@ -59,9 +62,9 @@
   --line: #2c3532;
   --strong: #4b5854;
   --wash: #232b28;
-  --accent: #59c2a5;
-  --on-accent: #08231c;
-  --accent-wash: #1d3a33;
+  --accent: var(--accent-dark);
+  --on-accent: #101413;
+  --accent-wash: color-mix(in srgb, var(--accent) 20%, var(--surface));
   --pos: #53c556;
   --neg: #ff8b8b;
   --quiet: #6b7873;
@@ -229,7 +232,8 @@ textarea {
 textarea {
   resize: vertical;
 }
-input[type='checkbox'] {
+input[type='checkbox'],
+input[type='radio'] {
   width: 20px;
   min-height: 20px;
   height: 20px;
@@ -1420,4 +1424,223 @@ form.stack {
   bottom: 0;
   border-top: 0;
   border-left: 0;
+}
+
+/* ---------- Colours: see lib/colours.ts ---------- */
+:root[data-colours='blue'] {
+  --deep: #12354e;
+  --beside: #a5c8d1;
+  --accent-dark: #a5c8d1;
+}
+:root[data-colours='russet'] {
+  --deep: #793327;
+  --beside: #d8a37b;
+  --accent-dark: #d8a37b;
+}
+:root[data-colours='plum'] {
+  --deep: #7d133a;
+  --beside: #d6b43e;
+  --accent-dark: #d6b43e;
+}
+/* The main colour as a background. Everything inside takes its colours from these, charts too. */
+.hero-card {
+  --surface: var(--deep);
+  --raise: var(--deep);
+  --ink: #fff;
+  --muted: rgb(255 255 255 / 0.82);
+  --line: rgb(255 255 255 / 0.2);
+  --strong: rgb(255 255 255 / 0.45);
+  --wash: rgb(255 255 255 / 0.14);
+  --accent: var(--beside);
+  color: var(--ink);
+  background: var(--deep);
+  border-color: transparent;
+}
+.hero-card .link {
+  color: #fff;
+}
+.hero-card .tile {
+  background: rgb(255 255 255 / 0.09);
+  border-color: transparent;
+}
+.hero-card .tile:hover {
+  background: rgb(255 255 255 / 0.16);
+}
+.hero-card .tiles {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 560px) {
+  .hero-card .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hero-card .tile:last-child {
+    grid-column: 1 / -1;
+  }
+}
+.quick {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.quick button {
+  min-height: 52px;
+}
+@media (max-width: 560px) {
+  .quick button {
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 2px;
+    font-size: 0.8rem;
+  }
+}
+.swatch {
+  display: inline-flex;
+  flex: none;
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.swatch i {
+  width: 22px;
+  height: 28px;
+}
+.swatches {
+  display: grid;
+  gap: 12px;
+}
+.swatches li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.swatches b,
+.swatches small {
+  display: block;
+}
+.colours {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+.colours legend {
+  padding: 0 0 6px;
+  font-weight: 550;
+}
+.colours label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+.about {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 20px;
+}
+.about img {
+  border-radius: 22%;
+}
+
+/* ---------- The first screen ---------- */
+.welcome.wide {
+  max-width: 760px;
+}
+.welcome.first {
+  max-width: 940px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px;
+  align-items: center;
+}
+.pitch {
+  display: grid;
+  gap: 18px;
+  align-content: center;
+  border-radius: 20px;
+  padding: 32px;
+}
+.pitch .brand {
+  padding: 0;
+}
+.pitch h1 {
+  font-size: 2.1rem;
+}
+.pitch ul {
+  display: grid;
+  gap: 12px;
+}
+.pitch li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.pitch li svg {
+  flex: none;
+  color: var(--beside);
+}
+.setup {
+  display: grid;
+  gap: 16px;
+}
+@media (max-width: 820px) {
+  .welcome.first {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    padding-top: calc(14px + env(safe-area-inset-top));
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+  .pitch {
+    padding: 22px;
+    gap: 14px;
+  }
+  .pitch h1 {
+    font-size: 1.6rem;
+  }
+}
+
+/* ---------- Loading ---------- */
+/* It stays invisible for a moment, so that a quick start does not flash. */
+.splash {
+  grid-column: 1 / -1;
+  min-height: 100dvh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+  color: var(--muted);
+  animation: appear 0.3s 0.4s both;
+}
+.splash img,
+.welcome img.busy {
+  border-radius: 22%;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes breathe {
+  50% {
+    transform: scale(0.88);
+    opacity: 0.7;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .splash img,
+  .welcome img.busy {
+    animation: breathe 1.8s ease-in-out infinite;
+  }
+}
+
+.offline {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  color: var(--muted);
+}
+.offline span {
+  min-width: 0;
 }

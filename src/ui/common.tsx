@@ -371,6 +371,13 @@ export const Card = ({
     {children}
   </section>
 );
+/** Shown while ExFin opens. index.html holds the same, for the time before this code has loaded. */
+export const Splash = () => (
+  <div className="splash" role="status">
+    <img src="./icon.svg" alt="" width="72" height="72" />
+    <p>Opening ExFin…</p>
+  </div>
+);
 /** Shown instead of an empty list. */
 export const Empty = ({ text, action }: { text: string; action?: ReactNode }) => (
   <div className="empty">

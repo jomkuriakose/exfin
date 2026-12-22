@@ -37,10 +37,16 @@ File names are inside `src/`.
 ### Everyday money
 
 **Home** (`pages/home.tsx`)
-- Net worth with a 12-month chart, this month's spending and income, and what friends owe you or you owe them.
+- Net worth with a 12-month chart and the change since last month, this month's income, spending and what is left, and what friends owe you or you owe them.
+- Buttons to add an expense, income, shared bill or transfer straight away.
 - Accounts, top spending, budgets, what repeats in the next 14 days, and recent transactions.
 - Alerts: a budget is over or at 90%, an account is low or forecast to run low within 30 days, a card is near its limit, a large expense in the last week, a repeating entry is due, an exchange rate is missing.
 - Shared bills that need a decision from you.
+
+**First screen, About and colours** (`App.tsx`, `pages/about.tsx`, `lib/colours.ts`)
+- The first screen says what ExFin does and asks only for the main currency. About, also open before that, has the promises, logo and colours.
+- Four sets of colours, each a combination from Sanzo Wada's *A Dictionary of Color Combinations*. They follow you to your other devices, and are readable in light and dark (a test checks the contrast).
+- An animation appears when opening takes longer than about half a second.
 
 **Accounts** (`pages/accounts.tsx`)
 - Ten types: bank, savings, cash, wallet, card, loan, investment, house, vehicle and other. Each has its own currency.
@@ -117,7 +123,10 @@ The calculations behind these are in `lib/planning.ts`.
 - Sync status, a list of your devices with **Sign out** for each, **I lost a device**, and **Delete account**.
 
 **Settings** (`pages/settings.tsx`)
-- Main currency and exchange rates, week start, month start (such as your payday), alert levels, light or dark, install, and erase this device.
+- Main currency and exchange rates, week start, month start (such as your payday), alert levels, light or dark, colours, install, and erase this device.
+- **Basic or everything** (`lib/features.ts`): Basic leaves forecast, investments, retirement and rules out of the menu, and investments out of the form. Nothing is deleted.
+- **Internet and sync** (`data/network.ts`), for each device: by itself, only on request, or offline. Offline, requests to ExFin's server and Google Drive are refused before they leave the device. Changes wait and are sent later. Two exceptions need a press from you: signing in, and ending ExFin's access at Google.
+- **Version** (`ui/update.ts`): the version in use, and looking for a newer one. A new version is loaded completely first and starts only when you agree. The data is not part of it.
 
 **Works like an app**
 - Installs on Android, iPhone and desktop, works offline, and says when a new version is ready.
@@ -177,7 +186,7 @@ index.html            Page shell
 src/
   main.tsx            Start-up; takes the Google Drive sign-in reply out of the address first
   Root.tsx            Opens the encrypted storage, lock screen, locks again after time away
-  App.tsx             Navigation, welcome screen, automatic backup, update notice
+  App.tsx             Navigation, first screen, automatic backup, update notice
   styles.css          All styling, light and dark
   crypto/             All encryption. Imports nothing from the rest of the app
     box.ts            Keys, encrypt, decrypt, key pairs
@@ -187,6 +196,7 @@ src/
     store.ts          Data in memory, saving changes, keeping open tabs in step
     actions.ts        Changes that touch several records: repeating entries, tags, receipts
     check.ts          Checks on every restored record
+    network.ts        When this device may use the internet
     outbox.ts         What has to be sent, and settling conflicts between devices
     track.ts          Notes what friends have to hear about, whichever screen changed it
     shared.ts         Bills shared with friends: keys, sending, merging, earlier versions
@@ -208,6 +218,8 @@ src/
     sharing.ts        Which part of a bill is shared, with whom, and how two changes are merged
     planning.ts       Budgets, forecast, insights, retirement, alerts
     money.ts dates.ts Currencies, amounts, calendar periods
+    features.ts       What the basic view leaves out
+    colours.ts        The four sets of colours. styles.css holds the same values
     photo.ts          Cropping, turning and shrinking a receipt: the sums
     rules.ts          Matching and applying rules
     importers.ts      Bank statement formats, CSV export
@@ -252,7 +264,7 @@ If opening takes more than 5 seconds, ExFin shows **Still opening** and asks you
 | `recurring` | A transaction to copy, how often, and how far it has been added |
 | `holdings` | Investment account, symbol, quantity, price, cost |
 | `attachments` | Receipt name and type. The file is stored apart |
-| `settings` | Currency, rates, calendar, alerts, theme, retirement plan |
+| `settings` | Currency, rates, calendar, alerts, theme, colours, basic or everything, retirement plan |
 
 These eleven go into backups and to your other devices. The rest do not go into backups:
 
