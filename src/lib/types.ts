@@ -95,11 +95,20 @@ export interface Person {
   link?: ID;
   goesBy?: string;
 }
-/** People who share bills often, such as flatmates. */
+/** What makes a group a trip or event: when it is, and what it may cost all of you together. */
+export interface Trip {
+  from?: string;
+  to?: string;
+  budget?: number;
+  /** The currency of the budget. */
+  currency?: string;
+}
+/** People who share bills often, such as flatmates, or for one trip. */
 export interface Group {
   id: ID;
   name: string;
   memberIds: ID[];
+  trip?: Trip;
   archived?: boolean;
   share?: Share;
 }

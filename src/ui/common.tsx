@@ -636,6 +636,17 @@ function link(blob: Blob, name: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 600_000); // iPhones ask before saving, so leave time to answer
 }
+/** Sends a file to someone: the share sheet on phones, a download elsewhere. */
+export async function shareFile(blob: Blob, name: string) {
+  const file = new File([blob], name, { type: blob.type });
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] }))
+    try {
+      return await navigator.share({ files: [file] });
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return;
+    }
+  link(blob, name);
+}
 /** Opens the device's share sheet, or copies the text where there is none. */
 export async function shareText(title: string, text: string, copied = 'Summary copied.') {
   try {

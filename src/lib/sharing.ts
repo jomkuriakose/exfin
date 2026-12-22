@@ -8,7 +8,17 @@
  */
 import { accountDelta } from './ledger';
 import { distribute } from './split';
-import { ME, type Data, type Group, type ID, type Person, type SplitItem, type SplitMode, type Tx } from './types';
+import {
+  ME,
+  type Data,
+  type Group,
+  type ID,
+  type Person,
+  type SplitItem,
+  type SplitMode,
+  type Tx,
+  type Trip,
+} from './types';
 
 /** What friends see of a bill. People are named by their account ID. Your account, tags and notes are never in it. */
 export interface BillContent {
@@ -27,6 +37,8 @@ export interface BillContent {
 export interface GroupContent {
   name: string;
   members: ID[];
+  /** Missing for a group that is no trip, and from versions of ExFin that don't know trips. */
+  trip?: Trip;
 }
 /** What can be shared: a bill or a group. */
 export type Content = BillContent | GroupContent;
@@ -153,6 +165,7 @@ export function billOut(t: Tx, out: Map1): BillContent {
 export const groupOut = (g: Group, out: Map1): GroupContent => ({
   name: g.name,
   members: [ME, ...g.memberIds].map(out).sort(),
+  trip: g.trip && tidyTrip(g.trip),
 });
 /** What my account gained or lost, if anything of mine moved. */
 const moved = (t: Tx) => accountDelta({ ...t, accountId: 'x' }, 'x');
@@ -230,6 +243,8 @@ export function mergeGroup(was: GroupContent, mine: GroupContent, theirs: GroupC
   return {
     name: mine.name === was.name ? theirs.name : theirs.name === was.name ? mine.name : theirs.name,
     members: [...new Set([...theirs.members.filter(m => !removed.includes(m)), ...added])].sort(),
+    // A friend with an older version sends none. That does not mean it is gone.
+    trip: !theirs.trip || same(theirs.trip, was.trip) ? (mine.trip ?? theirs.trip) : theirs.trip,
   };
 }
 
@@ -317,14 +332,30 @@ export function goodBill(c: unknown, realDate: (v: unknown) => boolean): c is Bi
         )))
   );
 }
+/** Whether the details of a trip make sense. */
+export const goodTrip = (t: unknown, realDate: (v: unknown) => boolean): t is Trip =>
+  obj(t) &&
+  (t.from === undefined || realDate(t.from)) &&
+  (t.to === undefined || realDate(t.to)) &&
+  (t.budget === undefined ||
+    (Number.isSafeInteger(t.budget) && (t.budget as number) >= 0 && (t.budget as number) <= MOST)) &&
+  (t.currency === undefined || (str(t.currency, 3) && /^[A-Z]{3}$/.test(t.currency)));
+const tidyTrip = (t: Trip): Trip => ({ from: t.from, to: t.to, budget: t.budget, currency: t.currency });
 /** Whether a group from a friend makes sense. */
-export const goodGroup = (c: unknown): c is GroupContent =>
+export const goodGroup = (c: unknown, realDate: (v: unknown) => boolean): c is GroupContent =>
   obj(c) &&
   str(c.name, 200) &&
   !!c.name.trim() &&
   Array.isArray(c.members) &&
   c.members.length <= 100 &&
-  c.members.every(goodId);
+  c.members.every(goodId) &&
+  (c.trip === undefined || goodTrip(c.trip, realDate));
+/** Keeps only the fields of a group that ExFin knows. */
+export const tidyGroup = (c: GroupContent): GroupContent => ({
+  name: c.name,
+  members: c.members,
+  ...(c.trip && { trip: tidyTrip(c.trip) }),
+});
 /** Whether the names that come with a bill make sense. */
 export const goodNames = (v: unknown): v is Mirror['names'] =>
   obj(v) &&

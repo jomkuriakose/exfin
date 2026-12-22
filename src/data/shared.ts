@@ -23,6 +23,7 @@ import {
   canShare,
   goodBill,
   goodGroup,
+  tidyGroup,
   goodId,
   goodNames,
   groupOut,
@@ -160,7 +161,7 @@ export async function readFar(s: Space, far: Far): Promise<Mirror | null> {
       if ((inside = await open((await keysOf(key)).data, box, label).catch(() => undefined))) break;
     if (!inside) return null;
     const e = decode(inside) as Envelope;
-    const good = (c: unknown) => (e.t === 'bill' ? goodBill(c, realDate) : e.t === 'group' && goodGroup(c));
+    const good = (c: unknown) => (e.t === 'bill' ? goodBill(c, realDate) : e.t === 'group' && goodGroup(c, realDate));
     if (
       !goodId(e.id) ||
       far.k !== (await recordName(s, e.t, e.id)) ||
@@ -175,10 +176,7 @@ export async function readFar(s: Space, far: Far): Promise<Mirror | null> {
       !Array.isArray(e.h)
     )
       return null;
-    const tidy = (c: Content): Content =>
-      e.t === 'bill'
-        ? tidyBill(c as BillContent)
-        : { name: (c as GroupContent).name, members: (c as GroupContent).members };
+    const tidy = (c: Content): Content => (e.t === 'bill' ? tidyBill(c as BillContent) : tidyGroup(c as GroupContent));
     return {
       id: mirrorId(s.id, e.t, e.id),
       s: s.id,
@@ -288,6 +286,7 @@ function groupFrom(w: Writer, m: Mirror) {
     id: m.x,
     name: c.name,
     memberIds: c.members.map(back).filter(p => p !== ME),
+    trip: c.trip ?? g?.trip,
     share: { s: m.s, r: m.r, ...(!same(c, theirs) && { was: theirs }) },
   });
 }

@@ -20,6 +20,8 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 - Basic or everything: Basic leaves forecast, investments, retirement and rules out of the menu. You choose when you start, and can switch in Settings. Nothing is deleted. If you already use ExFin, everything stays visible.
 - Internet and sync, in Settings: sync by itself, sync only when you press Sync now, or work offline. Each device has its own choice. Home shows how many changes are waiting.
 - Version, in Settings: which version you have, and a button to look for a newer one.
+- Trips: a group with dates and a budget for all of you. Shows what is left, what each day cost, and what your own part went to. Friends who share the trip in ExFin see the dates and budget too. A group you already have can be made a trip.
+- A copy of a trip or group for people without ExFin, as a PDF or as a web page in one file. It has all bills, everyone's part and who pays whom, but none of your accounts, tags, notes or receipts.
 - An animation while ExFin opens or fetches your data, shown only if that takes a moment.
 
 **Fixed**

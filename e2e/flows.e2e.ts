@@ -195,6 +195,51 @@ test('several payers, friend pays, group, settle, archive', async ({ page }) => 
   await expect(page.getByRole('button', { name: /^Bo/ })).toContainText('£10.00');
   await expect(page.getByText('Archived')).toBeVisible();
 });
+test('trip: dates, budget, and copies for people without ExFin', async ({ page, browser }) => {
+  // Phones would open their share sheet, which a test can't press.
+  await page.addInitScript(() => Object.defineProperty(navigator, 'canShare', { value: () => false }));
+  await start(page);
+  await addAccount(page, 'Bank', '1000');
+  await open(page, 'shared');
+  await page.getByRole('button', { name: 'Add trip' }).click();
+  let d = dlg(page);
+  await d.getByLabel('Trip name').fill('Goa <b>2026</b>');
+  await d.getByLabel('From (optional)').fill('2026-12-05');
+  await d.getByLabel('To (optional)').fill('2026-12-01');
+  await d.getByLabel(/^Budget for all/).fill('100');
+  await d.getByLabel('Add a person').fill('Ana');
+  await d.getByLabel('Add a person').press('Enter');
+  await d.getByRole('button', { name: 'Add trip' }).click();
+  await expect(d.getByText('It ends before it begins.')).toBeVisible();
+  await d.getByLabel('To (optional)').fill('2026-12-09');
+  await d.getByRole('button', { name: 'Add trip' }).click();
+  await expect(d).toBeHidden();
+  await expect(page.locator('main')).toContainText('5 Dec to 9 Dec');
+  await page.getByRole('button', { name: 'Add bill' }).click();
+  d = dlg(page);
+  await d.getByLabel('Amount', { exact: true }).fill('120');
+  await d.getByLabel('Description').fill('Boat');
+  await d.getByRole('button', { name: 'More details' }).click();
+  await d.getByLabel('Note').fill('a private note');
+  await saveTx(page);
+  await expect(page.locator('main')).toContainText('£20.00 over');
+  await page.getByLabel('Your name in the copy').fill('Priya');
+  const pdf = await download(page, page.getByRole('button', { name: 'As PDF' })),
+    bytes = readFileSync(pdf.path).toString('latin1');
+  expect(pdf.name).toMatch(/^Goa-b-2026-b-\d{4}-\d\d-\d\d.*\.pdf$/);
+  expect(bytes.startsWith('%PDF-1.4')).toBe(true);
+  expect(bytes).toContain('/Count 1');
+  const copy = await download(page, page.getByRole('button', { name: 'As web page' })),
+    html = readFileSync(copy.path, 'utf8');
+  expect(html).not.toContain('private note');
+  if (test.info().project.name === 'android-device') return; // needs a second browser
+  const other = await browser.newPage();
+  await other.setContent(html);
+  await expect(other.getByRole('heading', { name: 'Goa <b>2026</b>' })).toBeVisible();
+  await expect(other.locator('body')).toContainText('Ana pays Priya £60.00');
+  await expect(other.locator('body')).toContainText('Boat');
+  await other.close();
+});
 /** The field for a receipt. Phones also offer the camera. */
 const CHOOSE = /^Choose (a photo or PDF|from gallery or files)$/;
 /** A real photo, 3000 by 1500: the left half red, the right half blue. */

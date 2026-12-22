@@ -4,6 +4,7 @@
  * @module
  */
 import { COLOURS } from '../lib/colours';
+import { goodTrip } from '../lib/sharing';
 const TX = ['expense', 'income', 'refund', 'transfer', 'investment', 'shared', 'loan', 'settlement'];
 const FREQ = ['day', 'week', '2week', 'month', '3month', 'year'],
   PERIOD = ['week', 'month', 'year'],
@@ -67,7 +68,7 @@ const RECORD: Record<string, (r: Rec) => boolean> = {
     opt(r.lowAlert, num),
   transactions: r => bill(r) && realDate(r.date),
   people: r => str(r.name) && opt(r.contact, str),
-  groups: r => str(r.name) && list(r.memberIds, str),
+  groups: r => str(r.name) && list(r.memberIds, str) && opt(r.trip, t => goodTrip(t, realDate)),
   tags: r => str(r.name) && opt(r.parentId, str),
   budgets: r =>
     KIND.includes(r.kind as string) &&
