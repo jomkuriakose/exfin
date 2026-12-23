@@ -585,11 +585,18 @@ test('an update that arrives with the page of the version before waits for the r
     writeFileSync(files[1], html);
   }
 });
-test('About: the licence, and a coffee link only where one is set', async ({ page }) => {
+test('About: the licence, the public page, and a coffee link only where one is set', async ({ page }) => {
   await start(page);
   await open(page, 'about');
   await expect(page.getByRole('heading', { name: 'Licence' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Buy me a coffee' })).toHaveCount(0);
+  const tour = page.getByRole('link', { name: 'Open the public page' });
+  await expect(tour).toHaveAttribute('href', 'https://exfinapp.pages.dev/');
+  await expect(tour).toHaveAttribute('rel', 'noopener noreferrer');
+  if (process.env.SHOTS && test.info().project.name !== 'iphone-webkit') {
+    await tour.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${process.env.SHOTS}/about-${test.info().project.name}.png` });
+  }
   const file = await download(page, page.getByRole('link', { name: /licence, and those of its parts/ })),
     text = (await import('node:fs')).readFileSync(file.path, 'utf8');
   for (const part of ['The ExFin authors', 'Meta Platforms', 'Matt DesLauriers', 'David Fahlander'])

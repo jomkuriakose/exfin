@@ -101,7 +101,13 @@ export const PLACES: Record<string, Place[]> = {
     at('Your choices', 'delete export'),
     at('Who runs this server', 'contact operator'),
   ],
-  about: [at('What ExFin promises'), at('Logo'), at('Colours', 'brand'), at('Licence', 'license open source mit')],
+  about: [
+    at('What ExFin promises'),
+    at('Show ExFin to others', 'public page website tour features tell a friend link'),
+    at('Logo'),
+    at('Colours', 'brand'),
+    at('Licence', 'license open source mit'),
+  ],
 };
 
 /** A page of the menu: its name in the address, its name on screen, its icon. */

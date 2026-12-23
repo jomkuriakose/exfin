@@ -10,6 +10,9 @@ import { useStore } from '../data/store';
 import { whoAmI } from '../sync/api';
 import { logoNow, onLook } from '../ui/look';
 
+/** The public page, which shows ExFin to people who don't have it yet. Its files are in a repository of their own. */
+const TOUR = 'https://exfinapp.pages.dev/';
+
 /** The About page. */
 export function AboutPage() {
   const { ready } = useStore(),
@@ -38,6 +41,17 @@ export function AboutPage() {
           <li>You can leave at any time. Every transaction can be saved to a file that spreadsheets open.</li>
           <li>No advertising, and nobody follows what you do in the app.</li>
         </ul>
+      </Card>
+      <Card title="Show ExFin to others">
+        <p>
+          The public page shows what ExFin does, with pictures. Visitors can split a bill, try on the designs and see
+          encryption at work. Good to send to a friend.
+        </p>
+        <div className="row wrap">
+          <a className="button" href={TOUR} target="_blank" rel="noopener noreferrer">
+            Open the public page
+          </a>
+        </div>
       </Card>
       <Card title="Logo">
         <p>
