@@ -6,13 +6,15 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 
 ## Not released yet
 
-**Changed**
-- ExFin opens faster the first time: about 1.5 instead of 2 seconds on a slow phone connection. The other screens load in the background. In Chrome, a first visit also downloads about half as much.
-
 Built, but switched off on the published site until R2 file storage is turned on. Receipts stay encrypted in the database until then.
 
 **Changed**
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
+
+## 23 December 2026: faster first load
+
+**Changed**
+- ExFin opens faster the first time: about 1.5 instead of 2 seconds on a slow phone connection. The other screens load in the background. In Chrome, a first visit also downloads about half as much.
 
 ## 23 December 2026: activities and Help
 
