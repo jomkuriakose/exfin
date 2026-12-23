@@ -25,6 +25,7 @@ import { AdminPage } from './pages/admin';
 import { Accounts } from './pages/accounts';
 import { BackupPage } from './pages/backup';
 import { Budgets } from './pages/budgets';
+import { HelpPage } from './pages/help';
 import { Forecast } from './pages/forecast';
 import { GstPage } from './pages/gst';
 import { Home } from './pages/home';
@@ -62,6 +63,7 @@ const NAV: [string, string, string][] = [
   ['security', 'Security', 'lock'],
   ['account', 'Account', 'user'],
   ['settings', 'Settings', 'gear'],
+  ['help', 'Help', 'help'],
   ['privacy', 'Your data', 'lock'],
   ['about', 'About', 'coins'],
 ];
@@ -169,9 +171,9 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
           <main className="welcome">
             <AccountPage />
           </main>
-        ) : page === 'about' || page === 'privacy' ? (
+        ) : page === 'about' || page === 'privacy' || page === 'help' ? (
           <main className="welcome wide">
-            {page === 'about' ? <AboutPage /> : <PrivacyPage />}
+            {page === 'about' ? <AboutPage /> : page === 'help' ? <HelpPage /> : <PrivacyPage />}
             <a className="button" href="#/home">
               Back
             </a>
@@ -204,6 +206,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
     security: <SecurityPage />,
     account: <AccountPage />,
     about: <AboutPage />,
+    help: <HelpPage />,
     privacy: <PrivacyPage />,
     join: <JoinPage />,
     settings: (
@@ -487,6 +490,7 @@ function Welcome() {
           </li>
         </ul>
         <a href="#/about">About ExFin</a>
+        <a href="#/help">How it works</a>
         <a href="#/privacy">Where your data is kept</a>
       </section>
       <div className="setup">

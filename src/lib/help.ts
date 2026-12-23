@@ -1,0 +1,291 @@
+/**
+ * The text of the Help page. Names between ** are what a button, box or page is called in ExFin, letter for letter:
+ * a test (`tests/help.test.ts`) fails if one of them no longer exists.
+ * @module
+ */
+/** One topic of the Help page. */
+export interface Topic {
+  /** Its place in the address: #/help/id */
+  id: string;
+  title: string;
+  /** Things to do, or facts, each on its own. */
+  points: string[];
+  /** The page it is about, and that page's name in the menu. */
+  to?: [page: string, label: string];
+}
+/** Everything the Help page says, by heading. */
+export const HELP: { heading: string; topics: Topic[] }[] = [
+  {
+    heading: 'Start',
+    topics: [
+      {
+        id: 'start',
+        title: 'First steps',
+        points: [
+          'Choose your main currency. No account is needed.',
+          'On **Accounts**, press **Add account** for your bank, cash or card, with the balance it has now.',
+          'Press + (**Add transaction** on a computer) each time you spend or receive money.',
+          'On **Security**, press **Get my recovery words** and write the 12 words on paper. Without them, nobody can open your backups or add a new device, not even whoever runs ExFin.',
+        ],
+        to: ['accounts', 'Accounts'],
+      },
+      {
+        id: 'install',
+        title: 'Put ExFin on your phone',
+        points: [
+          'Android: open ExFin in Chrome, then **Settings** and **Install**. If the button is not there, use Chrome’s menu and Add to Home screen.',
+          'iPhone and iPad: in Safari, tap Share, then Add to Home Screen. Do this before adding data, because the installed app keeps its own.',
+          'It then opens without internet too.',
+        ],
+        to: ['settings', 'Settings'],
+      },
+      {
+        id: 'view',
+        title: 'Simple or complete, and colours',
+        points: [
+          'In **Settings**, **How much ExFin shows** switches between **Basic** and **Everything**. Basic leaves out forecast, investments, retirement and rules. Nothing is deleted.',
+          '**Appearance** has four sets of **Colours**, and light or dark.',
+        ],
+        to: ['settings', 'Settings'],
+      },
+    ],
+  },
+  {
+    heading: 'Every day',
+    topics: [
+      {
+        id: 'transactions',
+        title: 'Expenses, income and transfers',
+        points: [
+          'Type an amount and a description. The other boxes are optional.',
+          'Tags say what the money was for, such as Food. Tags can be inside each other, such as Food / Groceries.',
+          '**Split across several tags** divides one amount, for example a shop with both food and medicine.',
+          'A transfer between your own accounts is neither spending nor income.',
+          '**Add several** enters many at once. **Filters** and the search box find old ones.',
+          'Deleted something by mistake? Press Undo in the message at the bottom.',
+        ],
+        to: ['transactions', 'Transactions'],
+      },
+      {
+        id: 'receipts',
+        title: 'Receipts',
+        points: [
+          'In a transaction, press **More details**, then **Take a photo** or **Choose from gallery or files**.',
+          'Drag the corners around the receipt, press **Turn** if it is on its side, then **Use this**.',
+          'ExFin makes the picture smaller and removes the place and time the camera stored in it.',
+        ],
+      },
+      {
+        id: 'repeat',
+        title: 'Rent, salary and other things that repeat',
+        points: [
+          'Choose how often in the **Repeat** box when you add the transaction.',
+          'On **Repeating** you can see what is due, and **Skip**, **Edit** or **Stop** it.',
+        ],
+        to: ['recurring', 'Repeating'],
+      },
+      {
+        id: 'budgets',
+        title: 'Budgets',
+        points: [
+          'Press **Add budget**, and choose a tag, an amount, and week, month or year.',
+          'Home warns you at 90% and when a budget is over.',
+          'Paid on the 25th? Change **Month starts on day** in Settings.',
+        ],
+        to: ['budgets', 'Budgets'],
+      },
+      {
+        id: 'balance',
+        title: 'The balance is not right',
+        points: [
+          'Open the account and press **Correct balance**. Type what the bank says, and ExFin adds the difference.',
+          'The difference does not count as spending or income.',
+        ],
+        to: ['accounts', 'Accounts'],
+      },
+      {
+        id: 'import',
+        title: 'Bank statements and spreadsheets',
+        points: [
+          'Download a CSV, OFX, QFX or QIF file from your bank, and choose it under **Import a bank statement**.',
+          'You see everything before it is added. Rows you imported before are left out.',
+          '**Download CSV** saves all your transactions for a spreadsheet. That file is not encrypted.',
+        ],
+        to: ['import', 'Import and export'],
+      },
+    ],
+  },
+  {
+    heading: 'With other people',
+    topics: [
+      {
+        id: 'split',
+        title: 'Split a bill',
+        points: [
+          'Press **Split a bill** on **Shared**. Friends don’t need ExFin: add a name.',
+          'Split equally, by amount, percent, shares, adjustment, or item by item. Several people can have paid.',
+          '**Settle up** records that someone paid you back. ExFin does not move any money.',
+          '**Send reminder** and **Share summary** write a message for you to send.',
+        ],
+        to: ['shared', 'Shared'],
+      },
+      {
+        id: 'activities',
+        title: 'Activities and groups',
+        points: [
+          'Use **Add group** for people you often share with, such as flatmates.',
+          'Use **Add activity** for something you do together: a trip, a birthday, a course. It can have dates and a budget for all of you, and shows what each day cost.',
+          'For people without ExFin, send a copy: **As PDF** or **As web page**. The copy is not encrypted, and has none of your accounts, tags, notes or receipts.',
+        ],
+        to: ['shared', 'Shared'],
+      },
+      {
+        id: 'friends',
+        title: 'Friends who use ExFin too',
+        points: [
+          'Both of you sign in on **Account**. Then open the friend on **Shared**, invite them by email address, and send them the link.',
+          'You both see and can change the bills you share. Nothing else is shared.',
+          'Earlier versions of a bill are kept, and a deleted one can be brought back for 30 days.',
+          '**Stop sharing** ends it. Each of you keeps a copy.',
+        ],
+        to: ['shared', 'Shared'],
+      },
+    ],
+  },
+  {
+    heading: 'Looking ahead',
+    topics: [
+      {
+        id: 'insights',
+        title: 'Insights and forecast',
+        points: [
+          '**Insights** shows where your money goes, what changed, and payments that keep coming back.',
+          '**Forecast** adds up what repeats, and says if an account will run low.',
+        ],
+        to: ['insights', 'Insights'],
+      },
+      {
+        id: 'planning',
+        title: 'Investments and retirement',
+        points: [
+          'These pages are only in the menu when ExFin shows **Everything**.',
+          'You type the prices yourself with **Update prices**. ExFin does not fetch them.',
+          '**Retirement** shows how long your savings last, and when you could stop working (FIRE).',
+          'These are calculations from your own numbers, not financial advice.',
+        ],
+        to: ['retirement', 'Retirement'],
+      },
+      {
+        id: 'gst',
+        title: 'GST for a business in India',
+        points: [
+          'Turn on **GST** in Settings. Incomes and expenses then have boxes for the rate, invoice and GST number.',
+          'The GST page adds it up for a month, quarter or financial year. **Export for a spreadsheet** makes a file for your accountant. ExFin files nothing.',
+        ],
+        to: ['settings', 'Settings'],
+      },
+    ],
+  },
+  {
+    heading: 'Devices and safety',
+    topics: [
+      {
+        id: 'devices',
+        title: 'Use ExFin on several devices',
+        points: [
+          'On **Account**, press **Sign in with Google**, then **Save words and turn on**.',
+          'On the next device, sign in with the same Google account and type your 12 recovery words once.',
+          'Lost a phone? Press **I lost a device** on another one. You get new words, and the lost phone is shut out.',
+        ],
+        to: ['account', 'Account'],
+      },
+      {
+        id: 'backup',
+        title: 'Backup and restore',
+        points: [
+          'Press **Connect Google Drive** on **Backup**. Once is enough for all devices signed in to your account.',
+          'Backups are made while ExFin is open, and the newest seven are kept. **Download backup** saves one as a file.',
+          'To go back, press **Restore** beside a backup, or choose a file. You need your 12 recovery words on a new device.',
+          'If it says Google access has ended, press **Connect again**.',
+        ],
+        to: ['backup', 'Backup'],
+      },
+      {
+        id: 'lock',
+        title: 'Lock ExFin',
+        points: [
+          '**Turn on app lock** asks for a passphrase of at least 8 characters. Fingerprint or face can be added where the browser allows it.',
+          'Forgot the passphrase? Your 12 recovery words let you choose a new one.',
+        ],
+        to: ['security', 'Security'],
+      },
+      {
+        id: 'offline',
+        title: 'Without internet',
+        points: [
+          'Everything on your device keeps working. Changes are sent when you are online again.',
+          'Under **Internet and sync** in Settings you can choose **Work offline**, or **Sync only when I press Sync now**.',
+        ],
+        to: ['settings', 'Settings'],
+      },
+      {
+        id: 'updates',
+        title: 'New versions',
+        points: [
+          'ExFin says when a new version is ready. Press **Update now** when it suits you. Your data stays.',
+          '**Look for a new version** is in Settings, under **Version**.',
+        ],
+        to: ['settings', 'Settings'],
+      },
+    ],
+  },
+  {
+    heading: 'How ExFin is built',
+    topics: [
+      {
+        id: 'built',
+        title: 'The parts',
+        points: [
+          'The app is a web page that your browser keeps, so it opens without internet. All calculations happen on your device.',
+          'Your data is stored in the browser, encrypted. That is the main copy.',
+          'The server is optional. It passes encrypted changes between your devices and to friends, and can’t read them.',
+          'Google does two separate jobs: it says who you are when you sign in, and it can keep your encrypted backups.',
+        ],
+        to: ['privacy', 'Your data'],
+      },
+      {
+        id: 'encryption',
+        title: 'The encryption',
+        points: [
+          'Each record is locked with AES-256-GCM, a widely used standard that is built into your browser.',
+          'The key is made on your device. Your 12 recovery words can unlock it; Google and the server can’t.',
+          'Each friend and each shared group has a key of its own, so sharing one thing never opens another.',
+          'When someone leaves a group or a device is lost, new keys are made.',
+        ],
+        to: ['security', 'Security'],
+      },
+      {
+        id: 'limits',
+        title: 'What ExFin can’t do',
+        points: [
+          'It is not connected to banks, and does not fetch share prices or exchange rates.',
+          'It sends no messages to your phone. Alerts are on Home, when you open it.',
+          'Nobody can recover your data if you lose both your devices and your 12 words.',
+          'Encryption does not help if someone can use your unlocked device, or if the website itself is changed by an attacker.',
+          'No outside expert has checked its security yet.',
+        ],
+      },
+    ],
+  },
+];
+/** The topics that contain every word looked for. Nothing looked for finds them all. */
+export function findHelp(search: string) {
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  return HELP.map(h => ({
+    ...h,
+    topics: h.topics.filter(t => {
+      const text = [h.heading, t.title, ...t.points].join(' ').replaceAll('**', '').toLowerCase();
+      return words.every(w => text.includes(w));
+    }),
+  })).filter(h => h.topics.length);
+}

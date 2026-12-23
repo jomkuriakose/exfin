@@ -48,6 +48,10 @@ File names are inside `src/`.
 - Four sets of colours, each a combination from Sanzo Wada's *A Dictionary of Color Combinations*. They follow you to your other devices, and are readable in light and dark (a test checks the contrast).
 - An animation appears when opening takes longer than about half a second.
 
+**Help** (`pages/help.tsx`, `lib/help.ts`)
+- How to do things, and how ExFin is built, in short topics with a search. Published with the app at https://exfin.pages.dev/#/help, also open before ExFin is set up, and works offline.
+- Each topic has its own address, such as `#/help/backup`. `tests/help.test.ts` fails when a button or page the help names is renamed, so change the text with the app.
+
 **Accounts** (`pages/accounts.tsx`)
 - Ten types: bank, savings, cash, wallet, card, loan, investment, house, vehicle and other. Each has its own currency.
 - Optional credit limit (cards), interest rate (savings) and low-balance warning.
@@ -538,9 +542,9 @@ Open http://localhost:5199. To try the real build, including offline use, run `n
 npm run check
 ```
 
-This runs formatting, type checks and the 187 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
+This runs formatting, type checks and the 190 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
 
-On 23 December 2026 all 187 unit tests and 289 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 23 December 2026 all 190 unit tests and 293 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 

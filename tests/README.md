@@ -6,8 +6,8 @@ There are two sets:
 
 | Set | Folder | Tests | Time | What it does |
 |---|---|---|---|---|
-| **Unit tests** | `tests/` | 187 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
-| **Browser tests** | `e2e/` | 289, plus 7 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
+| **Unit tests** | `tests/` | 190 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
+| **Browser tests** | `e2e/` | 293, plus 7 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
 
 ## Run them
 
@@ -98,6 +98,7 @@ npx playwright test account sharing --grep-invert @alone
 | `review.test.ts` | 12 | Flaws found in the [security review](../docs/SECURITY-AND-STRUCTURE-REVIEW.md), by their number there |
 | `admin.test.ts` | 8 | Sign-in history, limits on requests, closing the server, pausing an account, and that the figures name nobody |
 | `planning.test.ts` | 10 | Insights, financial independence, investment returns and mix, GST |
+| `help.test.ts` | 3 | Every button and page the Help page names exists; its links and search |
 | `trip.test.ts` | 5 | Dates and budgets of activities, and the copies as PDF and web page |
 | `node.test.ts` | 6 | The server for hosting ExFin without Cloudflare |
 | `photo.test.ts` | 4 | Receipt photos |
@@ -125,8 +126,8 @@ Last full run: 23 December 2026, on version 1.1.0 with everything in the [change
 
 | Where | Passed | Skipped | Failed |
 |---|---|---|---|
-| Unit tests | 187 | 0 | 0 |
-| Chrome at desktop, Android and iPhone size, and Safari's engine | 289 | 7 | 0 |
+| Unit tests | 190 | 0 | 0 |
+| Chrome at desktop, Android and iPhone size, and Safari's engine | 293 | 7 | 0 |
 | Android 16 emulator, real Chrome 134 | 65 | 9 | 0 |
 | iPhone 17 simulator (iOS 27.3), real Safari | 70 | 5 | 0 |
 

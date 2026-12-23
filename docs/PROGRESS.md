@@ -15,6 +15,7 @@ The features asked for on 22 December 2026, in the order they are being built. E
 | 9 | Privacy and "where is my data" pages, hosting with Docker | Done. Docker itself was not run: it is not installed on this computer |
 | 10 | Everything tested again on the web, Android and iOS | Done on the web, an Android emulator and an iPhone simulator. Real phones were not tested |
 | 11 | Tests run by themselves on GitHub on every push | Done. All five jobs passed on GitHub on 23 December, after two faults in the tests were fixed |
+| 12 | Help page on the site: how to use ExFin and how it is built | Built, not published yet |
 
 ## Left out, and why
 

@@ -324,6 +324,28 @@ test('your data: says where everything is, before and after setting up', async (
     await open(page, 'privacy');
   }
 });
+test('help: opens before setting up, finds topics, and leads to the pages', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'How it works' }).click();
+  await expect(page.getByRole('heading', { name: 'Help', level: 1 })).toBeVisible();
+  await page.locator('summary', { hasText: 'Split a bill' }).click();
+  await expect(page.getByText('ExFin does not move any money.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Go to Shared' })).toHaveCount(0); // nothing to go to yet
+  await page.getByRole('link', { name: 'Back', exact: true }).click();
+  await start(page);
+  await open(page, 'help/backup');
+  const topic = page.locator('#help-backup');
+  await expect(topic).toContainText('the newest seven are kept');
+  await expect(topic.getByText('Backup and restore')).toBeInViewport();
+  await page.getByLabel('Search help').fill('lost phone');
+  await expect(page.locator('.topic')).toHaveCount(1);
+  await expect(page.getByText('the lost phone is shut out')).toBeVisible();
+  await page.getByRole('link', { name: 'Go to Account' }).click();
+  await expect(page).toHaveURL(/#\/account$/);
+  await open(page, 'help');
+  await page.getByLabel('Search help').fill('zebra');
+  await expect(page.getByText('Nothing found.')).toBeVisible();
+});
 test('basic view: hides the advanced pages and brings them back, without losing anything', async ({
   page,
   isMobile,

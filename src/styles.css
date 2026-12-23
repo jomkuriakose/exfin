@@ -1724,3 +1724,22 @@ form.stack {
     justify-self: start;
   }
 }
+
+/* ---------- Help ---------- */
+.topic + .topic {
+  border-top: 1px solid var(--line);
+}
+.topic summary {
+  padding: 12px 0;
+  min-height: 44px;
+  font-weight: 600;
+}
+.topic[open] {
+  padding-bottom: 16px;
+}
+.topic .plain {
+  margin-bottom: 14px;
+}
+.topic .plain li + li {
+  margin-top: 6px;
+}
