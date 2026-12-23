@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Browser, Page } from '@playwright/test';
-import { setDate, addAccount, dlg, expect, noDrive, open, saveTx, start, takeWords, test } from './helpers';
+import { setDate, addAccount, dlg, expect, noDrive, open, pressSync, saveTx, start, takeWords, test } from './helpers';
 
 /** Two people, each with their own browser, on ExFin with its server and a stand-in for Google.
  * On a phone or emulator, Ann is on the phone and the other person in Chrome on this computer. */
@@ -20,7 +20,7 @@ const another = async (browser: Browser, like: object) =>
   (await browser.newContext({ ...like, locale: 'en-GB', baseURL: SITE })).newPage();
 async function sync(p: Page) {
   await open(p, 'account');
-  await p.getByRole('button', { name: 'Sync now' }).click();
+  await pressSync(p);
   await expect(p.getByRole('button', { name: 'Sync now' })).toBeEnabled();
   await expect(p.getByText(/Up to date/)).toBeVisible();
 }

@@ -56,6 +56,12 @@ export const test = base.extend<{ watch: void }, { deviceContext: BrowserContext
 });
 export { expect };
 export const dlg = (p: Page) => p.getByRole('dialog');
+/** Presses Sync now on the Account page, and makes sure that it started a sync. "Up to date" may be there from the last one. */
+export async function pressSync(p: Page) {
+  const asked = p.waitForRequest(/\/api\/sync$/);
+  await p.getByRole('button', { name: 'Sync now' }).click();
+  await asked;
+}
 export async function start(p: Page, currency = 'GBP', at = '/') {
   await p.goto(at);
   await p.getByLabel('Main currency').selectOption(currency);

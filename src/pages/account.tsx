@@ -543,7 +543,6 @@ function SignedIn() {
       )}
       <Card title="Signed in">
         <p>{d.device.email ? `Google account: ${d.device.email}` : 'Signed in with Google.'}</p>
-        {me?.user && <small>Account number {me.user.slice(0, 8)}, in case whoever runs this server asks for it</small>}
         <p role="status">
           {busy
             ? 'Syncing…'
@@ -579,6 +578,8 @@ function SignedIn() {
             Sign out
           </button>
         </div>
+        {/* It comes a moment later than the rest, so it is below the buttons: they must not move while someone presses one. */}
+        {me?.user && <small>Account number {me.user.slice(0, 8)}, in case whoever runs this server asks for it</small>}
       </Card>
       {list && (
         <Card title="Your devices">
