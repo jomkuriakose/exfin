@@ -43,7 +43,10 @@ export const test = base.extend<{ watch: void }, { deviceContext: BrowserContext
       const errors: string[] = [];
       page.on('pageerror', e => errors.push(String(e)));
       page.on('console', m => {
-        if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text());
+        // The second is a setting for Chrome. WebKit on Linux calls it an error, and ignores it as it should.
+        const fine =
+          /Failed to load resource|^Viewport argument key "interactive-widget" not recognized and ignored\.$/;
+        if (m.type() === 'error' && !fine.test(m.text())) errors.push(m.text());
       });
       await use();
       if (!/crash|browser refuses/.test(test.info().title)) expect(errors).toEqual([]);

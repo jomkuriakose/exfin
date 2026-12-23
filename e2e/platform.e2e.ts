@@ -435,10 +435,14 @@ test('the box being typed in is never hidden behind the buttons', async ({ page 
         e.closest('.sheet-body')!.scrollTop = 0;
         e.focus();
       });
-      await page.waitForTimeout(60);
-      const gap = await f.evaluate(e => {
-        const bar = e.closest('form')!.querySelector('.actions')!;
-        return bar.contains(e) ? 0 : bar.getBoundingClientRect().top - e.getBoundingClientRect().bottom;
+      // Safari's engine scrolls a moment later, and on a slow computer that takes a while.
+      const gap = await f.evaluate(async e => {
+        const bar = e.closest('form')!.querySelector('.actions')!,
+          until = performance.now() + 2000,
+          now = () => (bar.contains(e) ? 0 : bar.getBoundingClientRect().top - e.getBoundingClientRect().bottom);
+        do await new Promise(r => setTimeout(r, 60));
+        while (now() < 0 && performance.now() < until);
+        return now();
       });
       if (gap < 0) bad.push(`${name} ${i}: ${Math.round(gap)}`);
     }
