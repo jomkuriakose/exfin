@@ -6,8 +6,8 @@ There are two sets:
 
 | Set | Folder | Tests | Time | What it does |
 |---|---|---|---|---|
-| **Unit tests** | `tests/` | 217 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
-| **Browser tests** | `e2e/` | 385, plus 11 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
+| **Unit tests** | `tests/` | 225 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
+| **Browser tests** | `e2e/` | 401, plus 11 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
 
 ## Run them
 
@@ -97,12 +97,12 @@ npx playwright test account sharing --grep-invert @alone
 | `stress.test.ts` | 12 | Thousands of random bills, dates, currencies and files, checked against rules that must always hold |
 | `review.test.ts` | 12 | Flaws found in the [security review](../docs/SECURITY-AND-STRUCTURE-REVIEW.md), by their number there |
 | `admin.test.ts` | 9 | Sign-in history, limits on requests, closing the server, pausing an account, and that the figures name nobody |
-| `planning.test.ts` | 10 | Insights, financial independence, investment returns and mix, GST |
+| `planning.test.ts` | 16 | Insights, financial independence, investment returns and mix, GST |
 | `help.test.ts` | 3 | Every button and page the Help page names exists; its links and search |
 | `push.test.ts` | 9 | Notifications: who gets one and who doesn't, that they say nothing, and that a stolen database can't send any |
 | `trip.test.ts` | 5 | Dates and budgets of activities, and the copies as PDF and web page |
 | `node.test.ts` | 6 | The server for hosting ExFin without Cloudflare |
-| `mcp.test.ts` | 9 | Questions from an AI app: right figures, what is never given out, old and new versions of MCP, wrong words, damaged files |
+| `mcp.test.ts` | 11 | Questions from an AI app: right figures, what is never given out, old and new versions of MCP, wrong words, damaged files |
 | `photo.test.ts` | 4 | Receipt photos |
 | `looks.test.ts` | 8 | The book of colours, readable text in all 348 combinations, and the designs |
 
@@ -114,7 +114,7 @@ Helpers: `helpers.ts` (sample records), `vault.ts` (a fresh encrypted database),
 |---|---|
 | `flows.e2e.ts` | Everyday use: accounts, transactions, splits, groups, budgets, rules, repeating, search |
 | `platform.e2e.ts` | Screen sizes, accessibility, offline use, installing, updates, Back button, keyboard, hostile text, crash screen, 10,000 transactions, every design and the colours, Find |
-| `data.e2e.ts` | Import, export, backup, restore, Google Drive, the backup folder |
+| `data.e2e.ts` | Import, export, backup, restore, Google Drive, the backup folder, the Share button |
 | `security.e2e.ts` | App lock, fingerprint (simulated), moving from version 1.0, two tabs |
 | `account.e2e.ts` | Sign-in, two devices, losing a device, deleting the account |
 | `sharing.e2e.ts` | Two people with two browsers: invite, edit, conflict, groups, leaving |
@@ -129,8 +129,8 @@ Last full run: 23 December 2026, on version 1.1.0 with everything in the [change
 
 | Where | Passed | Skipped | Failed |
 |---|---|---|---|
-| Unit tests | 217 | 0 | 0 |
-| Chrome at desktop, Android and iPhone size, and Safari's engine | 385 | 11 | 0 |
+| Unit tests | 225 | 0 | 0 |
+| Chrome at desktop, Android and iPhone size, and Safari's engine | 401 | 11 | 0 |
 | Android 16 emulator, real Chrome 134 | 65 | 9 | 0 |
 | iPhone 17 simulator (iOS 27.3), real Safari | 70 | 5 | 0 |
 

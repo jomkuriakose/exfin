@@ -3,11 +3,12 @@ import { clean } from '../src/data/check';
 import { DEFAULT_SETTINGS } from '../src/data/store';
 import { addDays } from '../src/lib/dates';
 import { showsPage } from '../src/lib/features';
-import { fire } from '../src/lib/fire';
+import { complete, fire, fireInput, mixAt, sharedWith } from '../src/lib/fire';
 import { goodGstin, gstLines, gstPeriod, gstTotals, halves, taxIn } from '../src/lib/gst';
+import { about } from '../src/lib/money';
 import { drift, portfolio, yearly } from '../src/lib/invest';
 import { regularPayments, safety, topPlaces } from '../src/lib/reports';
-import type { Account, Data, Holding, Plan, Tx } from '../src/lib/types';
+import type { Account, Data, Holding, FireInput, Plan, Tx } from '../src/lib/types';
 
 const NOW = '2026-12-23',
   account = (o: Partial<Account> = {}): Account =>
@@ -107,19 +108,138 @@ const plan: Plan = {
   taxPct: 0,
   events: [],
 };
-it('FIRE: target, age, and what changes them', () => {
-  const f = fire(plan, 5000, 2026);
-  expect(f).toMatchObject({ target: 10000, age: 40, progress: 0.5, saving: 500, coast: 10000 });
-  expect(f.lean).toEqual({ target: 7000, age: 34 });
-  expect(f.fat).toEqual({ target: 15000, age: 50 });
-  expect(f.faster).toBe(39); // 600 a year: 9 years
-  expect(fire({ ...plan, withdrawPct: 2 }, 5000, 2026).target).toBe(20000);
-  expect(fire({ ...plan, events: [{ name: 'House', year: 2028, amount: 1000 }] }, 5000, 2026).age).toBe(42);
-  expect(fire({ ...plan, expense: 1100 }, 5000, 2026)).toMatchObject({ age: undefined, saving: -100 });
-  expect(fire(plan, 20000, 2026).age).toBe(30);
-  // The coast figure really grows to the target.
-  const g = { ...plan, returnPct: 8, inflationPct: 3 };
-  expect(fire(g, 0, 2026).coast * (1.08 / 1.03) ** 30).toBeCloseTo(10000, -2);
+const goal: FireInput = {
+  birthYear: 1996, // 30 in 2026
+  stopAge: 50,
+  untilAge: 80,
+  pay: 5000_00,
+  spend: 3000_00,
+  later: 2000_00,
+  raisePct: 0,
+  inflationPct: 0,
+  returns: { shares: 0, bonds: 0, gold: 0, cash: 0 },
+  costPct: 0,
+  taxPct: 0,
+  fundMonths: 0,
+  events: [],
+  style: 'balanced',
+  sure: 75,
+};
+const flat = (r: number) => ({ shares: r, bonds: r, gold: r, cash: r });
+it('estimates are shown without small change', () => {
+  expect(about(262_849, 'GBP')).toBe('£2,630');
+  expect(about(-75_510_212, 'GBP')).toBe('-£755,000');
+  expect(about(1234, 'GBP')).toBe('£12');
+  expect(about(0, 'GBP')).toBe('£0');
+  expect(about(123_456, 'JPY').replace(/\D/g, '')).toBe('123000');
+});
+it('FIRE: without growth it is plain counting', () => {
+  // 30 years of 24,000 from 20 years of saving: 720,000 in 240 months.
+  const f = fire(goal, 0, 2026, false);
+  expect(f).toMatchObject({ age: 30, years: 20, enough: 720_000_00, monthly: 3000_00, free: 2000_00 });
+  expect(f.enoughThen).toBe(f.enough);
+  // 2,000 a month is enough when 24,000 saved a year meets 24,000 spent: half of the 50 years.
+  expect(f.earliest).toBe(55);
+  expect(f.path[20].middle).toBe(720_000_00);
+  expect(f.path[50].middle).toBe(0);
+  // Savings there already, less six months of spending kept for emergencies.
+  const g = fire({ ...goal, fundMonths: 6 }, 258_000_00, 2026, false);
+  expect(g).toMatchObject({ start: 240_000_00, fund: 18_000_00, fundMissing: 0, monthly: 2000_00, chance: 100 });
+  expect(fire({ ...goal, fundMonths: 6 }, 5000_00, 2026, false)).toMatchObject({ start: 0, fundMissing: 13_000_00 });
+  // A pension from 60 on pays for half of 20 of the 30 years.
+  expect(fire({ ...goal, pension: 1000_00, pensionAge: 60 }, 0, 2026, false).enough).toBe(480_000_00);
+  // One that covers everything adds nothing on top.
+  expect(fire({ ...goal, pension: 9000_00, pensionAge: 60 }, 0, 2026, false).enough).toBe(240_000_00);
+  // A big expense on the way, and one after stopping.
+  const once = (year: number) => ({ ...goal, events: [{ name: 'House', year, amount: 24_000_00 }] });
+  expect(fire(once(2040), 0, 2026, false).monthly).toBe(3100_00);
+  expect(fire(once(2060), 0, 2026, false)).toMatchObject({ monthly: 3100_00, enough: 744_000_00 });
+});
+it('FIRE: growth, inflation, raises, costs and tax agree with the formulas', () => {
+  // Payments in the middle of each year, at 5% a year: the usual sums for saving up and drawing down.
+  const r = 0.05,
+    mid = Math.sqrt(1 + r),
+    down = (24_000_00 * (1 - (1 + r) ** -30) * mid) / r,
+    up = (12 * ((1 + r) ** 20 - 1) * mid) / r,
+    f = fire({ ...goal, returns: flat(5) }, 0, 2026, false);
+  expect(f.enough / down).toBeCloseTo(1, 6);
+  expect(f.monthly / (down / up)).toBeCloseTo(1, 4);
+  // 5% after inflation is the same, whatever the inflation, if the salary keeps up with it.
+  const h = fire({ ...goal, returns: flat(11.3), inflationPct: 6, raisePct: 6 }, 0, 2026, false);
+  expect(h.monthly / f.monthly).toBeCloseTo(1, 4);
+  expect(h.enoughThen / (h.enough * 1.06 ** 20)).toBeCloseTo(1, 6);
+  // 7% less 1% costs, less a sixth in tax, is 5%.
+  const c = fire({ ...goal, returns: flat(7), costPct: 1, taxPct: 100 / 6 }, 0, 2026, false);
+  expect(c.monthly / f.monthly).toBeCloseTo(1, 4);
+  // A salary that rises faster than prices: start lower.
+  expect(fire({ ...goal, raisePct: 3 }, 0, 2026, false).monthly).toBeCloseTo(
+    (720_000_00 * 0.03) / (12 * (1.03 ** 20 - 1)),
+    -2,
+  );
+});
+it('FIRE: more certainty, a longer life or an earlier end of work never cost less', () => {
+  const real = { ...goal, inflationPct: 3, raisePct: 3, returns: { shares: 7.5, bonds: 4, gold: 4, cash: 2.5 } },
+    at = (o: Partial<FireInput>, savings = 50_000_00) => fire({ ...real, ...o }, savings, 2026),
+    base = at({});
+  expect(at({})).toEqual(base); // the same futures every time
+  expect(at({ sure: 50 }).monthly).toBeLessThan(base.monthly);
+  expect(at({ sure: 90 }).monthly).toBeGreaterThan(base.monthly);
+  expect(at({ untilAge: 95 }).monthly).toBeGreaterThan(base.monthly);
+  expect(at({ later: 2500_00 }).enough).toBeGreaterThan(base.enough);
+  expect(at({}, 200_000_00).monthly).toBeLessThan(base.monthly);
+  const ages = base.others.map(o => o.monthly);
+  expect(base.others.map(o => o.age)).toEqual([40, 45, 55, 60]);
+  expect([ages[0], ages[1], base.monthly, ages[2], ages[3]]).toEqual(
+    [ages[0], ages[1], base.monthly, ages[2], ages[3]].sort((a, b) => b - a),
+  );
+  // Saving exactly the amount gives exactly the certainty asked for.
+  expect(at({ pay: real.spend + base.monthly }).chance).toBeGreaterThanOrEqual(75);
+  expect(at({ pay: real.spend + base.monthly }).chance).toBeLessThanOrEqual(76);
+  expect(at({ pay: real.spend + base.monthly }).earliest).toBeLessThanOrEqual(50);
+  // Average years look too good: half of the futures are worse.
+  expect(fire(real, 50_000_00, 2026, false).monthly).toBeLessThan(base.monthly);
+});
+it('FIRE: what cannot work says so, and the edges hold', () => {
+  const none = fire({ ...goal, pay: 2000_00 }, 0, 2026);
+  expect(none.free).toBe(-1000_00);
+  expect(none.earliest).toBeUndefined();
+  // Already at the age: nothing can be saved any more.
+  const now = fire({ ...goal, stopAge: 30 }, 1000_00, 2026, false);
+  expect(now).toMatchObject({ years: 0, monthly: Infinity, enough: 1_200_000_00 });
+  expect(fire({ ...goal, stopAge: 30 }, 1_200_000_00, 2026, false).monthly).toBe(0);
+  // Debts are paid off on the way.
+  expect(fire(goal, -24_000_00, 2026, false).monthly).toBe(3100_00);
+  for (const bad of [{ stopAge: 80 }, { birthYear: 2050 }, { untilAge: 130 }, { pay: undefined }, { taxPct: 120 }])
+    expect(complete({ ...goal, ...bad }, 2026)).toBeNull();
+  expect(complete({ ...goal, later: undefined }, 2026)?.later).toBe(goal.spend);
+});
+it('FIRE: the example mixes add up, and get calmer', () => {
+  for (const style of ['careful', 'balanced', 'growth'] as const) {
+    let before = 101;
+    for (let left = 40; left >= -30; left--) {
+      const m = mixAt(style, left);
+      expect(m.shares + m.bonds + m.gold + m.cash).toBe(100);
+      expect(Math.min(...Object.values(m))).toBeGreaterThanOrEqual(0);
+      expect(m.shares).toBeLessThanOrEqual(before);
+      before = m.shares;
+    }
+  }
+  expect(mixAt('balanced', 25).shares).toBe(80);
+  expect(mixAt('balanced', 0)).toEqual({ shares: 50, bonds: 40, gold: 5, cash: 5 });
+});
+it('FIRE: starts from what is known, and the retirement plan stays the same on both pages', () => {
+  const s = { ...DEFAULT_SETTINGS, baseCurrency: 'INR' },
+    month = { income: 900_00, expense: 400_00 };
+  expect(fireInput(s, month)).toMatchObject({ pay: 900_00, spend: 400_00, inflationPct: 6 });
+  const p = { ...plan, income: 12_000_00, taxPct: 25, expense: 6000_00 };
+  expect(fireInput({ ...s, plan: p }, month)).toMatchObject({
+    pay: 750_00,
+    spend: 500_00,
+    stopAge: 60,
+    birthYear: 1996,
+  });
+  expect(fireInput({ ...s, plan: p, fire: goal }, month)).toMatchObject({ pay: goal.pay, stopAge: 60, untilAge: 90 });
+  expect(sharedWith(p, goal)).toMatchObject({ retireAge: 50, lifeExpectancy: 80, income: p.income });
 });
 
 it('investments: yearly return, spread and the way to the mix', () => {

@@ -7,13 +7,14 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { build as bundle } from 'vite';
 import { fileSafe } from '../mcp/keep';
-import { keyFor, reader } from '../mcp/open';
+import { backupsIn, keyFor, reader } from '../mcp/open';
 import { budgets, investments, overview, report, search, shared, upcoming } from '../mcp/tools';
 import { encodeNow } from '../src/backup/file';
 import { b64 } from '../src/crypto/box';
 import { newSecret, toWords } from '../src/crypto/words';
 import { change, getData, put } from '../src/data/store';
 import { receipt } from '../src/data/actions';
+import { fire } from '../src/lib/fire';
 import type { Data } from '../src/lib/types';
 import { data, tx } from './helpers';
 import { fresh, giveWords } from './vault';
@@ -101,6 +102,38 @@ it('gives the figures the app shows, in normal units', () => {
     accounts: [{ ...d.accounts[0], currency: 'JPY' }],
   });
   expect(overview(yen, NOW).net_worth.total).toBe(100000);
+});
+it('tells what to save each month, as the FIRE page does', () => {
+  expect(investments(d, NOW).retirement_plan).toBeUndefined();
+  const flat = { shares: 0, bonds: 0, gold: 0, cash: 0 },
+    plan = {
+      birthYear: 1996,
+      stopAge: 50,
+      untilAge: 80,
+      pay: 5000_00,
+      spend: 3000_00,
+      later: 2000_00,
+      raisePct: 0,
+      inflationPct: 0,
+      returns: flat,
+      costPct: 0,
+      taxPct: 0,
+      savings: 0,
+      fundMonths: 0,
+      events: [],
+      style: 'balanced' as const,
+      sure: 75,
+    },
+    told = investments({ ...d, settings: { ...d.settings, fire: plan } }, NOW).retirement_plan!,
+    page = fire(plan, 0, 2026);
+  expect(told).toMatchObject({ stop_working_at: 50, left_each_month_now: 2000, in_this_many_of_100_futures: 75 });
+  expect(told.save_each_month).toBe(page.monthly / 100);
+  expect(told.enough_to_stop).toBe(page.enough / 100);
+});
+it('finds backups shared from Android, which end in .exfin.txt', async () => {
+  const at = mkdtempSync(join(root, 'names-'));
+  for (const n of ['a.exfin', 'b.exfin.txt', 'c.txt', 'd.exfin.txt.part']) writeFileSync(join(at, n), 'x');
+  expect((await backupsIn(at)).map(f => f.path.slice(at.length + 1)).sort()).toEqual(['a.exfin', 'b.exfin.txt']);
 });
 it('searches, and counts only the right part of a divided amount', () => {
   expect(search(d, { text: 'ANA dinner' }).transactions).toMatchObject([{ description: 'Dinner', amount: 30 }]);

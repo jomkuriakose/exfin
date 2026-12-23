@@ -413,8 +413,11 @@ test('calendar: takes ExFin’s colours, works with keys, and keeps the form ope
   await expect(cal).toBeVisible();
   await press.click();
   await expect(cal).toHaveCount(0);
+  // With the date in the middle of a small screen, the calendar has to cover the form's title.
+  await press.evaluate(e => e.scrollIntoView({ block: 'center' }));
   await press.click();
-  await d.getByRole('heading', { name: 'Add transaction' }).click();
+  const at = (await cal.boundingBox())!;
+  await page.mouse.click(at.x - 8, at.y + at.height / 2); // the empty edge of the form
   await expect(cal).toHaveCount(0);
   await expect(date).toHaveValue('2026-03-01');
   await d.getByLabel('Repeat').selectOption('month');
@@ -615,7 +618,7 @@ test('GST: from the form to the totals and the file', async ({ page }) => {
   await dlg(page).getByRole('button', { name: 'Save changes' }).click();
   await expect(page.locator('main .hero')).toHaveText('₹900.00');
 });
-test('investments: prices together, a mix to aim for, a fall; FIRE from the plan', async ({ page }) => {
+test('investments: prices together, a mix to aim for, a fall', async ({ page }) => {
   await start(page);
   await restore(page, sample());
   await open(page, 'investments');
@@ -634,17 +637,71 @@ test('investments: prices together, a mix to aim for, a fall; FIRE from the plan
   await dlg(page).getByLabel('Cash').fill('30');
   await dlg(page).getByRole('button', { name: 'Save mix' }).click();
   await expect(page.locator('main')).toContainText('0% now, 30% wanted');
-  await open(page, 'retirement');
-  await expect(page.locator('main')).toContainText('£750,000.00enough to live from');
-  await page.getByLabel('Part of savings used each year').fill('3');
-  await expect(page.locator('main')).toContainText('£1,000,000.00enough');
-  await page.getByRole('button', { name: 'Save plan' }).click();
-  await expect(page.getByText('Plan saved.')).toBeVisible();
-  await page.reload();
-  await expect(page.locator('main')).toContainText('£1,000,000.00enough');
   await open(page, 'insights');
   await expect(page.locator('main')).toContainText('How safe you are');
   await expect(page.locator('main')).toContainText('Where you spend most');
+});
+test('FIRE: what to save each month, what moves it, and the mix it suggests', async ({ page }) => {
+  await start(page);
+  await open(page, 'fire');
+  await expect(page.locator('main')).toContainText('Fill in your year of birth, pay and spending.');
+  await expect(page.getByRole('button', { name: 'Save plan' })).toBeDisabled();
+  const year = new Date().getFullYear(),
+    box = (name: string) => page.getByLabel(name, { exact: true }),
+    hero = page.locator('main .hero').first(),
+    amount = async () => Number((await hero.textContent())!.replace(/[^\d.]/g, ''));
+  await box('Year of birth').fill(String(year - 30));
+  await page.getByLabel('Pay each month, after tax').fill('5000');
+  await page.getByLabel('Spending each month now').fill('3000');
+  await expect(page.locator('main')).toContainText('To stop working at 50, save each month');
+  const first = await amount();
+  expect(first).toBeGreaterThan(2000);
+  await expect(page.locator('main')).toContainText(/£2,000 a month is left\. Saving all of it, you could stop at \d+/);
+  await expect(page.locator('main')).toContainText('In the money of ' + (year + 20));
+  await expect(page.locator('main')).toContainText('£18,000 is missing: save that first');
+  // More certainty costs more, a pension and later stopping less.
+  await page.getByRole('button', { name: '9 in 10' }).click();
+  await expect.poll(amount).toBeGreaterThan(first);
+  await page.getByRole('button', { name: '3 in 4' }).click();
+  await expect.poll(amount).toBe(first);
+  await page.getByLabel('Pension or rent each month').fill('1000');
+  await expect.poll(amount).toBeLessThan(first);
+  await box('Stop working at age').fill('65');
+  await expect(page.locator('main')).toContainText('To stop working at 65, save each month');
+  await expect.poll(amount).toBeLessThan(2000);
+  // Higher inflation, same returns: more to save.
+  const before = await amount();
+  await page.getByText('What ExFin assumes').click();
+  await box('Prices rise').fill('5');
+  await expect.poll(amount).toBeGreaterThan(before);
+  await page.getByRole('button', { name: 'Save plan' }).click();
+  await expect(page.getByText('Plan saved.')).toBeVisible();
+  const kept = await amount();
+  if (process.env.SHOTS)
+    await page.screenshot({ path: `${process.env.SHOTS}/${test.info().project.name}-fire.png`, fullPage: true });
+  await page.reload();
+  await expect(page.locator('main')).toContainText('To stop working at 65');
+  expect(await amount()).toBe(kept);
+  await page.getByRole('button', { name: 'Use as the mix I aim for' }).click();
+  await expect(page.getByText('Saved. The Investments page shows how far you are from it.')).toBeVisible();
+  await open(page, 'retirement');
+  await page.getByRole('link', { name: 'Open FIRE' }).click();
+  await expect(page.getByRole('heading', { name: 'FIRE', exact: true })).toBeVisible();
+});
+test('FIRE: begins with the retirement plan, and both keep the same ages', async ({ page }) => {
+  await start(page);
+  await restore(page, sample());
+  await open(page, 'fire');
+  await expect(page.locator('main')).toContainText('save each month');
+  await page.getByLabel('Stop working at age', { exact: true }).fill('58');
+  await page.getByRole('button', { name: 'Save plan' }).click();
+  await expect(page.getByText('Plan saved.')).toBeVisible();
+  await open(page, 'retirement');
+  await expect(page.getByLabel('Retire at age', { exact: true })).toHaveValue('58');
+  await page.getByLabel('Retire at age', { exact: true }).fill('61');
+  await page.getByRole('button', { name: 'Save plan' }).click();
+  await open(page, 'fire');
+  await expect(page.getByLabel('Stop working at age', { exact: true })).toHaveValue('61');
 });
 test('filters, search and bulk delete', async ({ page }) => {
   await start(page);

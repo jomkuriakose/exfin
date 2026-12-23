@@ -7,7 +7,7 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import { addDays, periodRange, today } from '../src/lib/dates';
-import { fire } from '../src/lib/fire';
+import { complete, fire, fireInput } from '../src/lib/fire';
 import { portfolio, valueOf } from '../src/lib/invest';
 import {
   balances,
@@ -23,7 +23,7 @@ import {
 } from '../src/lib/ledger';
 import { digits } from '../src/lib/money';
 import { breakdown, budgetStatus, forecast, nextDate } from '../src/lib/planning';
-import { regularPayments, safety, topPlaces } from '../src/lib/reports';
+import { regularPayments, safety, topPlaces, usualMonth } from '../src/lib/reports';
 import { ME, type Data, type ID, type Tx } from '../src/lib/types';
 import { Problem, type Opened } from './open';
 
@@ -297,14 +297,9 @@ export function upcoming(d: Data, days = 30, now = today()) {
 export function investments(d: Data, now = today()) {
   const cur = d.settings.baseCurrency,
     p = portfolio(d, now),
-    plan = d.settings.plan,
-    f =
-      plan &&
-      fire(
-        { ...plan, retireExpense: plan.retireExpense ?? plan.expense },
-        plan.startSavings ?? savingsOf(d, now),
-        Number(now.slice(0, 4)),
-      );
+    year = Number(now.slice(0, 4)),
+    plan = d.settings.fire || d.settings.plan ? complete(fireInput(d.settings, usualMonth(d, now)), year) : null,
+    f = plan && fire(plan, plan.savings ?? savingsOf(d, now), year);
   return {
     currency: cur,
     total: money(p.total, cur),
@@ -327,11 +322,15 @@ export function investments(d: Data, now = today()) {
     retirement_plan:
       plan && f
         ? {
-            retire_at: plan.retireAge,
-            enough_to_live_from: money(f.target, cur),
-            reached_percent: pct(f.progress),
-            reached_at_age: f.age,
-            saved_a_year: money(f.saving, cur),
+            stop_working_at: plan.stopAge,
+            money_lasts_until: plan.untilAge,
+            in_this_many_of_100_futures: plan.sure,
+            save_each_month: Number.isFinite(f.monthly) ? money(f.monthly, cur) : 'no amount is enough',
+            left_each_month_now: money(f.free, cur),
+            enough_to_stop: money(f.enough, cur),
+            savings_that_count: money(f.start, cur),
+            earliest_age_if_all_that_is_left_is_saved: f.earliest,
+            note: 'In today’s money. A calculation from guesses about the future, not financial advice.',
           }
         : undefined,
   };

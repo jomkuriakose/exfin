@@ -30,7 +30,7 @@ export async function backupsIn(folder: string): Promise<{ path: string; at: num
   });
   const found = await Promise.all(
     names
-      .filter(n => n.endsWith('.exfin'))
+      .filter(n => /\.exfin(\.txt)?$/.test(n)) // Android shares it as text
       .map(async n => {
         const path = join(folder, n),
           s = await stat(path).catch(() => null);

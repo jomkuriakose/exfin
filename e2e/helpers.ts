@@ -354,6 +354,7 @@ export const PAGES = [
   'forecast',
   'investments',
   'retirement',
+  'fire',
   'gst',
   'rules',
   'tags',

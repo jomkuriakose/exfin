@@ -35,6 +35,7 @@ const NAV: [string, string, string][] = [
   ['forecast', 'Forecast', 'trend'],
   ['investments', 'Investments', 'coins'],
   ['retirement', 'Retirement', 'target'],
+  ['fire', 'FIRE', 'flame'],
   ['gst', 'GST', 'budget'],
   ['rules', 'Rules', 'bolt'],
   ['tags', 'Tags', 'tag'],
@@ -210,6 +211,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
       forecast: <S.Forecast />,
       investments: <S.Investments />,
       retirement: <S.Retirement />,
+      fire: <S.FirePage />,
       rules: <S.Rules key={key} />,
       tags: <S.Tags />,
       import: <S.ImportPage />,
@@ -247,7 +249,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
           </div>
           {!showsAll(data.settings) && (
             <div className="row wrap">
-              <span className="muted">Forecast, investments, retirement and rules are hidden.</span>
+              <span className="muted">Forecast, investments, retirement, FIRE and rules are hidden.</span>
               <button onClick={() => go('settings')}>Show everything</button>
             </div>
           )}

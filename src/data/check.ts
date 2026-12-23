@@ -116,6 +116,18 @@ const PLAN = [
   'inflationPct',
   'taxPct',
 ];
+const FIRE = [
+  'birthYear',
+  'stopAge',
+  'untilAge',
+  'pay',
+  'spend',
+  'later',
+  'raisePct',
+  'inflationPct',
+  'costPct',
+  'taxPct',
+];
 const SETTING: Record<string, (v: unknown) => boolean> = {
   id: v => v === 'main',
   name: str,
@@ -137,6 +149,17 @@ const SETTING: Record<string, (v: unknown) => boolean> = {
     (v.lifeExpectancy as number) <= 200 &&
     opt(v.startSavings, num) &&
     opt(v.withdrawPct, x => num(x) && x > 0 && x <= 100) &&
+    list(v.events, e => obj(e) && str(e.name) && num(e.year) && num(e.amount)),
+  fire: v =>
+    obj(v) &&
+    FIRE.every(k => num(v[k])) &&
+    (v.untilAge as number) <= 120 &&
+    obj(v.returns) &&
+    ['shares', 'bonds', 'gold', 'cash'].every(k => num((v.returns as Record<string, unknown>)[k])) &&
+    num(v.fundMonths) &&
+    [v.savings, v.pension, v.pensionAge].every(x => opt(x, num)) &&
+    ['careful', 'balanced', 'growth'].includes(v.style as string) &&
+    percent(v.sure) &&
     list(v.events, e => obj(e) && str(e.name) && num(e.year) && num(e.amount)),
 };
 /** Removes records that are not right and says how many. Settings lose only the wrong fields, so defaults take over. */

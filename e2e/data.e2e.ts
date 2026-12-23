@@ -127,6 +127,63 @@ test('restore can be undone; foreign files are refused', async ({ page }) => {
   await expect(page.locator('main')).toContainText('£77.00');
 });
 
+test('Share backup: hands over a file that opens, also where only text may be shared', async ({ page }) => {
+  // The device's own share sheet can't be pressed by a test, so this keeps what it would get.
+  await page.addInitScript(() => {
+    const n = navigator as any,
+      w = window as any;
+    w.mode = 'any';
+    w.refuse = 0;
+    n.canShare = ({ files }: { files: File[] }) => w.mode === 'any' || files.every(f => f.name.endsWith('.txt'));
+    n.share = async ({ files }: { files: File[] }) => {
+      if (w.refuse-- > 0) throw new DOMException('Too late', w.why ?? 'NotAllowedError');
+      w.got = { name: files[0].name, bytes: [...new Uint8Array(await files[0].arrayBuffer())] };
+    };
+  });
+  await start(page);
+  await addAccount(page, 'Bank', '42');
+  await open(page, 'backup');
+  await page.getByRole('button', { name: 'Share backup' }).click();
+  await takeWords(page);
+  await expect(page.getByText('Handed over. Check that the file has arrived.')).toBeVisible();
+  await expect(page.locator('main')).toContainText('Last shared');
+  expect(await page.evaluate(() => (window as any).got.name)).toMatch(/^exfin-backup-.*\.exfin$/);
+
+  // Chrome shares only kinds it knows, and a slow backup needs a second press.
+  await page.evaluate(() => Object.assign(window, { mode: 'text', refuse: 1, got: undefined }));
+  await page.getByRole('button', { name: 'Share backup' }).click();
+  await page.getByRole('button', { name: 'Ready: share it now' }).click();
+  await expect(page.getByRole('button', { name: 'Share backup' })).toBeVisible();
+  const got = await page.evaluate(() => (window as any).got);
+  expect(got.name).toMatch(/\.exfin\.txt$/);
+  expect(Buffer.from(got.bytes).subarray(0, 6).toString()).toBe('EXFIN2');
+  await addAccount(page, 'Later', '5');
+  await open(page, 'backup');
+  await page
+    .getByLabel('Restore from file')
+    .setInputFiles({ name: got.name, mimeType: 'text/plain', buffer: Buffer.from(got.bytes) });
+  await dlg(page).getByRole('button', { name: 'Replace and restore' }).click();
+  await expect(dlg(page)).toBeHidden();
+  await open(page, 'accounts');
+  await expect(page.locator('main')).toContainText('£42.00');
+  await expect(page.locator('main')).not.toContainText('Later');
+
+  // Changing one's mind is no failure, and is not counted as shared.
+  await open(page, 'backup');
+  await page.evaluate(() => Object.assign(window, { refuse: 1, why: 'AbortError', got: undefined }));
+  await page.getByRole('button', { name: 'Share backup' }).click();
+  await expect(page.getByRole('button', { name: 'Share backup' })).toBeEnabled();
+  await expect(page.getByText('could not be shared')).toHaveCount(0);
+});
+test('Share backup: is not offered where the device can’t', async ({ page }) => {
+  await page.addInitScript(() => {
+    (navigator as any).canShare = () => false;
+  });
+  await start(page);
+  await open(page, 'backup');
+  await expect(page.getByRole('button', { name: 'Download backup' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share backup' })).toHaveCount(0);
+});
 test.describe('Backup folder', () => {
   /** A real folder, but in the browser's private storage: a test can't press the system's own window for choosing one. */
   const standIn = (page: Page) =>

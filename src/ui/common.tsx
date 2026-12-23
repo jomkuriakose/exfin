@@ -65,6 +65,7 @@ const P: Record<string, string> = {
   help: 'M12 21a9 9 0 100-18 9 9 0 000 18M9.500 9.500a2.500 2.500 0 114 2c-1 .7-1.500 1.200-1.500 2.200M12 17h.01',
   coins:
     'M12 8c4.4 0 8-1.3 8-3s-3.6-3-8-3-8 1.3-8 3 3.6 3 8 3zM4 5v7c0 1.700 3.600 3 8 3s8-1.300 8-3V5M4 12v7c0 1.700 3.600 3 8 3s8-1.300 8-3v-7',
+  flame: 'M12 3c.6 3.6 5.5 5.6 5.5 11a5.5 6 0 01-11 0c0-2.2 1-3.7 2.2-4.7.2 1.7.9 2.5 1.8 2.7C10.1 9 10.3 5.5 12 3z',
   target: 'M12 21a9 9 0 100-18 9 9 0 000 18M12 16a4 4 0 100-8 4 4 0 000 8M12 12h.01',
   bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
   tag: 'M20 13l-7 7a2 2 0 01-3 0l-7-7V3h10l7 7a2 2 0 010 3zM7.500 7.500h.01',
@@ -665,6 +666,22 @@ export async function shareFile(blob: Blob, name: string) {
       if ((e as Error).name === 'AbortError') return;
     }
   link(blob, name);
+}
+/**
+ * A backup in a form this device can hand to another app, or null. iPhones share any file. Chrome shares only kinds
+ * it knows, so there it is called text. ExFin looks at what is in a file, not at its name, so it opens all the same.
+ */
+export function shareable(blob: Blob, name: string): File | null {
+  for (const [n, type] of [
+    [name, 'application/octet-stream'],
+    [`${name}.txt`, 'text/plain'],
+  ]) {
+    const file = new File([blob], n, { type });
+    try {
+      if (navigator.canShare?.({ files: [file] })) return file;
+    } catch {} // an older browser that knows text only
+  }
+  return null;
 }
 /** Opens the device's share sheet, or copies the text where there is none. */
 export async function shareText(title: string, text: string, copied = 'Summary copied.') {

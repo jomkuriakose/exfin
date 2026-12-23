@@ -25,6 +25,7 @@ export { Insights } from './pages/insights';
 export { Investments } from './pages/investments';
 export { PrivacyPage } from './pages/privacy';
 export { RecurringPage } from './pages/recurring';
+export { FirePage } from './pages/fire';
 export { Retirement } from './pages/retirement';
 export { Rules } from './pages/rules';
 export { SecurityPage } from './pages/security';

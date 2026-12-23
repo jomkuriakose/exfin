@@ -211,9 +211,41 @@ export interface Plan {
   inflationPct: number;
   taxPct: number;
   startSavings?: number;
-  /** The part of the savings to live from each year, for the FIRE target. */
+  /** Not used any more. The FIRE page works it out from the years the money has to last. */
   withdrawPct?: number;
   events: PlanEvent[];
+}
+/** How much risk to take with savings. */
+export type FireStyle = 'careful' | 'balanced' | 'growth';
+/** What the FIRE page calculates with. Amounts are for a month, in today's money. Percentages are per year. */
+export interface FireInput {
+  birthYear: number;
+  stopAge: number;
+  /** The money has to last until this age. */
+  untilAge: number;
+  /** What arrives each month, after tax. */
+  pay: number;
+  spend: number;
+  /** Spending after work. */
+  later: number;
+  raisePct: number;
+  inflationPct: number;
+  /** Before inflation, costs and tax. */
+  returns: { shares: number; bonds: number; gold: number; cash: number };
+  costPct: number;
+  /** Tax on what savings earn. */
+  taxPct: number;
+  /** Missing: what the accounts hold. */
+  savings?: number;
+  /** Months of spending kept for emergencies, which don't count towards the plan. */
+  fundMonths: number;
+  /** A pension, rent or other income after work that keeps up with prices. */
+  pension?: number;
+  pensionAge?: number;
+  events: PlanEvent[];
+  style: FireStyle;
+  /** In how many of 100 possible futures the money has to last. */
+  sure: number;
 }
 /** The person's choices, the same on all of their devices. */
 export interface Settings {
@@ -238,6 +270,8 @@ export interface Settings {
   bigTx: number;
   lowBalance: number;
   plan?: Plan;
+  /** What the FIRE page calculates with. */
+  fire?: FireInput;
 }
 /** How often ExFin backs up to Google Drive by itself. */
 export type BackupFrequency = 'off' | 'daily' | 'weekly' | 'monthly';

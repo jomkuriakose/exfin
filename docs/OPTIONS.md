@@ -1,6 +1,6 @@
 # Other backup places, other logins, and peer-to-peer
 
-Compared on 23 December 2026. Only the folder on the device is built. Prices and rules were found by searching the web, partly in other people's summaries. **Check a company's own page before relying on one.** Rows marked * are from general knowledge and were not looked up.
+Compared on 23 December 2026. Only the folder on the device and the Share button are built. Prices and rules were found by searching the web, partly in other people's summaries. **Check a company's own page before relying on one.** Rows marked * are from general knowledge and were not looked up.
 
 ## Backup places
 
@@ -9,13 +9,13 @@ Today: Google Drive, a folder on the device, and a file you download.
 | Place | Costs you | Account at a company | Works on | Work | Notes |
 |---|---|---|---|---|---|
 | **1. A folder on the device** | Nothing | None | Chrome and Edge on a computer, and newer Chrome on Android. Not Safari or Firefox | Small | Choose a folder once; ExFin puts each backup there. If Dropbox, OneDrive or iCloud already keeps that folder, the backup is in that cloud too. Also gives the [AI connection](../README.md#ask-an-ai-app-about-your-money) fresh data. **Built.** Chrome can [remember the permission](https://developer.chrome.com/blog/persistent-permissions-for-the-file-system-access-api) if the person allows it on every visit |
-| **2. The phone's Share button** * | Nothing | None | iPhone and Android | Small | Save to Files, iCloud Drive, or any app. By hand each time |
+| **2. The phone's Share button** * | Nothing | None | iPhone and Android | Small | **Built.** Save to Files, iCloud Drive, or any app. By hand each time |
 | 3. OneDrive | Nothing found | Microsoft, as a developer | Everywhere | Medium | Can be limited to a folder of ExFin's own. To find out: whether personal accounts can use that, and what Microsoft now asks of new developers |
 | 4. Dropbox | Nothing found | Dropbox, as a developer | Everywhere | Medium | A folder of its own too. Once 50 people have linked it, Dropbox must approve ExFin within two weeks, or nobody new can link |
 | 5. Nextcloud and other WebDAV * | Nothing | None | Everywhere | Large | Such servers usually refuse requests from other websites, and ExFin's security rules only allow addresses known in advance |
 | 6. iCloud directly * | About $99 a year | Apple, as a developer | Everywhere | Large | The Share button gets there for free |
 
-**Suggestion:** 1 is built, 2 is next. Together they reach nearly every cloud, with no company to ask.
+**Suggestion:** 1 and 2, which are built. Together they reach nearly every cloud, with no company to ask.
 
 ## Logins
 

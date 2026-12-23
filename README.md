@@ -118,7 +118,8 @@ File names are inside `src/`.
 | **Forecast** | Expected balance for 30 days to 1 year, the lowest point, and which account will run low | `pages/forecast.tsx` |
 | **Insights** | By week, month or year: breakdown by tag with drill-down, comparison with the same point last period, biggest changes, 12-month trend, net worth, where assets are. Share of income kept, how long the money would last, top payees, payments that keep coming back | `pages/insights.tsx`, `lib/reports.ts`, `ui/charts.tsx` |
 | **Investments** | Holdings with quantity, price and cost; gain or loss; allocation. Yearly return, dividends, what a fall would cost, distance from a chosen mix. You type the prices, all at once if you like | `pages/investments.tsx`, `lib/invest.ts` |
-| **Retirement** | Projects savings year by year in today's money, with tax, return, inflation and one-off costs. Says if the money runs out. FIRE: the amount that is enough, and the age you reach it | `pages/retirement.tsx`, `lib/fire.ts` |
+| **Retirement** | Projects savings year by year in today's money, with tax, return, inflation and one-off costs. Says if the money runs out | `pages/retirement.tsx` |
+| **FIRE** | What to save each month to stop working at a chosen age, from your pay. Plays the plan through 1,000 possible futures with good and bad years; counts inflation, raises, costs, tax, pension, big expenses and an emergency fund. An example of how to spread the savings, now and later | `pages/fire.tsx`, `lib/fire.ts` |
 | **GST** | Off until turned on in Settings. Rate, invoice and GST number on incomes, expenses and refunds; totals for a month, quarter or April to March; CSV. Records only: it files nothing | `pages/gst.tsx`, `lib/gst.ts` |
 
 The other calculations are in `lib/planning.ts`. None of this is financial or tax advice, and the pages say so.
@@ -131,7 +132,7 @@ The other calculations are in `lib/planning.ts`. None of this is financial or ta
 - Exports all transactions as CSV. That file is **not** encrypted.
 
 **Backup** (`pages/backup.tsx`, `backup/`)
-- To your own Google Drive, to a folder on your computer, or to a file. Always encrypted.
+- To your own Google Drive, to a folder on your computer, through the Share button, or to a file. Always encrypted.
 - Connect Google Drive once: every device signed in to your account uses the same connection and schedule.
 - Automatic daily, weekly or monthly backups to Drive and to the folder while ExFin is open. The newest seven are kept.
 - A restore shows what is inside first, leaves out damaged records, and can be undone once.
@@ -582,9 +583,9 @@ Open http://localhost:5199. To try the real build, including offline use, run `n
 npm run check
 ```
 
-This runs formatting, type checks and the 217 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
+This runs formatting, type checks and the 225 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
 
-On 23 December 2026 all 217 unit tests and 385 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 23 December 2026 all 225 unit tests and 401 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 
@@ -761,6 +762,40 @@ For Chrome, Edge and similar browsers on a computer. Safari and Firefox don't le
 - The newest seven are kept. ExFin only deletes backups it made in that folder itself, never your other files.
 - To restore one, use **Restore from file**.
 - Browsers refuse some folders, such as all of Documents or Downloads. One inside them is fine.
+
+## Share a backup from a phone
+
+**Backup > Share backup** makes an encrypted backup and opens the phone's own list of places: Files, iCloud Drive, a cloud app, or an email to yourself. It is not automatic, and ExFin can't see where the file went or whether it arrived.
+
+- The button appears where the browser can share files, also on some computers.
+- Chrome shares only kinds of file it knows, so there the name ends in `.exfin.txt`. It is the same encrypted backup, and **Restore from file** opens it.
+- With a lot of data, making the backup takes longer than a press counts for. Then the button changes to **Ready: share it now**.
+
+## How the FIRE page calculates
+
+**Everything is in today's money.** ExFin takes inflation off each return.
+
+1. Six months of spending are kept aside for emergencies, and don't count.
+2. The rest grows, and each month's saving is added. The saving rises with your pay.
+3. From the age you stop, your spending goes out each year, less a pension or rent. Big expenses go out in their year.
+4. This is played through 1,000 possible futures. In each year, shares, bonds and gold do better or worse than their average, each by itself. Costs and tax come off.
+5. The answer is the smallest monthly amount with which the money lasts in as many futures as you chose: half, 3 in 4 or 9 in 10.
+
+**Why not simply 25 times your yearly spending?** That rule comes from the United States and 30 years after work. Someone who stops at 40 needs money for 50 years or more. A few bad years just after stopping also matter more than the average return.
+
+| Guess to start from | India (INR) | Elsewhere |
+|---|---|---|
+| Inflation | 6% | 3% |
+| Pay rises | 8% | 3% |
+| Shares, bonds and deposits, gold, cash | 11%, 7%, 8%, 5% | 7.5%, 4%, 4%, 2.5% |
+| Tax on what savings earn | 12.5% | 15% |
+| Costs of funds | 0.5% | 0.5% |
+
+**Nobody knows these numbers.** Change them on the page under "What ExFin assumes". In a typical year, shares are taken to differ from their average by 18 points, gold by 16 and bonds by 6.
+
+**The example of how to spread savings** has more in shares while there is time to wait out a fall, and less near the end, like funds made for a retirement year. "Some" starts with 80% in shares 20 years before stopping, 50% on the day, and 40% from 10 years after.
+
+**Not in it:** inflation that changes, falls that last for years, shares and bonds falling together, new tax rules, or tax that depends on the kind of account. This is a calculation, not financial advice.
 
 ## What backup does and doesn't do
 

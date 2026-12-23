@@ -29,7 +29,7 @@ import type { Bytes } from '../crypto/box';
 import { local, useStore } from '../data/store';
 import { lockState } from '../data/vault';
 import { whoAmI } from '../sync/api';
-import { Card, Confirm, count, download, fail, Field, Page, Sheet, toast, useData } from '../ui/common';
+import { Card, Confirm, count, download, fail, Field, Page, shareable, Sheet, toast, useData } from '../ui/common';
 import { WordsSheet } from '../ui/Words';
 
 const size = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1000))} KB` : `${(n / 1e6).toFixed(1)} MB`);
@@ -72,6 +72,27 @@ export function BackupPage() {
     }
   };
   const folder = folderNow();
+  // Made, but the browser wants another press before it opens the share sheet.
+  const [made, setMade] = useState<File | null>(null),
+    [canShare] = useState(() => !!shareable(new Blob(['x']), 'x.exfin'));
+  const share = (ready: File | null) =>
+    void task('share', async () => {
+      const name = `exfin-backup-${stamp()}.exfin`,
+        file = ready ?? shareable(await encodeNow(), name);
+      if (!file) throw new Error('This browser can’t share the backup. Use Download backup.');
+      try {
+        await navigator.share({ files: [file] });
+      } catch (e) {
+        const why = (e as Error).name;
+        if (why === 'AbortError') return setMade(null);
+        // A large backup took longer than a press counts for.
+        if (why === 'NotAllowedError' && !ready) return setMade(file);
+        throw new Error('The backup could not be shared. Use Download backup.');
+      }
+      setMade(null);
+      await local.set('sharedAt', Date.now());
+      toast('Handed over. Check that the file has arrived.');
+    });
   const toFolder = () =>
     void task('folder', async () => {
       await backupToFolder(true);
@@ -302,6 +323,11 @@ export function BackupPage() {
           >
             Download backup
           </button>
+          {canShare && (
+            <button disabled={!!busy} onClick={() => (made ? share(made) : withWords(() => share(null)))}>
+              {busy === 'share' ? 'Preparing…' : made ? 'Ready: share it now' : 'Share backup'}
+            </button>
+          )}
           <label className="button">
             Restore from file
             <input
@@ -315,6 +341,12 @@ export function BackupPage() {
             />
           </label>
         </div>
+        {canShare && (
+          <small>
+            Share opens your device’s own list of places, such as Files, a cloud app or an email to yourself. It is not
+            automatic.{l.sharedAt ? ` Last shared ${when(l.sharedAt)}.` : ''}
+          </small>
+        )}
       </Card>
       {drop && (
         <Confirm

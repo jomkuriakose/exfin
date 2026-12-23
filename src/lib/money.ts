@@ -115,3 +115,10 @@ export function convert(
   if (!rf || !rt) return null;
   return Math.round((((minor / 10 ** digits(from)) * rf) / rt) * 10 ** digits(to));
 }
+/** An amount that is only an estimate: three digits that count, and no small change. */
+export function about(minor: number, cur: string): string {
+  const unit = 10 ** digits(cur),
+    v = minor / unit,
+    step = 10 ** Math.max(0, Math.floor(Math.log10(Math.abs(v) || 1)) - 2);
+  return fmt(Math.round(v / step) * step * unit, cur).replace(/[.,]0+(?=\D*$)/, m => (unit > 1 ? '' : m));
+}

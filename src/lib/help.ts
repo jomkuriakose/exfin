@@ -182,7 +182,8 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
         points: [
           'These pages are only in the menu when ExFin shows **Everything**.',
           'You type the prices yourself with **Update prices**. ExFin does not fetch them.',
-          '**Retirement** shows how long your savings last, and when you could stop working (FIRE).',
+          '**Retirement** shows how long your savings last.',
+          '**FIRE** works out what to save each month to stop working at an age you choose. It counts inflation, raises, tax and bad years, and gives an example of how to spread your savings.',
           'These are calculations from your own numbers, not financial advice.',
         ],
         to: ['retirement', 'Retirement'],
@@ -218,6 +219,7 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
           'Press **Connect Google Drive** on **Backup**. Once is enough for all devices signed in to your account.',
           'Backups are made while ExFin is open, and the newest seven are kept. **Download backup** saves one as a file.',
           'In Chrome or Edge on a computer, **Choose a folder** puts backups in a folder by themselves, also one that Dropbox, OneDrive or iCloud Drive keeps.',
+          'On a phone, **Share backup** hands a backup to Files, a cloud app or an email to yourself.',
           'To go back, press **Restore** beside a backup, or choose a file. You need your 12 recovery words on a new device.',
           'If it says Google access has ended, press **Connect again**.',
         ],
