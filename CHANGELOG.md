@@ -6,6 +6,9 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 
 ## Not released yet
 
+**Fixed**
+- Deciding against a receipt photo no longer pushes the form out of place, with its title and Close button out of reach.
+
 Built, but switched off on the published site until R2 file storage is turned on. Receipts stay encrypted in the database until then.
 
 **Changed**

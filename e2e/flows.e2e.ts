@@ -312,6 +312,42 @@ test('receipt: a photo is cropped, turned and made smaller', async ({ page }) =>
   expect(p.h).toBeLessThan(1500);
   expect([p.first, p.last]).toEqual(['red', 'red']);
 });
+test('receipt: deciding against it leaves the form as it was', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Bank', '100');
+  await newTx(page);
+  const d = dlg(page).first(),
+    crop = page.getByRole('dialog', { name: 'Crop the receipt' }),
+    file = { name: 'IMG 1.png', mimeType: 'image/png', buffer: Buffer.from(await photo(page), 'base64') };
+  await d.getByLabel('Amount').fill('5');
+  await d.getByRole('button', { name: 'More details' }).click();
+  const button = d.locator('.receipt-field label').last();
+  const choose = async () => (await Promise.all([page.waitForEvent('filechooser'), button.click()]))[0];
+  /** The window has not moved inside its frame, so its title and buttons can still be reached. */
+  const same = async () => {
+    await expect(crop).toBeHidden();
+    await expect(d.getByRole('heading', { name: 'Add transaction' })).toBeInViewport({ ratio: 1 });
+    expect(await d.evaluate(e => e.scrollTop)).toBe(0);
+    await expect(button).toBeInViewport({ ratio: 1 });
+    await expect(d.getByLabel('Amount')).toHaveValue('5');
+  };
+  // The photo picker closes without a photo. The browser then puts the focus back on the hidden file box.
+  await choose();
+  await button.locator('input').evaluate((e: HTMLElement) => {
+    e.dispatchEvent(new Event('cancel', { bubbles: true }));
+    e.focus();
+  });
+  await same();
+  // Cancel while cropping, with the button and with Back.
+  await (await choose()).setFiles(file);
+  await crop.getByRole('button', { name: 'Cancel' }).click();
+  await same();
+  await (await choose()).setFiles(file);
+  await expect(crop).toBeVisible();
+  await page.goBack();
+  await same();
+  await saveTx(page);
+});
 test('tag split, repeat, receipt', async ({ page }) => {
   await start(page);
   await addAccount(page, 'Bank', '1000');

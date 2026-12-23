@@ -809,6 +809,7 @@ dialog.sheet {
   max-height: min(92dvh, 900px);
   box-shadow: var(--shadow);
   overflow: hidden;
+  overflow: clip; /* hidden still lets the browser scroll it, and nobody could scroll it back */
 }
 dialog.sheet[open] {
   display: flex;
@@ -833,6 +834,7 @@ dialog::backdrop {
   font-size: 1.2rem;
 }
 .sheet-body {
+  position: relative;
   padding: 8px 20px calc(20px + var(--safe));
   overflow: auto;
   scroll-padding: 36px 0 calc(96px + var(--safe));
@@ -1065,6 +1067,10 @@ dialog.sheet form .actions {
   z-index: 99;
   background: var(--surface);
   padding: 10px;
+}
+/* The browser scrolls to a hidden box that gets the focus, so its place has to be inside its button. */
+label:has(> .sr) {
+  position: relative;
 }
 .sr {
   position: absolute;
