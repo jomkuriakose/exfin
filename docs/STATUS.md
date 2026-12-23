@@ -86,7 +86,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | Admin page: accounts, use, closing the server, limits on requests | Live |
 | Questions from an AI app (MCP), on your own computer | Built. Not tried inside a real AI app |
 | Hosting without Cloudflare, also with Docker | Built. The server is tested; Docker itself was not run |
-| A public page that shows ExFin to others, in its own repository (`exfin-site`) | Online. Its final address is not chosen yet |
+| A public page that shows ExFin to others, in its own repository (`exfin-site`) | Live at https://exfinapp.pages.dev |
 | Buy Me a Coffee link | Live on the About page since 23 December |
 
 ## Offline and online
