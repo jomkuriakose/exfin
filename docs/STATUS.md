@@ -1,6 +1,6 @@
 # Status of ExFin
 
-What works, how far each part has been tried, and what comes next. As of **23 December 2026**, version 1.1.0.
+What works, how far each part has been tried, and what comes next. As of **24 December 2026**, version 1.1.0.
 
 How each feature works: [main README](../README.md). What changed and when: [changes](../CHANGELOG.md).
 
@@ -78,7 +78,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | Feature | Status |
 |---|---|
 | Works offline, installs on phones and computers, updates without losing data | Live |
-| Smaller updates, smaller photos of receipts, fewer requests from an unused window | Built, not published yet |
+| Smaller updates, smaller photos of receipts, fewer requests from an unused window | Live |
 | Choice to sync by itself, only when asked, or never | Live |
 | Basic or Everything; 16 designs; 348 colour combinations; light and dark | Live |
 | Search box in the menu for pages and their options | Live |
@@ -86,6 +86,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | Admin page: accounts, use, closing the server, limits on requests | Live |
 | Questions from an AI app (MCP), on your own computer | Built. Not tried inside a real AI app |
 | Hosting without Cloudflare, also with Docker | Built. The server is tested; Docker itself was not run |
+| A public page that shows ExFin to others, in its own repository (`exfin-site`) | Online. Its final address is not chosen yet |
 | Buy Me a Coffee link | Live on the About page since 23 December |
 
 ## Offline and online
@@ -127,7 +128,6 @@ These work in tests, with stand-ins or simulators:
 | Copying everything to another device directly (peer-to-peer) | First to find out: whether Safari and real phones connect |
 | OneDrive or Dropbox directly | The folder and the Share button already reach both |
 | More heat maps: compared with a usual day, or the part of a budget used | |
-| A public page about ExFin | Today there is only About, inside the app |
 
 **4. Needs a decision by the owner**
 
