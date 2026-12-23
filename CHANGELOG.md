@@ -6,14 +6,16 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 
 ## Not released yet
 
-**Added**
-- FIRE has a page of its own: what to save each month, from your pay, to stop working at the age you choose. It counts inflation, raises, costs, tax, a pension, big expenses and money for emergencies, and plays your plan through 1,000 possible futures with good and bad years. It also shows an example of how to spread your savings, now and later. It replaces the FIRE part of the Retirement page, which used one fixed rule for everybody.
-- Share backup: hands an encrypted backup to Files, a cloud app or an email, through your phone's Share button.
-
 Built, but switched off on the published site until R2 file storage is turned on. Receipts stay encrypted in the database until then.
 
 **Changed**
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
+
+## 23 December 2026: FIRE, and Share backup
+
+**Added**
+- FIRE has a page of its own: what to save each month, from your pay, to stop working at the age you choose. It counts inflation, raises, costs, tax, a pension, big expenses and money for emergencies, and plays your plan through 1,000 possible futures with good and bad years. It also shows an example of how to spread your savings, now and later. It replaces the FIRE part of the Retirement page, which used one fixed rule for everybody.
+- Share backup: hands an encrypted backup to Files, a cloud app or an email, through your phone's Share button.
 
 ## 23 December 2026: backups to a folder
 
