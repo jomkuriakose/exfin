@@ -320,8 +320,10 @@ test('receipt: a photo is cropped, turned and made smaller', async ({ page }) =>
   await crop.getByRole('button', { name: 'Use this' }).click();
   await expect(crop).toBeHidden();
   await expect(d.getByRole('img', { name: 'Receipt' })).toBeVisible();
-  // Safari's engine can't make WebP.
-  const end = test.info().project.name === 'iphone-webkit' ? 'jpg' : 'webp';
+  // Safari can't make WebP. Its engine can on some systems, so the browser itself is asked.
+  const end = await page.evaluate(() =>
+    document.createElement('canvas').toDataURL('image/webp').startsWith('data:image/webp') ? 'webp' : 'jpg',
+  );
   await expect(d.getByText(new RegExp(`^IMG 1\\.${end}, \\d+ KB$`))).toBeVisible();
   await saveTx(page);
 
