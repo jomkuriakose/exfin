@@ -538,9 +538,9 @@ Open http://localhost:5199. To try the real build, including offline use, run `n
 npm run check
 ```
 
-This runs formatting, type checks and the 153 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes.
+This runs formatting, type checks and the 187 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes.
 
-On 22 December 2026 all 153 unit tests and 237 browser tests passed, including in Safari's engine. Before the change to Google Drive, so did 53 in real Safari on an iPhone simulator. An earlier run on an Android emulator is described in the README for the tests. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 23 December 2026 all 187 unit tests and 289 browser tests passed, including in Safari's engine, and 65 in real Chrome on an Android 16 emulator. The iPhone simulator was last used before version 1.1.0. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 

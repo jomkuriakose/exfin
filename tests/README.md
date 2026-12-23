@@ -6,8 +6,8 @@ There are two sets:
 
 | Set | Folder | Tests | Time | What it does |
 |---|---|---|---|---|
-| **Unit tests** | `tests/` | 146 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
-| **Browser tests** | `e2e/` | 229, plus 7 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
+| **Unit tests** | `tests/` | 187 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
+| **Browser tests** | `e2e/` | 289, plus 7 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
 
 ## Run them
 
@@ -56,6 +56,10 @@ npm run build && ADB=~/Library/Android/sdk/platform-tools/adb E2E_ANDROID=1 npx 
 adb shell am set-debug-app --persistent com.android.chrome
 ```
 
+On a new emulator, first wait until Google Play has finished its updates: Chrome closes when Google Play services is updated. Choose "No thanks" if Chrome asks to send notifications.
+
+To run the tests again on the same phone, first delete the files the last run left in Downloads. Otherwise Chrome asks "Download file again?" and the test waits for nothing.
+
 ### Try it by hand
 
 `npm run local` runs the app with its server at http://localhost:5197. Type any address at the stand-in for Google to be that person. Use a private window to be a friend.
@@ -78,11 +82,16 @@ npx playwright test account sharing --grep-invert @alone
 |---|---|---|
 | `core.test.ts` | 36 | Splits, balances, budgets, forecast, repeating entries, rules, statement formats, currencies |
 | `share.test.ts` | 29 | Bills shared with friends: who sees what, two people changing one bill, leaving, new keys, false data from a friend or the server |
-| `sync.test.ts` | 20 | Login and sync: offline work, lost replies, a server that tampers or goes back in time, stolen sign-ins |
+| `sync.test.ts` | 30 | Login and sync: offline work, lost replies, a server that tampers or goes back in time, stolen sign-ins |
 | `crypto.test.ts` | 17 | Recovery words, app lock, nothing readable on disk, moving data from version 1.0, several tabs. Also the [rules about folders](../README.md#folders) |
-| `backup.test.ts` | 15 | Backup files, restoring, undo, Google Drive, old formats |
+| `backup.test.ts` | 18 | Backup files, restoring, undo, Google Drive, old formats |
 | `stress.test.ts` | 12 | Thousands of random bills, dates, currencies and files, checked against rules that must always hold |
-| `review.test.ts` | 10 | Flaws found in the [security review](../docs/SECURITY-AND-STRUCTURE-REVIEW.md), by their number there |
+| `review.test.ts` | 12 | Flaws found in the [security review](../docs/SECURITY-AND-STRUCTURE-REVIEW.md), by their number there |
+| `admin.test.ts` | 8 | Sign-in history, limits on requests, closing the server, pausing an account, and that the figures name nobody |
+| `planning.test.ts` | 10 | Insights, financial independence, investment returns and mix, GST |
+| `trip.test.ts` | 5 | Trip dates and budgets, and the copies as PDF and web page |
+| `node.test.ts` | 6 | The server for hosting ExFin without Cloudflare |
+| `photo.test.ts` | 4 | Receipt photos |
 
 Helpers: `helpers.ts` (sample records), `vault.ts` (a fresh encrypted database), `server.ts` (the real server code, a stand-in for Google, and as many devices as a test needs).
 
@@ -103,21 +112,23 @@ Helpers: `helpers.ts` (common steps such as adding an account), `local.mjs` (the
 
 ## Latest results
 
-Last full run: 16 December 2026, on the version with receipts in file storage. The iPhone row is from before that and before one-button Google Drive backup.
+Last full run: 23 December 2026, on version 1.1.0 with everything in the [change log](../CHANGELOG.md).
 
 | Where | Passed | Skipped | Failed |
 |---|---|---|---|
-| Unit tests | 146 | 0 | 0 |
-| Chrome at desktop, Android and iPhone size, and Safari's engine | 229 | 7 | 0 |
+| Unit tests | 187 | 0 | 0 |
+| Chrome at desktop, Android and iPhone size, and Safari's engine | 289 | 7 | 0 |
+| Android 16 emulator, real Chrome 134 | 65 | 9 | 0 |
+
+On the Android emulator, 63 passed in one run and two failed: one while the new phone was busy, one because Google Play services was updating and closed Chrome. Both passed when they were run again.
+
+Older run, before one-button Google Drive backup, **so without the features of version 1.1.0**:
+
+| Where | Passed | Skipped | Failed |
+|---|---|---|---|
 | iPhone 17 simulator (iOS 27.2), real Safari | 53 | 5 | 0 |
 
-On the iPhone, one of the 53 failed at first, because Safari had just been closed and took 30 seconds to open. It passed when its group was run again. The iPhone run uses a temporary tool that is not part of this project, so it cannot be repeated with a command from here.
-
-Older run, around version `ce4f473`, **before forms asked about discarding**:
-
-| Where | Passed | Skipped | Failed |
-|---|---|---|---|
-| Android 15 emulator, real Chrome 124 | 48 | 5 | 0 |
+The iPhone run uses a temporary tool that is not part of this project, so it cannot be repeated with a command from here.
 
 **Why tests are skipped:** each needs something that browser doesn't have, such as a simulated fingerprint reader, a phone menu, or a second separate browser.
 

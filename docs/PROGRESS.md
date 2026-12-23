@@ -13,7 +13,7 @@ The features asked for on 22 December 2026, in the order they are being built. E
 | 7 | More insights, FIRE planning, investment analysis, GST | Done |
 | 8 | Login history, limits on requests, maintenance switch, admin page | Done |
 | 9 | Privacy and "where is my data" pages, hosting with Docker | Done. Docker itself was not run: it is not installed on this computer |
-| 10 | Everything tested again on the web, Android and iOS | |
+| 10 | Everything tested again on the web, Android and iOS | Done on the web and an Android emulator. The iPhone simulator is still to do |
 
 ## Left out, and why
 
