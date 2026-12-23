@@ -257,7 +257,8 @@ export async function restore(p: Page, doc: object) {
   await open(p, 'backup');
   await p.getByLabel('Restore from file').setInputFiles(backupFile(doc));
   await dlg(p).getByRole('button', { name: 'Replace and restore' }).click();
-  await expect(p.getByText('Backup restored.')).toBeVisible();
+  // Encrypting 10,000 records takes a while on a small computer.
+  await expect(p.getByText('Backup restored.')).toBeVisible({ timeout: 20_000 });
   await expect(dlg(p)).toBeHidden();
 }
 /** Reads the twelve words on screen, then answers the check. */

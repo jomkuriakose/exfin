@@ -14,7 +14,7 @@ The features asked for on 22 December 2026, in the order they are being built. E
 | 8 | Login history, limits on requests, maintenance switch, admin page | Done |
 | 9 | Privacy and "where is my data" pages, hosting with Docker | Done. Docker itself was not run: it is not installed on this computer |
 | 10 | Everything tested again on the web, Android and iOS | Done on the web, an Android emulator and an iPhone simulator. Real phones were not tested |
-| 11 | Tests run by themselves on GitHub on every push | Running. In the first run on 23 December everything passed except Safari's engine, because of two faults in the tests. Both are fixed, but not yet run again there |
+| 11 | Tests run by themselves on GitHub on every push | Done. All five jobs passed on GitHub on 23 December, after two faults in the tests were fixed |
 
 ## Left out, and why
 

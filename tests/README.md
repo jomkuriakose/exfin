@@ -32,7 +32,7 @@ No account, password or internet service is needed. Google sign-in and Google Dr
 
 - **See the result:** the **Actions** tab of the repository, or the tick or cross beside a commit. GitHub can email you when a run fails.
 - **When a browser test fails**, the run keeps its pictures for 7 days, at the bottom of its page. A test that fails once and then passes is listed as **flaky**: worth a look, but it does not fail the run.
-- **Cost:** a private repository gets 2,000 free minutes a month on GitHub's free plan. The five jobs run at the same time, but each one's minutes count. A newer push stops the older run of the same branch.
+- **Cost:** a private repository gets 2,000 free minutes a month on GitHub's free plan. The five jobs run at the same time, but each one's minutes count. A run takes about 9 minutes and uses about 26 of them. A newer push stops the older run of the same branch.
 - **To change the file**, your GitHub login needs the `workflow` permission: `gh auth refresh -s workflow`.
 
 ### Safari's engine
