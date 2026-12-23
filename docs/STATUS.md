@@ -10,7 +10,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 |---|---|
 | **Published at** | https://exfin.pages.dev, for phones and computers, also without internet |
 | **Features** | All 27 parts of the list of 22 December are built |
-| **Waiting for one step** | Reminders while ExFin is closed, and receipts in file storage |
+| **Waiting for one step** | Receipts in file storage |
 | **Tests** | 248 unit tests and 425 browser tests, run on this computer and by GitHub after every push |
 | **Not tried yet** | Real phones, and a few things that need real accounts. See [Not tried for real](#not-tried-for-real) |
 | **Costs** | Nothing: Cloudflare's free plan, and Google sign-in |
@@ -59,7 +59,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | The bell: friends' changes, your own, reminders, what is new in ExFin | Live |
 | Reminders of payments, budgets and targets while ExFin is open | Live |
 | Phone notification when a friend changes a shared bill | Live, partly tried: Apple's service and real phones were not tested |
-| Reminders while ExFin is closed | **Waiting** for the clock service. See [Next steps](#next-steps) |
+| Reminders while ExFin is closed | Live, partly tried: the clock service runs every 15 minutes. A reminder has not reached a real phone yet |
 
 ### Safety, account and backup
 
@@ -100,7 +100,7 @@ Changes made offline wait on the device and are sent when it is online again.
 
 These work in tests, with stand-ins or simulators:
 
-- ExFin on a real Android phone and a real iPhone, with notifications
+- ExFin on a real Android phone and a real iPhone, with notifications and reminders
 - Restoring a backup from the real Google Drive
 - Two devices in step, and two people sharing bills, on the published site
 - The backup folder with a real folder, and Share backup on a real phone
@@ -109,22 +109,15 @@ These work in tests, with stand-ins or simulators:
 
 ## Next steps
 
-**1. Finish what is waiting**
+**1. Try it for real:** the list above, with real phones first.
 
-| Step | Who |
-|---|---|
-| Open **Workers & Pages** in the Cloudflare dashboard once. That gives the account a workers.dev name, which Cloudflare asks for before a clock may run | Owner |
-| Start the clock for reminders: `npx wrangler@4.173.1 deploy --config wake/wrangler.toml` | After that |
-
-**2. Try it for real:** the list above, with real phones first.
-
-**3. Before inviting many people**
+**2. Before inviting many people**
 
 - A security check by someone from outside
 - A lawyer's look at the privacy page (India's DPDP Act, GDPR)
 - An own web address, which costs money. Google asks for one before everybody may sign in
 
-**4. Can be built at no cost**
+**3. Can be built at no cost**
 
 | Feature | Note |
 |---|---|
@@ -134,7 +127,7 @@ These work in tests, with stand-ins or simulators:
 | More heat maps: compared with a usual day, or the part of a budget used | |
 | A public page about ExFin | Today there is only About, inside the app |
 
-**5. Needs a decision by the owner**
+**4. Needs a decision by the owner**
 
 - Receipts in R2: a payment method at Cloudflare. 10 GB a month are free
 - Buy Me a Coffee: make a page there, then store its name

@@ -688,7 +688,7 @@ To use the admin page, store your Google address the same way. For more than one
 
 To tell people who runs the server, store a name and a way to reach you as `OPERATOR` in the same way. **Everyone can read it.**
 
-For reminders while ExFin is closed, publish the clock too, once. Put your own address in `wake/wrangler.toml` first. It is a separate small Worker on the free plan, and without it reminders appear when ExFin is opened.
+For reminders while ExFin is closed, publish the clock too, once. Put your own address in `wake/wrangler.toml` first. It is a separate small Worker on the free plan (`exfin-wake`, already running for the published site). A new Cloudflare account has to have a workers.dev name first: open **Workers & Pages** in the dashboard once. You need the Worker because Cloudflare Pages has no clock, and without it reminders appear when ExFin is opened.
 
    ```bash
    npx wrangler@4.173.1 deploy --config wake/wrangler.toml

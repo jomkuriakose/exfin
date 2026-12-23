@@ -143,6 +143,8 @@ An earlier iPhone run found a fault: Back sometimes went one page too far after 
 
 **One failure without an explanation:** in the full run before the latest one, the test "when Google ends the access, ExFin says so and connects again" (`android`) did not see its message within 6 seconds. It then passed 92 times in repeats and in the next full run, with the message after 3 to 4 seconds each time that was measured. If it fails again, look at the automatic backup check in `src/App.tsx`.
 
+**On GitHub** on 23 December, two tests passed only on the second try. One was a receipt that got lost when saving quickly, a real fault that is fixed now. The other, "app lock: wrong passphrase, right one, forgotten one" (`desktop`), waited more than 6 seconds for the lock to open. It then passed 36 times out of 36 on this computer; the cause was not found, and GitHub's slower machines are only a guess.
+
 **Another one:** in a trial of the automatic run, "login: two devices stay in step" (`iphone-webkit`) stood still for 8 seconds after pressing Continue on the stand-in for Google. It passed on the second try, and then 24 times out of 24. The cause was not found: it could be the stand-in, the server's answer or the browser engine.
 
 The iPhone run uses a temporary tool that is not part of this project, so it cannot be repeated with a command from here. It taps by script, not with a finger.

@@ -30,7 +30,7 @@ The features asked for on 22 December 2026, in the order they were built. Everyt
 | 24 | A button back to the top of a long page | Done |
 | 25 | Transactions as a calendar, with a heat map of nine things | Done |
 | 26 | Notifications page with every change to transactions, and what is new after an update | Done |
-| 27 | Reminders of payments, budgets and targets, also while ExFin is closed | Done while ExFin is open. While it is closed they also need the small Worker (`wake/`), which is uploaded but has no clock yet |
+| 27 | Reminders of payments, budgets and targets, also while ExFin is closed | Done. The clock (`wake/`) runs on Cloudflare every 15 minutes. Not tried on a real phone |
 
 ## Left out, and why
 
