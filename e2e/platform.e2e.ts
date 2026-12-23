@@ -494,7 +494,10 @@ test.describe('while the other screens are still loading', () => {
     await expect(page.locator('main')).toContainText('£42.00');
   });
 });
-test('a notification says the same few words, and none stays while ExFin is on screen', async ({ page, context }) => {
+test('a notification says the same few words, and is closed only while ExFin is on screen', async ({
+  page,
+  context,
+}) => {
   test.skip(test.info().project.name === 'iphone-webkit', 'Only Chrome lets a test deliver one.');
   await context.grantPermissions(['notifications']);
   await page.goto('/');
@@ -507,29 +510,44 @@ test('a notification says the same few words, and none stays while ExFin is on s
       ),
     );
   await c.send('ServiceWorker.enable');
-  const send = async () =>
-      c.send('ServiceWorker.deliverPushMessage', {
-        origin: 'http://localhost:5198',
-        registrationId: await found,
-        data: '',
-      }),
-    shown = () =>
-      page.evaluate(async () =>
-        (await (await navigator.serviceWorker.ready).getNotifications()).map(n => `${n.title}: ${n.body}`),
-      );
+  const registrationId = await found,
+    send = () =>
+      c.send('ServiceWorker.deliverPushMessage', { origin: 'http://localhost:5198', registrationId, data: '' }),
+    worker = context.serviceWorkers()[0];
+  // Writes down what ExFin asks for. What stays on screen after that is up to the computer: Chrome on a Mac sometimes
+  // reports a notification as gone that nobody closed, also with no other browser open.
+  await worker.evaluate(() => {
+    const self = globalThis as any,
+      show = self.registration.showNotification,
+      close = self.Notification.prototype.close;
+    self.did = [];
+    self.registration.showNotification = async function (title: string, o: any) {
+      await show.call(this, title, o);
+      self.did.push(`${title}: ${o.body} (${o.tag}${o.silent ? ', silent' : ''})`);
+    };
+    self.Notification.prototype.close = function () {
+      self.did.push('closed');
+      return close.call(this);
+    };
+  });
+  const did = () => worker.evaluate(() => (globalThis as any).did as string[]),
+    says = 'ExFin: There is something new in the bills you share.';
   await page.evaluate(() => {
     navigator.serviceWorker.addEventListener('message', e => (document.title = e.data));
   });
   await send();
   await expect(page).toHaveTitle('news');
-  await expect.poll(shown).toEqual([]);
-  // ExFin is closed: the notification stays, and a second one takes its place.
+  await expect.poll(did).toEqual([`${says} (news, silent)`, 'closed']);
+  // ExFin is not on screen: they stay. The second takes the place of the first, because it has the same tag.
   await page.goto('about:blank');
+  await expect
+    .poll(() => worker.evaluate(async () => (await (globalThis as any).clients.matchAll({ type: 'window' })).length))
+    .toBe(0);
   await send();
   await send();
-  await page.waitForTimeout(800);
-  await page.goto('/');
-  expect(await shown()).toEqual(['ExFin: There is something new in the bills you share.']);
+  await expect.poll(async () => (await did()).slice(2)).toEqual([`${says} (news)`, `${says} (news)`]);
+  await page.waitForTimeout(300);
+  expect((await did()).length).toBe(4);
 });
 test('help: opens before setting up, finds topics, and leads to the pages', async ({ page }) => {
   await page.goto('/');
