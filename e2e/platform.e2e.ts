@@ -270,14 +270,21 @@ test('the look is there before ExFin is unlocked, and says nothing else', async 
   await expect.poll(async () => (await kept())?.theme).toBe('dark');
   expect(Object.keys(await kept()).sort()).toEqual(['design', 'theme', 'vars']);
   expect(await page.evaluate(() => localStorage.length)).toBe(1);
-  await page.reload({ waitUntil: 'commit' });
-  await page.waitForSelector('.logo');
-  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe('dark');
+  // Noted when the page is ready, which is before the data has been read.
+  await page.addInitScript(() =>
+    addEventListener('DOMContentLoaded', () => {
+      const { theme, design } = document.documentElement.dataset;
+      (window as any).early = [theme, design, document.querySelectorAll('main').length];
+    }),
+  );
+  await page.reload();
+  expect(await page.evaluate(() => (window as any).early)).toEqual(['dark', 'swiss', 0]);
   await open(page, 'settings');
   await page.getByRole('button', { name: 'Erase this device' }).click();
+  const again = page.waitForEvent('load'); // erasing opens the page again
   await dlg(page).getByRole('button', { name: 'Erase everything' }).click();
+  await again;
   await expect(page.getByLabel('Main currency')).toBeVisible();
-  // Erasing opens the page again, so this may have to look twice.
   await expect(page.locator('html')).toHaveAttribute('data-design', 'exfin');
   expect((await kept()).design).toBe('exfin');
 });
