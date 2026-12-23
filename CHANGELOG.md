@@ -170,29 +170,29 @@ First published, at https://exfin.pages.dev. Google login was turned on the same
 ### 14 December 2026
 
 **Added**
-- Forms ask before they discard what you entered, for Back, Escape and the X (`b75165c`).
-- Documents: this list, a [README for the tests](tests/README.md), and every feature, the design and the implementation in the [main README](README.md) (`cd97000`).
+- Forms ask before they discard what you entered, for Back, Escape and the X (`a527ab2`).
+- Documents: this list, a [README for the tests](tests/README.md), and every feature, the design and the implementation in the [main README](README.md) (`dc16403`).
 
 **Changed**
-- The Android icon has more space around it (`b75165c`).
+- The Android icon has more space around it (`a527ab2`).
 
 **Fixed**
 - In the app on an iPhone's Home Screen, the bar above the keyboard could cover the save button.
 - In that app, a new version could start late without the Update button being shown.
-- In Safari, pressing a tag or a friend in the suggestion list chose nothing (`b75165c`).
-- ExFin stopped saving when an iPhone had paused another of its tabs (`7941e55`).
+- In Safari, pressing a tag or a friend in the suggestion list chose nothing (`a527ab2`).
+- ExFin stopped saving when an iPhone had paused another of its tabs (`933d03a`).
 
 ### 13 December 2026
 
 **Added**
-- New keys when someone leaves a group or a device is lost (`f12a799`).
-- Bills shared with friends, who can see and edit them (`c07113a`).
-- Google login, and sync between your own devices (`f4cf4c1`).
-- Encryption of everything on the device and in every backup, 12 recovery words, and app lock (`61b2276`).
-- The first version: accounts, transactions, shared bills, budgets, repeating entries, forecast, insights, investments, retirement, rules, import and export, and backup to Google Drive (`6a07ff6`).
+- New keys when someone leaves a group or a device is lost (`f0ca8f1`).
+- Bills shared with friends, who can see and edit them (`3878604`).
+- Google login, and sync between your own devices (`25a06ab`).
+- Encryption of everything on the device and in every backup, 12 recovery words, and app lock (`a7ab5b3`).
+- The first version: accounts, transactions, shared bills, budgets, repeating entries, forecast, insights, investments, retirement, rules, import and export, and backup to Google Drive (`81055db`).
 
 **Changed**
-- Data saved by version 1.0, which was not encrypted, is moved into encrypted storage by itself (`61b2276`).
+- Data saved by version 1.0, which was not encrypted, is moved into encrypted storage by itself (`a7ab5b3`).
 
 **Fixed**
-- The flaws found in the [security review](docs/SECURITY-AND-STRUCTURE-REVIEW.md), A1 to A12 (`6a07ff6`, `61b2276`).
+- The flaws found in the [security review](docs/SECURITY-AND-STRUCTURE-REVIEW.md), A1 to A12 (`81055db`, `a7ab5b3`).
