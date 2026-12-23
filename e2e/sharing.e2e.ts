@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Browser, Page } from '@playwright/test';
-import { addAccount, dlg, expect, noDrive, open, saveTx, start, takeWords, test } from './helpers';
+import { setDate, addAccount, dlg, expect, noDrive, open, saveTx, start, takeWords, test } from './helpers';
 
 /** Two people, each with their own browser, on ExFin with its server and a stand-in for Google.
  * On a phone or emulator, Ann is on the phone and the other person in Chrome on this computer. */
@@ -241,8 +241,8 @@ test('friends: a shared group, both change the amount, and leaving', async ({ pa
   await person(ann, 'Trip');
   await ann.getByRole('button', { name: 'Edit' }).click();
   await dlg(ann).getByRole('button', { name: 'Make it an activity' }).click();
-  await dlg(ann).getByLabel('From (optional)').fill('2026-12-01');
-  await dlg(ann).getByLabel('To (optional)').fill('2026-12-05');
+  await setDate(ann, dlg(ann).getByLabel('From (optional)'), '2026-12-01');
+  await setDate(ann, dlg(ann).getByLabel('To (optional)'), '2026-12-05');
   await dlg(ann)
     .getByLabel(/^Budget for all/)
     .fill('200');
