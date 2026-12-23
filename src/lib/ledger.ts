@@ -235,14 +235,15 @@ export function saved(d: Data, r: Range, accountId?: ID): number {
  * It must not count twice when someone first moves money to an investment account and then buys with it. So for an
  * investment account that gets transfers, those count. For one that never does, and for everyday accounts, what was
  * bought less what was sold counts.
+ * @param txs only these are counted
  */
-export function invested(d: Data, r: Range, accountId?: ID): number {
+export function invested(d: Data, r: Range, accountId?: ID, txs = d.transactions): number {
   const kind = new Map(d.accounts.map(a => [a.id, a])),
     isInv = (id?: ID) => !!id && kind.get(id)?.type === 'investment',
     crosses = (t: Tx) => t.type === 'transfer' && isInv(t.accountId) !== isInv(t.toAccountId),
     fed = new Set(d.transactions.filter(t => crosses(t) && isInv(t.toAccountId)).map(t => t.toAccountId));
   let sum = 0;
-  for (const t of d.transactions) {
+  for (const t of txs) {
     if (!inRange(t, r)) continue;
     const base = toBase(t.amount, t.currency, d.settings);
     if (crosses(t)) {

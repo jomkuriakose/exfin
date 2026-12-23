@@ -11,6 +11,8 @@
 import { useSyncExternalStore } from 'react';
 import type { Attachment, Data, DriveLink, Settings, Tx } from '../lib/types';
 import type { Link, Mirror, Self, Space } from '../lib/sharing';
+import type { Notice } from '../lib/notices';
+import { noteOwn, type Moved } from './note';
 import { track } from './track';
 import { hiddenName, open, seal, text, type Bytes } from '../crypto/box';
 import { DEFAULT_SETTINGS, SORT, TABLES } from './tables';
@@ -19,8 +21,8 @@ import { currentKeys, destroy, isOpen, vault, type FileRow, type Row } from './v
 export { DEFAULT_SETTINGS, TABLES };
 /** Also kept in step between your own devices, but not in backups: friends, shared keys, bills being deleted, and the Google Drive connection. */
 export const SYNCED: readonly Table[] = [...TABLES, 'links', 'spaces', 'gone', 'self', 'drive'];
-/** For this device only: an hour of Google access, what is signed in, and the server's copy of shared bills. */
-const HERE = ['device', 'mirror'];
+/** For this device only: an hour of Google access, what is signed in, the server's copy of shared bills, and notifications. */
+const HERE = ['device', 'mirror', 'notices'];
 /** Whether a table stays on this device. */
 export const isLocal = (t: Table) => HERE.includes(t);
 /** Whether a change to this table means there is something new to back up. */
@@ -57,10 +59,11 @@ export interface Records {
   self: Self;
   drive: DriveLink;
   mirror: Mirror;
+  notices: Notice;
 }
 /** The name of a table. */
 export type Table = keyof Records;
-const ALL: Table[] = [...SYNCED, 'device', 'mirror'];
+const ALL: Table[] = [...SYNCED, 'device', 'mirror', 'notices'];
 /** A new random ID. */
 export const uid = () => crypto.randomUUID();
 /* ---------- What is in memory ---------- */
@@ -69,6 +72,8 @@ export interface Snapshot extends Data {
   device: Record<string, any>;
   links: Link[];
   spaces: Space[];
+  /** Newest first. */
+  notices: Notice[];
   /** Missing until Google Drive was connected or refused, on any of the person's devices. */
   drive?: DriveLink;
   /** Records that could not be decrypted. */
@@ -92,6 +97,7 @@ function build(changed: Iterable<Table> = ALL, old?: Snapshot): Snapshot {
       next.ready = rows.length > 0;
     } else if (t === 'device') next.device = Object.fromEntries(rows.map((r: DeviceRow) => [r.id, r.value]));
     else if (t === 'drive') next.drive = rows[0];
+    else if (t === 'notices') next.notices = rows.filter((n: Notice) => !n.hidden).sort((a, b) => b.at - a.at);
     else if (!['attachments', 'mirror', 'gone', 'self'].includes(t))
       (next as any)[t] = (SORT as any)[t] ? rows.sort((SORT as any)[t]) : rows;
   }
@@ -158,7 +164,7 @@ export const contentOf = async (key: CryptoKey, row: { k: string; v: Bytes }) =>
   JSON.parse(decoder.decode(await open(key, row.v, row.k))) as Content;
 /** The table a stored row belongs to, if it has been read. */
 export const tableOf = (k: string): Table | undefined => names.get(k)?.[0];
-async function take(rows: Row[]): Promise<Set<Table>> {
+async function take(rows: Row[], moved?: Moved[]): Promise<Set<Table>> {
   const { data } = currentKeys(),
     changed = new Set<Table>();
   const opened = await Promise.all(
@@ -179,12 +185,14 @@ async function take(rows: Row[]): Promise<Set<Table>> {
     else if (rec?.d) {
       names.set(row.k, [rec.t, rec.d.id]);
       times.set(row.k, rec.at ?? 0);
+      if (rec.t === 'transactions') moved?.push([maps.transactions.get(rec.d.id), rec.d]);
       (maps[rec.t] as Map<string, any>)?.set(rec.d.id, rec.d);
       changed.add(rec.t);
     } else {
       if (rec) times.set(row.k, rec.at ?? 0);
       const [t, id] = rec?.gone ? [rec.t, rec.id] : (names.get(row.k) ?? []);
       if (t && maps[t]) {
+        if (t === 'transactions' && maps[t].has(id!)) moved?.push([maps[t].get(id!), undefined]);
         maps[t].delete(id!);
         changed.add(t);
       }
@@ -204,10 +212,13 @@ export async function load() {
     publish(ALL);
   });
 }
-/** Reads what other tabs or the sync have written. Call inside {@link exclusive}. */
-export async function catchUp() {
+/**
+ * Reads what other tabs or the sync have written. Call inside {@link exclusive}.
+ * @param moved gets the transactions that this changes, before and after
+ */
+export async function catchUp(moved?: Moved[]) {
   const rows = await vault.rows.where('r').above(seen).toArray();
-  if (rows.length) publish(await take(rows));
+  if (rows.length) publish(await take(rows, moved));
 }
 /** Picks up changes made in other tabs. */
 export const refresh = () => exclusive(catchUp);
@@ -284,7 +295,10 @@ export function change<R>(
     const w = new Writer(),
       result = work(w);
     if ((result as unknown) instanceof Promise) throw new Error('A change must not wait for anything.');
-    if (!how) track(w);
+    if (!how) {
+      track(w);
+      noteOwn(w);
+    }
     await commit(w, how === 'sync');
     return result;
   });

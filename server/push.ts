@@ -1,5 +1,6 @@
 /**
- * Wakes a device when a friend has changed a shared bill (Web Push, RFC 8030 and 8292).
+ * Wakes a device when a friend has changed a shared bill, or when it asked to be woken for a reminder (Web Push,
+ * RFC 8030 and 8292).
  *
  * The message is empty: the server could not say what changed even if it wanted to, and the company that delivers it
  * (Google, Apple, Mozilla or Microsoft, whoever made the browser) learns only that ExFin has news for that device.
@@ -16,6 +17,8 @@ interface Secrets {
 /** Requests one change can cause. Cloudflare's free plan allows 50 for each request to the server. */
 const MOST = 40;
 const THREE_DAYS = 3 * 86_400;
+/** Moments a device can ask to be woken at. */
+const MOST_WAKES = 40;
 /** The delivery services of the browsers. The server sends to no other address, whatever a device claims. */
 const SERVICES =
   /^(fcm\.googleapis\.com|([\w-]+\.)+(push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com))$/;
@@ -113,6 +116,22 @@ export async function push(
     ]);
     return {};
   }
+  if (at === 'PUT /push/wakes') {
+    const list = (await body()).at,
+      now = Date.now();
+    if (
+      !Array.isArray(list) ||
+      list.length > MOST_WAKES ||
+      !list.every(t => Number.isSafeInteger(t) && t < now + 400 * 864e5)
+    )
+      throw new Refused(400, 'Not understood.');
+    const [next = null, ...rest] = (list as number[]).filter(t => t > now).sort((a, b) => a - b);
+    await db
+      .prepare('UPDATE push SET next = ?, wakes = ? WHERE session = ?')
+      .bind(next, rest.length ? JSON.stringify(rest) : null, me.id)
+      .run();
+    return {};
+  }
   if (at === 'DELETE /push') {
     await db.prepare('DELETE FROM push WHERE session = ?').bind(me.id).run();
     return {};
@@ -138,7 +157,47 @@ export async function tell(db: Database, env: Secrets, here: URL, space: string,
     )
     .bind(space, me)
     .all<{ session: string; box: string }>();
-  if (!results.length) return;
+  await send(db, env, here, results, 'UPDATE push SET told = 0 WHERE session = ?');
+}
+/**
+ * Wakes the devices whose time has come. Anyone may ask for this: it sends only what is due, and each once.
+ * @returns whether there may be more to do
+ */
+export async function wake(db: Database, env: Secrets, here: URL, now = Date.now()): Promise<{ more: boolean }> {
+  // Taken off the list first, in one step, so that two requests at the same moment don't send two.
+  const { results } = await db
+    .prepare(
+      `UPDATE push SET next = NULL WHERE session IN (SELECT session FROM push WHERE next <= ? ORDER BY next LIMIT ${MOST})
+       RETURNING session, box, wakes`,
+    )
+    .bind(now)
+    .all<{ session: string; box: string; wakes: string | null }>();
+  const later = results.flatMap(r => {
+    const [next, ...rest] = (JSON.parse(r.wakes ?? '[]') as number[]).filter(t => t > now);
+    return next
+      ? [
+          db
+            .prepare('UPDATE push SET next = ?, wakes = ? WHERE session = ? AND next IS NULL')
+            .bind(next, rest.length ? JSON.stringify(rest) : null, r.session),
+        ]
+      : [];
+  });
+  if (later.length) await db.batch(later);
+  await send(db, env, here, results);
+  return { more: results.length === MOST };
+}
+/**
+ * Sends an empty message to each device.
+ * @param failed what to do for a device that could not be reached this time
+ */
+async function send(
+  db: Database,
+  env: Secrets,
+  here: URL,
+  to: { session: string; box: string }[],
+  failed?: string,
+): Promise<void> {
+  if (!to.length) return;
   const { open, box } = await pair(db, env),
     k = await crypto.subtle.importKey('jwk', JSON.parse(await unlock(env, box)), CURVE, false, ['sign']),
     signed = async (to: URL) => {
@@ -152,7 +211,7 @@ export async function tell(db: Database, env: Secrets, here: URL, space: string,
       return `vapid t=${text}.${code(new Uint8Array(mark))}, k=${open}`;
     };
   await Promise.all(
-    results.map(async r => {
+    to.map(async r => {
       const status = await (async () => {
         const to = service(env, here, await unlock(env, r.box)),
           res = await fetch(to.href, {
@@ -164,14 +223,8 @@ export async function tell(db: Database, env: Secrets, here: URL, space: string,
       })().catch(() => 0);
       if (status >= 200 && status < 300) return;
       // 404 and 410: the person took the permission back, or removed the app.
-      await db
-        .prepare(
-          status === 404 || status === 410
-            ? 'DELETE FROM push WHERE session = ?'
-            : 'UPDATE push SET told = 0 WHERE session = ?',
-        )
-        .bind(r.session)
-        .run();
+      const then = status === 404 || status === 410 ? 'DELETE FROM push WHERE session = ?' : failed;
+      if (then) await db.prepare(then).bind(r.session).run();
     }),
   );
 }

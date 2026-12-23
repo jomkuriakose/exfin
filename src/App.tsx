@@ -30,6 +30,7 @@ const NAV: [string, string, string][] = [
   ['transactions', 'Transactions', 'list'],
   ['accounts', 'Accounts', 'card'],
   ['shared', 'Shared', 'people'],
+  ['notices', 'Notifications', 'bell'],
   ['budgets', 'Budgets', 'budget'],
   ['insights', 'Insights', 'chart'],
   ['recurring', 'Repeating', 'repeat'],
@@ -225,6 +226,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
       privacy: <S.PrivacyPage />,
       look: <S.LookPage />,
       join: <S.JoinPage />,
+      notices: <S.NoticesPage key={key} />,
       settings: (
         <S.SettingsPage
           update={update}
@@ -416,6 +418,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
             More
           </a>
         </nav>
+        {S && <S.Watch />}
         {S && form && <S.TxForm tx={form.tx} preset={form.preset} onClose={() => setForm(null)} />}
         {S && find && (
           <S.Finder pages={menu} current={design} onAdd={type => act.add({ type })} onClose={() => setFind(false)} />

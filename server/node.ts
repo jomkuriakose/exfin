@@ -9,6 +9,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { extname, join, resolve, sep } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { handle, type Env } from './app';
+import { wake } from './push';
 import type { Database, FileStore, Statement } from './common';
 
 /** SQLite with the requests of Cloudflare D1. */
@@ -249,6 +250,9 @@ export async function serve(o: Options): Promise<Running> {
   server.requestTimeout = 60_000;
   server.headersTimeout = 20_000;
   await new Promise<void>((ok, no) => server.once('error', no).listen(o.port, ok));
+  // Reminders. On Cloudflare the small Worker in wake/ does this.
+  const clock = setInterval(() => void wake(env.DB!, env, new URL(origin)).catch(() => {}), 5 * 60_000);
+  clock.unref();
   return {
     server,
     updated,

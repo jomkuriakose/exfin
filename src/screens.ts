@@ -7,6 +7,8 @@ import './designs.css';
 
 export { rolesFor } from './lib/looks';
 export { Finder } from './ui/Finder';
+export { Watch } from './ui/Watch';
+export { NoticesPage } from './pages/notices';
 export { LookPage } from './pages/look';
 export { BulkForm, TxForm } from './ui/TxForm';
 export { JoinPage } from './ui/Friends';

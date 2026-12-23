@@ -17,15 +17,17 @@ import {
   Field,
   Page,
   personName,
+  Seg,
   TagPicker,
   toast,
   useData,
   useRoute,
 } from '../ui/common';
 import { TYPE_LABEL } from '../ui/TxForm';
-import { put, remove } from '../data/store';
+import { local, put, remove, useStore } from '../data/store';
 import { useAct } from '../ui/act';
 import { TxList } from '../ui/TxList';
+import { HeatCalendar } from '../ui/HeatCalendar';
 
 /** The Transactions page. */
 export function Transactions() {
@@ -41,6 +43,11 @@ export function Transactions() {
     [to, setTo] = useState(query.get('to') ?? ''),
     [status, setStatus] = useState(''),
     [untagged, setUntagged] = useState(query.get('untagged') === '1');
+  const last = useStore().device.txView;
+  // A link that asks for certain transactions shows them as a list. Otherwise it is as this device had it last.
+  const [view, setView] = useState<'list' | 'calendar'>(
+    query.get('view') === 'calendar' || (!query.size && last === 'calendar') ? 'calendar' : 'list',
+  );
   const [filters, setFilters] = useState(query.size > 0),
     [sel, setSel] = useState<Set<ID> | null>(null),
     [bulkTags, setBulkTags] = useState<ID[]>([]),
@@ -91,7 +98,20 @@ export function Transactions() {
       title="Transactions"
       actions={
         <>
-          <button onClick={() => setSel(sel ? null : new Set())}>{sel ? 'Done' : 'Select'}</button>
+          <Seg
+            label="Show as"
+            value={view}
+            options={[
+              ['list', 'List'],
+              ['calendar', 'Calendar'],
+            ]}
+            onChange={v => {
+              setView(v);
+              setSel(null);
+              void local.set('txView', v);
+            }}
+          />
+          {view === 'list' && <button onClick={() => setSel(sel ? null : new Set())}>{sel ? 'Done' : 'Select'}</button>}
           <button className="desk" onClick={act.bulk}>
             Add several
           </button>
@@ -194,7 +214,9 @@ export function Transactions() {
         {list.length === 1 ? '1 transaction' : `${list.length} transactions`}. Spent {fmt(out, d.settings.baseCurrency)}
         , income {fmt(inc, d.settings.baseCurrency)}.
       </p>
-      {list.length ? (
+      {view === 'calendar' ? (
+        <HeatCalendar txs={list} />
+      ) : list.length ? (
         <Card>
           <h2 className="sr">By day</h2>
           <TxList

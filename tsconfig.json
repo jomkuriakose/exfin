@@ -7,9 +7,21 @@
     "jsx": "react-jsx",
     "strict": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "types": ["vite/client", "node"],
     "noUnusedLocals": true
   },
-  "include": ["src", "server", "mcp", "functions", "tests", "e2e", "playwright.config.ts", "vite.server.config.ts", "vite.mcp.config.ts"]
+  "include": [
+    "src",
+    "server",
+    "wake",
+    "mcp",
+    "functions",
+    "tests",
+    "e2e",
+    "playwright.config.ts",
+    "vite.server.config.ts",
+    "vite.mcp.config.ts"
+  ]
 }

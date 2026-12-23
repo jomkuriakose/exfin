@@ -836,6 +836,256 @@ th {
   border-color: var(--accent);
   border-width: 2px;
 }
+/* The bell keeps its place at the right, whatever buttons a page has. */
+.page-head {
+  position: relative;
+  padding-right: 52px;
+}
+.page-head:not(:has(.bell)) {
+  padding-right: 0;
+}
+.bell {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: min(var(--r-button), 22px);
+  color: var(--ink);
+}
+.bell:hover {
+  background: var(--wash);
+}
+.bell > b {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 19px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--neg);
+  color: var(--surface);
+  font-size: 0.72rem;
+  line-height: 19px;
+  text-align: center;
+}
+.notices h2 {
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin: 0;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.notices ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.notices li + li {
+  border-top: 1px solid var(--line);
+}
+.notices li > * {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+  width: 100%;
+  padding: 12px 4px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  text-align: left;
+  font-weight: 400;
+}
+.notices li > button:hover {
+  background: var(--wash);
+}
+.notices span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.notices b {
+  font-weight: 550;
+}
+.notices .fresh b {
+  font-weight: 700;
+}
+.notices .when {
+  display: grid;
+  justify-items: end;
+  white-space: nowrap;
+}
+.notices .when i {
+  font-style: normal;
+  font-weight: 700;
+  color: var(--accent);
+}
+.points {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+}
+/* The calendar of transactions. The strengths stay faint enough for the text on them in every design. */
+.heat-top {
+  justify-content: space-between;
+}
+.heat-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.heat-days > small {
+  text-align: center;
+  color: var(--muted);
+}
+.heat-cell {
+  position: relative;
+  display: grid;
+}
+.heat-day {
+  --hue: var(--accent);
+  display: grid;
+  align-content: space-between;
+  justify-items: start;
+  gap: 2px;
+  min-width: 0;
+  min-height: 72px;
+  padding: 6px 7px;
+  overflow: hidden;
+  border-radius: min(var(--r-button), 9px);
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
+}
+.heat-day > span {
+  font-size: 0.82rem;
+}
+.heat-day > b {
+  font-size: 0.86rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.heat-key i {
+  --hue: var(--accent);
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1px solid var(--strong);
+}
+button.heat-day[data-less],
+.heat-key i[data-less] {
+  --hue: var(--series-2);
+}
+button.heat-day[data-level='1'],
+.heat-key i[data-level='1'] {
+  background: color-mix(in srgb, var(--hue) 10%, var(--surface));
+}
+button.heat-day[data-level='2'],
+.heat-key i[data-level='2'] {
+  background: color-mix(in srgb, var(--hue) 20%, var(--surface));
+}
+button.heat-day[data-level='3'],
+.heat-key i[data-level='3'] {
+  background: color-mix(in srgb, var(--hue) 30%, var(--surface));
+}
+button.heat-day[data-level='4'],
+.heat-key i[data-level='4'] {
+  background: color-mix(in srgb, var(--hue) 41%, var(--surface));
+}
+button.heat-day[aria-current] > span {
+  font-weight: 750;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+button.heat-day[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+/* Shown under the mouse, and on the chosen day, which is how a finger gets to it. */
+button.heat-add {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 26px;
+  min-width: 0;
+  height: 26px;
+  min-height: 0;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: transparent;
+  opacity: 0;
+}
+.heat-cell:hover .heat-add,
+.heat-add:focus-visible,
+.heat-day[aria-pressed='true'] + .heat-add {
+  opacity: 1;
+}
+@media (hover: none) {
+  .heat-day:not([aria-pressed='true']) + .heat-add {
+    display: none;
+  }
+}
+.heat-year {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+  gap: 18px 20px;
+}
+.heat.small h2 {
+  font-size: 0.95rem;
+  margin: 0 0 4px;
+}
+.heat.small .heat-days {
+  gap: 2px;
+}
+.heat.small .heat-day {
+  min-height: 28px;
+  padding: 0;
+  place-content: center;
+  border-radius: 5px;
+}
+.heat.small .heat-day > span {
+  font-size: 0.75rem;
+}
+.heat-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.heat-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.oneday .txs h3 {
+  display: none;
+}
+@media (max-width: 600px) {
+  .heat-days {
+    gap: 3px;
+  }
+  .heat:not(.small) .heat-day {
+    min-height: 58px;
+    padding: 4px;
+  }
+  .heat-day > b {
+    font-size: 0.68rem;
+  }
+  button.heat-add {
+    top: auto;
+    bottom: 2px;
+    right: 2px;
+  }
+}
 dialog.sheet {
   --safe: 0px;
   border: 0;

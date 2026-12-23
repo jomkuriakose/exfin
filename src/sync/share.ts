@@ -24,6 +24,7 @@ import {
   type Out,
   type Plan,
 } from '../data/shared';
+import { noteFriends } from '../data/note';
 import { change, getData, local, records, uid } from '../data/store';
 import { mirrorId, type Mirror, type Space } from '../lib/sharing';
 import type { ID } from '../lib/types';
@@ -255,6 +256,7 @@ async function fetchNews(): Promise<News> {
     }
     reconcile(w);
     const real = [...w.ops.values()].slice(start).some(o => o.t !== 'mirror');
+    noteFriends(w);
     if (JSON.stringify(w.get('device', 'cursors')?.value) !== JSON.stringify(cursors))
       w.put('device', { id: 'cursors', value: cursors });
     return { touched: real, links: r.links, spaces: found, behind };

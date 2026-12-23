@@ -2,6 +2,8 @@
  * Parts that many screens use: navigation, messages, dialogs, fields and icons.
  * @module
  */
+import { isNews } from '../lib/notices';
+import { useStore, type Snapshot } from '../data/store';
 import { flushSync } from 'react-dom';
 import {
   createContext,
@@ -73,6 +75,7 @@ const P: Record<string, string> = {
   file: 'M14 3H6v18h12V7zM14 3v4h4M12 11v6M9 14l3 3 3-3',
   cloud: 'M7 18a5 5 0 01-.5-10A6 6 0 0118 9a4.500 4.500 0 010 9M12 12v8M9 15l3-3 3 3',
   gear: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 9.500a2.500 2.500 0 100-5 2.500 2.500 0 000 5M8 19.500a2.500 2.500 0 100-5 2.500 2.500 0 000 5',
+  bell: 'M6 9a6 6 0 0112 0c0 6 2.500 7.500 2.500 7.500h-17S6 15 6 9M10 20a2.200 2.200 0 004 0',
   search: 'M11 18a7 7 0 100-14 7 7 0 000 14M21 21l-5-5',
   alert: 'M12 3l10 18H2zM12 10v5M12 18h.01',
   check: 'M4 12l6 6L20 6',
@@ -346,12 +349,28 @@ export function Confirm({
     </Sheet>
   );
 }
+/** On every page: the way to the notifications, and how many are new. */
+function Bell() {
+  const d = useStore(),
+    here = useRoute().page === 'notices',
+    fresh = d.ready ? unseen(d).length : 0;
+  if (!d.ready || here) return null;
+  return (
+    <a className="bell" href="#/notices" aria-label={fresh ? `Notifications, ${fresh} new` : 'Notifications'}>
+      <Icon n="bell" />
+      {fresh > 0 && <b aria-hidden>{fresh > 99 ? '99+' : fresh}</b>}
+    </a>
+  );
+}
+/** The notifications that came since the page was last open. */
+export const unseen = (d: Snapshot) => d.notices.filter(n => isNews(n) && n.at > (d.device.noticesSeen ?? 0));
 /** The heading of a page with its buttons, and the content. */
 export const Page = ({ title, actions, children }: { title: ReactNode; actions?: ReactNode; children: ReactNode }) => (
   <>
     <header className="page-head">
       <h1>{title}</h1>
       <div className="row">{actions}</div>
+      <Bell />
     </header>
     {children}
   </>

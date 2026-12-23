@@ -142,6 +142,15 @@ const SETTING: Record<string, (v: unknown) => boolean> = {
   view: v => v === 'basic' || v === 'all',
   colours: isColours,
   design: v => (DESIGNS as readonly unknown[]).includes(v),
+  remind: v =>
+    obj(v) &&
+    int(v.pay) &&
+    (v.pay as number) >= -1 &&
+    (v.pay as number) <= 30 &&
+    typeof v.budgets === 'boolean' &&
+    int(v.hour) &&
+    (v.hour as number) >= 0 &&
+    (v.hour as number) <= 23,
   bigTx: num,
   lowBalance: num,
   plan: v =>

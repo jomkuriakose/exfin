@@ -279,6 +279,16 @@ export interface Settings {
   plan?: Plan;
   /** What the FIRE page calculates with. */
   fire?: FireInput;
+  /** When to remind of payments and budgets. See `lib/reminders.ts` for what applies when missing. */
+  remind?: Remind;
+}
+/** The person's wishes about reminders. */
+export interface Remind {
+  /** How many days before a payment. Below 0: never. */
+  pay: number;
+  budgets: boolean;
+  /** The hour of the day, from 0 to 23. */
+  hour: number;
 }
 /** How often ExFin backs up to Google Drive by itself. */
 export type BackupFrequency = 'off' | 'daily' | 'weekly' | 'monthly';

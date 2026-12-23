@@ -1,5 +1,5 @@
 /**
- * Notifications on this device when a friend changes a shared bill, also while ExFin is closed.
+ * Notifications on this device when a friend changes a shared bill or a reminder is due, also while ExFin is closed.
  *
  * The browser gives this device an address at its own maker, and ExFin's server sends an empty message to it. The
  * words are in the service worker (vite.config.ts), so nobody in between can read or change them.
@@ -48,6 +48,7 @@ export async function turnOnNews() {
     if (e instanceof DOMException) throw new Error('This browser could not turn on notifications. Try again later.');
     throw e;
   });
+  await local.del('wakes');
   await local.set('news', true);
 }
 /** The browser stops at once. The server finds out by itself the next time it sends one. */
@@ -56,9 +57,28 @@ export async function stopNews() {
 }
 /** Turns them off. */
 export async function turnOffNews() {
-  await local.del('news');
+  await local.del('news', 'wakes');
   await stopNews();
   await api('DELETE', '/push').catch(() => {});
+}
+/** When this device was told to be woken, and on which day that was sent. */
+interface Sent {
+  at: string;
+  day: string;
+}
+/**
+ * Tells the server when to wake this device for reminders. It learns the times and nothing else. Sent again once a
+ * day, in case the server lost them.
+ */
+export async function sendWakes(at: number[]) {
+  const { news, account, wakes } = getData().device as { news?: boolean; account?: unknown; wakes?: Sent };
+  if (!news || !account || network() !== 'auto') return;
+  const now: Sent = { at: at.join(), day: new Date().toDateString() };
+  if (wakes?.at === now.at && wakes.day === now.day) return;
+  // Kept beside the app's files, where the part that stays awake can read it. Only times, like on the server.
+  await (await caches.open('wake')).put('./at', new Response(JSON.stringify(at)));
+  await api('PUT', '/push/wakes', { at });
+  await local.set('wakes', now);
 }
 /** Shows what one looks like. */
 export async function tryNews() {

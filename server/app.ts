@@ -6,7 +6,7 @@
 import { coded, newKeys, PAGE, Refused, whole, type Database, type FileStore, type Statement } from './common';
 import { admin, serverState } from './admin';
 import { limit } from './limit';
-import { push, tell } from './push';
+import { push, tell, wake } from './push';
 import { emptySpaces, sharing } from './sharing';
 export type { Database, Statement };
 
@@ -158,6 +158,9 @@ export async function handle(req: Request, env: Env, later?: (work: Promise<unkn
     if (at === 'GET /auth/google') return startSignIn(url, env);
     if (at === 'GET /auth/drive') return startDrive(url, env);
     if (at === 'GET /auth/callback') return driveReturn(req, url) ?? (await finishSignIn(req, url, env, db));
+
+    // Asked by a clock every few minutes (wake/). It is safe for anyone to ask: only what is due goes out, once.
+    if (at === 'POST /wake') return json(await wake(db, env, url));
 
     // Another website can make the browser send a request here, but not with this address or this header.
     if (req.method !== 'GET' && (req.headers.get('Origin') !== url.origin || req.headers.get('X-ExFin') !== '1'))

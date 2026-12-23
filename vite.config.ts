@@ -3,10 +3,13 @@ import react from '@vitejs/plugin-react';
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
+import { releases } from './src/lib/releases.ts';
 
 /** Host settings, not app files. Hosts do not serve _headers, and one missing file would stop the whole offline install. */
 const NOT_CACHED = ['_headers', '_routes.json', '404.html', '.DS_Store'];
-/** Browsers insist that every message from the server shows a notification, so one is shown and closed again if ExFin is open.
+/** The message is empty, so what it is about comes from here. A device keeps the times it asked to be woken at in the cache
+ *  'wake' (src/sync/push.ts): if one has passed, the message is a reminder. Otherwise a friend changed something.
+ *  Browsers insist that every message from the server shows a notification, so one is shown and closed again if ExFin is open.
  *  ignoreVary matters: hosts that send "Vary: Origin" would otherwise miss the cache for module scripts.
  *  While a release spreads over the host's servers, one may still send the page of the version before. Keeping that
  *  would make the update do nothing, so it is tried again, and otherwise left for the next visit.
@@ -59,14 +62,17 @@ self.addEventListener('fetch', e => {
 });
 self.addEventListener('push', e => e.waitUntil((async () => {
   const open = (await self.clients.matchAll({ type: 'window' })).filter(c => c.visibilityState === 'visible');
-  await self.registration.showNotification('ExFin', { body: 'There is something new in the bills you share.', tag: 'news', icon: './icon-192.png', silent: open.length > 0 });
+  const c = await caches.open('wake'), now = Date.now(), at = (await (await c.match('./at'))?.json()) ?? [], due = at.some(t => t <= now);
+  if (due) await c.put('./at', new Response(JSON.stringify(at.filter(t => t > now))));
+  const tag = due ? 'reminder' : 'news', body = due ? 'You have a reminder. Open ExFin to see it.' : 'There is something new in the bills you share.';
+  await self.registration.showNotification('ExFin', { body, tag, icon: './icon-192.png', silent: open.length > 0 });
   if (!open.length) return;
   open.forEach(c => c.postMessage('news'));
-  (await self.registration.getNotifications({ tag: 'news' })).forEach(n => n.close());
+  (await self.registration.getNotifications({ tag })).forEach(n => n.close());
 })()));
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(cs => (cs[0] ? cs[0].focus() : self.clients.openWindow('./#/shared'))));
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(cs => (cs[0] ? cs[0].focus() : self.clients.openWindow('./#/notices'))));
 });`,
     });
   },
@@ -87,6 +93,7 @@ export default defineConfig({
   define: {
     __VERSION__: JSON.stringify(JSON.parse(readFileSync('package.json', 'utf8')).version),
     __DATE__: JSON.stringify(changed()),
+    __RELEASES__: JSON.stringify(releases(readFileSync('CHANGELOG.md', 'utf8'))),
   },
   base: './',
   plugins: [react(), serviceWorker()],

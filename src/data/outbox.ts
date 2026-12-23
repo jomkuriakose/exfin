@@ -9,9 +9,11 @@ import { b64, hiddenName, join, open, seal, unb64, type Bytes, type Keys } from 
 import { receipt } from './actions';
 import {
   catchUp,
+  change,
   contentOf,
   exclusive,
   isLocal,
+  local,
   pad,
   readFile,
   records,
@@ -23,6 +25,7 @@ import {
   type DeviceRow,
   type Table,
 } from './store';
+import { noteOther, type Moved } from './note';
 import type { Self } from '../lib/sharing';
 import {
   currentKeys,
@@ -120,7 +123,8 @@ export async function nextBatch(): Promise<{ after: Cursor; push: Sent[]; sent: 
 }
 /** Applies the server's answer in one step. */
 export async function settle(sent: Map<string, number>, reply: Reply) {
-  const { data } = currentKeys();
+  const { data } = currentKeys(),
+    moved: Moved[] = [];
   await exclusive(async () => {
     const s = await getSync();
     if (!s) return;
@@ -150,14 +154,16 @@ export async function settle(sent: Map<string, number>, reply: Reply) {
         put.set(far.k, { k: far.k, v, b: far.r, d: 0, r: 0 });
       }),
     );
+    await catchUp(); // what another tab wrote is no news
     await vault.transaction('rw', vault.rows, vault.meta, async () => {
       const r = ((await vault.meta.get('rev'))?.value ?? 0) + 1;
       if (news.size) await vault.meta.put({ key: 'rev', value: r });
       await vault.rows.bulkPut([...put.values()].map(x => (news.has(x.k) ? { ...x, r } : x)));
       await vault.meta.put({ key: 'sync', value: { ...s, after: reply.after, at: Date.now() } satisfies Sync });
     });
-    await catchUp();
+    await catchUp(moved);
   });
+  if (moved.length && (await local.get('complete'))) await change(w => noteOther(w, moved), 'sync');
 }
 
 /* ---------- Receipts ---------- */
