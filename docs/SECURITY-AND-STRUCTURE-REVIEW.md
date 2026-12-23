@@ -78,7 +78,7 @@ The table describes each flaw as it was found. "Tested" means shown by running t
 | C8 | **Done.** Records have no version or change time, and deletions leave no trace | Sync cannot work without them | Add in phase 0 |
 | C9 | **Done.** Files are short but very dense: 121 lines in the screens are over 300 characters. `core.tsx` holds home, transactions, accounts *and* sharing | Hard to read, review and compare changes | Formatter plus one file per screen |
 | C10 | **Open.** All screens load as one file: 480 KB then, 584 KB (about 180 KB compressed) on 14 Dec | Slower first open on a phone | Load rarely used screens on demand. Offline use needs them all saved by the service worker, which it already does |
-| C11 | **Open.** No automatic checks on each change | A broken or unsafe change can be published | Run type checks, tests and `npm audit` on every push; publish only from there |
+| C11 | **Partly done.** Checks, tests and `npm audit` run on GitHub on every push | Publishing is still done by hand, and does not wait for them | Publish only from there |
 | C12 | **Done** (`src/data/migrate.ts`). No storage upgrade path has been needed so far | Phase 1 changes every stored record | Write and test upgrades with real old data |
 
 ### Suggested layout

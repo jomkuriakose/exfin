@@ -6,5 +6,5 @@ data
 .DS_Store
 .env*.local
 .wrangler
-test-results
+test-results*
 docs/code

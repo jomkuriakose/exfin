@@ -538,7 +538,7 @@ Open http://localhost:5199. To try the real build, including offline use, run `n
 npm run check
 ```
 
-This runs formatting, type checks and the 187 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes.
+This runs formatting, type checks and the 187 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
 
 On 23 December 2026 all 187 unit tests and 289 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
@@ -697,7 +697,7 @@ Full list, with priorities: [review](docs/SECURITY-AND-STRUCTURE-REVIEW.md).
 2. ~~Encryption on the device and of every backup.~~ Done.
 3. ~~Google login, and sync between your own devices.~~ Built and tested on this computer. Set up on the published site, where a first real Google sign-in worked. Syncing two devices there has not been tried.
 4. ~~Bills shared with friends, who can edit them too.~~ Built and tested on this computer, with stand-ins for Google.
-5. Run the checks by themselves on GitHub on every push. Not set up yet.
+5. ~~Run the checks by themselves on GitHub on every push.~~ Set up in `.github/workflows/tests.yml`.
 6. Before inviting people: an outside security review, and a lawyer's look at the privacy notice. New keys when someone is removed or a device is lost are done.
 
 Design, costs and decisions: [plan](docs/PLAN-LOGIN-AND-SHARING.md).

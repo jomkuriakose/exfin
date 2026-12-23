@@ -14,6 +14,7 @@ The features asked for on 22 December 2026, in the order they are being built. E
 | 8 | Login history, limits on requests, maintenance switch, admin page | Done |
 | 9 | Privacy and "where is my data" pages, hosting with Docker | Done. Docker itself was not run: it is not installed on this computer |
 | 10 | Everything tested again on the web, Android and iOS | Done on the web, an Android emulator and an iPhone simulator. Real phones were not tested |
+| 11 | Tests run by themselves on GitHub on every push | Set up and tried on this computer. The first run on GitHub is still to come |
 
 ## Left out, and why
 
@@ -25,3 +26,5 @@ The features asked for on 22 December 2026, in the order they are being built. E
 | Buy me a coffee | Needs an account of yours there |
 | Licence | Yours to choose |
 | Kubernetes | Cloudflare already does this job |
+| MCP server, phone notifications | Free, and possible later |
+| Peer-to-peer | Both people would have to be online together, and the server already can't read the data |

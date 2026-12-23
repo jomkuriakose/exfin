@@ -26,6 +26,15 @@ You need Node.js 22.13 or later, Google Chrome, and `npm install` done once. The
 
 No account, password or internet service is needed. Google sign-in and Google Drive are replaced by stand-ins, and the server runs on this computer with an empty database each time.
 
+### By themselves, on GitHub
+
+`.github/workflows/tests.yml` runs everything on each push: formatting, types, unit tests, comments in the code and known security problems in one job, and the browser tests in four more, one for each screen size and one for Safari's engine. It holds no secrets and publishes nothing.
+
+- **See the result:** the **Actions** tab of the repository, or the tick or cross beside a commit. GitHub can email you when a run fails.
+- **When a browser test fails**, the run keeps its pictures for 7 days, at the bottom of its page. A test that fails once and then passes is listed as **flaky**: worth a look, but it does not fail the run.
+- **Cost:** a private repository gets 2,000 free minutes a month on GitHub's free plan. The five jobs run at the same time, but each one's minutes count. A newer push stops the older run of the same branch.
+- **To change the file**, your GitHub login needs the `workflow` permission: `gh auth refresh -s workflow`.
+
 ### Safari's engine
 
 Needs about 300 MB, once:
@@ -126,6 +135,8 @@ On the Android emulator, 63 passed in one run and two failed: one while the new 
 An earlier iPhone run found a fault: Back sometimes went one page too far after a form had opened another page. It is fixed, and the test for it then passed 24 times out of 24. The Android run is from just before that fix.
 
 **One failure without an explanation:** in the full run before the latest one, the test "when Google ends the access, ExFin says so and connects again" (`android`) did not see its message within 6 seconds. It then passed 92 times in repeats and in the next full run, with the message after 3 to 4 seconds each time that was measured. If it fails again, look at the automatic backup check in `src/App.tsx`.
+
+**Another one:** in a trial of the automatic run, "login: two devices stay in step" (`iphone-webkit`) stood still for 8 seconds after pressing Continue on the stand-in for Google. It passed on the second try, and then 24 times out of 24. The cause was not found: it could be the stand-in, the server's answer or the browser engine.
 
 The iPhone run uses a temporary tool that is not part of this project, so it cannot be repeated with a command from here. It taps by script, not with a finger.
 

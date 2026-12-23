@@ -6,7 +6,10 @@ export default defineConfig({
   testMatch: '*.e2e.ts',
   outputDir: 'test-results',
   fullyParallel: true,
-  workers: 4,
+  // GitHub's machines are smaller. There a failed test gets one more try, and is then listed as "flaky".
+  workers: process.env.CI ? 2 : 4,
+  retries: process.env.CI ? 1 : 0,
+  forbidOnly: !!process.env.CI,
   timeout: 40_000,
   expect: { timeout: 6000 },
   reporter: 'line',
