@@ -25,12 +25,12 @@ The features asked for on 22 December 2026, in the order they are being built. E
 | 19 | Automatic backups to a folder on the device | Done. Tested with a stand-in for the browser's own window for choosing a folder. Not tried with a real folder, or one of Dropbox, OneDrive or iCloud |
 | 20 | Backup through the phone's Share button | Done. Tested with a stand-in for the phone's share sheet, not on a real phone |
 | 21 | FIRE page: what to save each month, and how to spread it | Done |
-| 22 | What repeating payments cost, for any cycle, and any repeat interval | Built, not published yet |
-| 23 | Saving and investment targets | Built, not published yet |
-| 24 | A button back to the top of a long page | Built, not published yet |
-| 25 | Transactions as a calendar, with a heat map of nine things | Built, not published yet |
-| 26 | Notifications page with every change to transactions, and what is new after an update | Built, not published yet |
-| 27 | Reminders of payments, budgets and targets, also while ExFin is closed | Built, not published yet. Needs a small Worker (`wake/`) in the Cloudflare account |
+| 22 | What repeating payments cost, for any cycle, and any repeat interval | Done |
+| 23 | Saving and investment targets | Done |
+| 24 | A button back to the top of a long page | Done |
+| 25 | Transactions as a calendar, with a heat map of nine things | Done |
+| 26 | Notifications page with every change to transactions, and what is new after an update | Done |
+| 27 | Reminders of payments, budgets and targets, also while ExFin is closed | Done while ExFin is open. While it is closed they also need the small Worker (`wake/`), which is not set up yet |
 
 ## Left out, and why
 

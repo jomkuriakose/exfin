@@ -271,6 +271,29 @@ const look = (page: Page, base64: string) =>
     };
     return { w: img.width, h: img.height, first: at(3, 3), last: at(img.width - 4, img.height - 4) };
   }, base64);
+test('receipt: saving waits until the file has been read', async ({ page }) => {
+  await page.addInitScript(() => {
+    // A slow phone with a large photo.
+    const read = globalThis.createImageBitmap;
+    globalThis.createImageBitmap = (async (f: Blob) => {
+      await new Promise(r => setTimeout(r, 1500));
+      return read(f);
+    }) as typeof read;
+  });
+  await start(page);
+  await addAccount(page, 'Bank', '100');
+  const d = await newTx(page);
+  await d.getByLabel('Amount').fill('5');
+  await d.getByLabel('Description').fill('Lunch');
+  await d.getByRole('button', { name: 'More details' }).click();
+  await d.getByLabel(CHOOSE).setInputFiles({ name: 'r.png', mimeType: 'image/png', buffer: Buffer.from('png') });
+  await expect(d.getByText('Reading the file…')).toBeVisible();
+  await expect(d.getByRole('button', { name: 'Add transaction' })).toBeDisabled();
+  await saveTx(page); // presses as soon as it can
+  await open(page, 'transactions');
+  await page.getByRole('button', { name: /Lunch/ }).click();
+  await expect(dlg(page).getByRole('button', { name: 'Download receipt' })).toBeVisible();
+});
 test('receipt: a photo is cropped, turned and made smaller', async ({ page }) => {
   await start(page);
   await addAccount(page, 'Bank', '100');

@@ -179,15 +179,20 @@ function Preview({ file }: { file: Blob & { name?: string } }) {
 }
 /**
  * The receipt field. `saved` is the receipt the transaction already has, `file` a new one that is not saved yet.
+ * `reading` is true while a chosen file is being read. Saving must wait for that, or the receipt would be left out.
  */
 export function ReceiptField({
   saved,
   file,
+  reading,
+  onReading,
   onFile,
   onRemove,
 }: {
   saved?: ID;
   file: File | null;
+  reading: boolean;
+  onReading: (now: boolean) => void;
   onFile: (f: File | null) => void;
   onRemove: () => void;
 }) {
@@ -199,7 +204,9 @@ export function ReceiptField({
     input.value = ''; // so that choosing the same file again also counts
     if (!f) return;
     if (f.type.startsWith('image/')) {
+      onReading(true);
       const img = await createImageBitmap(f).catch(() => null);
+      onReading(false);
       if (img) return setPhoto({ img, name: f.name });
     }
     // Not a picture this browser can draw, such as a PDF: kept as it is.
@@ -215,6 +222,7 @@ export function ReceiptField({
   return (
     <div className="field receipt-field" role="group" aria-label="Receipt">
       <span>Receipt</span>
+      {reading && <small role="status">Reading the file…</small>}
       {file ? (
         <>
           <Preview file={file} />

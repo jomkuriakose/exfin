@@ -11,6 +11,11 @@ Built, but switched off on the published site until R2 file storage is turned on
 **Changed**
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
+## Next: receipts
+
+**Fixed**
+- A receipt could be left out without a word, if you saved the transaction in the moment ExFin was still reading the picture. Saving now waits for it.
+
 ## 23 December 2026: a calendar, notifications and reminders
 
 **Added**

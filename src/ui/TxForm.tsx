@@ -125,7 +125,8 @@ export function TxForm({
   const [action, setAction] = useState(src?.action ?? 'buy');
   const [gst, setGst] = useState<Gst | undefined>(src?.gst);
   const [file, setFile] = useState<File | null>(null),
-    [attachmentId, setAttachment] = useState(src?.attachmentId);
+    [attachmentId, setAttachment] = useState(src?.attachmentId),
+    [reading, setReading] = useState(false); // a chosen receipt
   const [freq, setFreq] = useState<Freq | ''>(recurring?.freq ?? ''),
     [until, setUntil] = useState(recurring?.until ?? ''),
     [autoAdd, setAuto] = useState(recurring?.autoAdd ?? true);
@@ -244,7 +245,7 @@ export function TxForm({
   };
   const save = async () => {
     setTried(true);
-    if (!ok || busy) {
+    if (!ok || busy || reading) {
       if (errors.url) setMore(true);
       return;
     }
@@ -601,11 +602,18 @@ export function TxForm({
             {(d.settings.gst || gst) && canGst(type) && (
               <GstFields gst={gst} set={setGst} sale={type === 'income'} total={total} cur={cur} />
             )}
-            <ReceiptField saved={attachmentId} file={file} onFile={setFile} onRemove={() => setAttachment(undefined)} />
+            <ReceiptField
+              saved={attachmentId}
+              file={file}
+              reading={reading}
+              onReading={setReading}
+              onFile={setFile}
+              onRemove={() => setAttachment(undefined)}
+            />
           </>
         )}
         <div className="actions sticky">
-          <button className="primary" disabled={busy}>
+          <button className="primary" disabled={busy || reading}>
             {tx || recurring ? 'Save changes' : 'Add transaction'}
           </button>
           {tx && (
