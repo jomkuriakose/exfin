@@ -119,20 +119,20 @@ Last full run: 23 December 2026, on version 1.1.0 with everything in the [change
 | Unit tests | 187 | 0 | 0 |
 | Chrome at desktop, Android and iPhone size, and Safari's engine | 289 | 7 | 0 |
 | Android 16 emulator, real Chrome 134 | 65 | 9 | 0 |
+| iPhone 17 simulator (iOS 27.3), real Safari | 70 | 5 | 0 |
 
 On the Android emulator, 63 passed in one run and two failed: one while the new phone was busy, one because Google Play services was updating and closed Chrome. Both passed when they were run again.
 
-Older run, before one-button Google Drive backup, **so without the features of version 1.1.0**:
+An earlier iPhone run found a fault: Back sometimes went one page too far after a form had opened another page. It is fixed, and the test for it then passed 24 times out of 24. The Android run is from just before that fix.
 
-| Where | Passed | Skipped | Failed |
-|---|---|---|---|
-| iPhone 17 simulator (iOS 27.2), real Safari | 53 | 5 | 0 |
+**One failure without an explanation:** in the full run before the latest one, the test "when Google ends the access, ExFin says so and connects again" (`android`) did not see its message within 6 seconds. It then passed 92 times in repeats and in the next full run, with the message after 3 to 4 seconds each time that was measured. If it fails again, look at the automatic backup check in `src/App.tsx`.
 
-The iPhone run uses a temporary tool that is not part of this project, so it cannot be repeated with a command from here.
+The iPhone run uses a temporary tool that is not part of this project, so it cannot be repeated with a command from here. It taps by script, not with a finger.
 
 **Why tests are skipped:** each needs something that browser doesn't have, such as a simulated fingerprint reader, a phone menu, or a second separate browser.
 
 **By hand, with real taps:**
+- iPhone simulator, on 23 December, version 1.1.0: setting up, the Your data page, adding an account, and an expense with a photo from the gallery, cropped by dragging a corner.
 - Android emulator, on 14 December at `802664d`: installed from Chrome with its icon, updated, used in flight mode, restarted, all pages opened, Back button.
 - The published site on the Android emulator, on 14 December, without signing in: 38 browser tests passed in real Chrome and 5 were skipped. The update test failed because it edits a file on this computer, so it cannot apply there. One other failed once through a fault in the test, since fixed. By hand in the installed app: adding an expense, the question before discarding, restarting in flight mode, and reaching Google's page for login and for Drive.
 - iPhone simulator, on 14 December: ExFin added to the Home Screen with its icon, typing, the question before discarding, signing in with the stand-in for Google, updating, and opening with the server off. This found two faults, both fixed: see the [change log](../CHANGELOG.md).
