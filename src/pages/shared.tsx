@@ -32,7 +32,8 @@ import {
 import { PersonPicker } from '../ui/SplitEditor';
 import { put, update, remove, uid } from '../data/store';
 import { ensurePerson } from '../data/actions';
-import { TxList, useAct } from '../ui/TxList';
+import { useAct } from '../ui/act';
+import { TxList } from '../ui/TxList';
 import { Connection, Deleted } from '../ui/Friends';
 import { leaveGroup } from '../sync/share';
 import { syncNow } from '../sync/engine';

@@ -7,6 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 /** Host settings, not app files. Hosts do not serve _headers, and one missing file would stop the whole offline install. */
 const NOT_CACHED = ['_headers', '_routes.json', '404.html', '.DS_Store'];
 /** ignoreVary matters: hosts that send "Vary: Origin" would otherwise miss the cache for module scripts.
+ *  Files in assets/ have a name made from their contents, so those that the page has just loaded are not loaded again.
  *  Emits sw.js with the list of files this build needs, so the installed app opens offline. */
 const serviceWorker = () => ({
   name: 'exfin-sw',
@@ -30,7 +31,7 @@ const serviceWorker = () => ({
       fileName: 'sw.js',
       source: `
 const CACHE = 'exfin-${version}', FILES = ${JSON.stringify(files)};
-self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))));
+self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, f.startsWith('assets/') ? {} : { cache: 'reload' }))))));
 self.addEventListener('message', e => { if (e.data === 'update') self.skipWaiting(); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('exfin-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

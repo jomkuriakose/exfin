@@ -11,7 +11,7 @@ import { Card, Confirm, Empty, fail, go, Money, Page, Sheet, toast, useData, Ste
 import { TxForm, TYPE_LABEL } from '../ui/TxForm';
 import { remove } from '../data/store';
 import { postOccurrence } from '../data/actions';
-import { useAct } from '../ui/TxList';
+import { useAct } from '../ui/act';
 
 /** The Repeating page. */
 export function RecurringPage() {

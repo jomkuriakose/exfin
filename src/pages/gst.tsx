@@ -9,7 +9,7 @@ import { toCSV } from '../lib/importers';
 import { digits, fmt } from '../lib/money';
 import { missingRates } from '../lib/ledger';
 import { Card, download, Empty, Page, Seg, Stepper, useData } from '../ui/common';
-import { useAct } from '../ui/TxList';
+import { useAct } from '../ui/act';
 
 type Kind = 'month' | 'quarter' | 'year';
 const FULL = { day: 'numeric', month: 'short', year: 'numeric' } as const;

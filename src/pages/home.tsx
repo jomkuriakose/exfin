@@ -12,7 +12,8 @@ import { addDays, fmtDate, periodRange, today } from '../lib/dates';
 import { Card, Empty, go, Icon, Money, Page, useData } from '../ui/common';
 import { Bars, LineChart, Meter } from '../ui/charts';
 import { TYPE_LABEL } from '../ui/TxForm';
-import { TxList, useAct } from '../ui/TxList';
+import { useAct } from '../ui/act';
+import { TxList } from '../ui/TxList';
 import { ToCheck } from '../ui/Friends';
 
 /** What the buttons under the net worth add. */

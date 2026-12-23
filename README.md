@@ -197,6 +197,7 @@ src/
   main.tsx            Start-up; takes the Google Drive sign-in reply out of the address first
   Root.tsx            Opens the encrypted storage, lock screen, locks again after time away
   App.tsx             Navigation, first screen, automatic backup, update notice
+  screens.ts          All other screens and the forms, which the build puts in a second file
   styles.css          All styling, light and dark
   crypto/             All encryption. Imports nothing from the rest of the app
     box.ts            Keys, encrypt, decrypt, key pairs
@@ -497,6 +498,8 @@ This happens by itself the first time the new version opens. ExFin encrypts a co
 
 ### Offline use and updates
 
+The app comes in two files. `index` has what the first screen needs, and `screens` (`src/screens.ts`) has everything else. `ui/screens.ts` starts loading the second as soon as ExFin opens, all at once, so changing screens never waits and an update can't take away a screen that an open page still needs. Import a page or form only from `screens.ts` or another screen: one import of it in `App.tsx`, other than a type, moves it back into the first file.
+
 The build creates `sw.js`, which saves every app file on first visit. ExFin then opens without a connection. A new version waits until the person taps **Update**. ExFin looks for one when it opens and each time it comes back to the front. An iPhone can switch to a new version by itself before ExFin's page has started. So ExFin also compares the file it is running with the one saved for next time, and shows **Update** if they differ.
 
 ### Browser security rules
@@ -511,7 +514,7 @@ The build creates `sw.js`, which saves every app file on first visit. ExFin then
 
 1. Put the calculation in `lib/`, with a unit test.
 2. Save through `change` in `data/store.ts`. Encryption, sync and keeping other tabs in step are then taken care of.
-3. Add the screen in `pages/`, and its route and menu entry in `App.tsx`.
+3. Add the screen in `pages/`, list it in `screens.ts`, and add its route and menu entry in `App.tsx`.
 4. A new kind of record also goes into `lib/types.ts`, `TABLES` in `data/store.ts`, and `data/check.ts`, or restores will leave it out.
 5. Describe what you add with a comment in the style of Doxygen: `/** What it does. @param ... @returns ... */`, with an `@module` comment at the top of a new file. `npm run docs:check` fails if something exported has none.
 6. If friends should see a new field of a bill, add it in `lib/sharing.ts`: what is sent, how it is merged, and how it is checked. Anything not listed there stays private.
@@ -544,7 +547,7 @@ npm run check
 
 This runs formatting, type checks and the 190 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
 
-On 23 December 2026 all 190 unit tests and 293 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 23 December 2026 all 190 unit tests and 301 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 

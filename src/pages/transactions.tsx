@@ -23,7 +23,8 @@ import {
 } from '../ui/common';
 import { TYPE_LABEL } from '../ui/TxForm';
 import { put, remove } from '../data/store';
-import { TxList, useAct } from '../ui/TxList';
+import { useAct } from '../ui/act';
+import { TxList } from '../ui/TxList';
 
 /** The Transactions page. */
 export function Transactions() {

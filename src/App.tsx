@@ -9,38 +9,16 @@ import { cleanReceipts, postDue } from './data/actions';
 import { change, DEFAULT_SETTINGS, getData, local, refresh, uid, useStore } from './data/store';
 import * as drive from './backup/drive';
 import { NeedWords } from './backup/file';
-import { count, DataCtx, fail, Field, go, Icon, Page, toast, Toasts, useRoute, IOS } from './ui/common';
-import { ActCtx } from './ui/TxList';
-import { BulkForm, TxForm, type TxPreset } from './ui/TxForm';
+import { count, DataCtx, fail, Field, go, Icon, Page, Splash, toast, Toasts, useRoute, IOS } from './ui/common';
+import { ActCtx } from './ui/act';
+import { useScreens } from './ui/screens';
+import type { TxPreset } from './ui/TxForm';
 import { startSync, syncNow, useSync } from './sync/engine';
 import { network, setNetwork } from './data/network';
 import { showsAll, showsPage } from './lib/features';
 import { useUpdate } from './ui/update';
 import { Offline, signInWithGoogle, whoAmI } from './sync/api';
-import { AccountPage, Fetching } from './pages/account';
-import { JoinPage } from './ui/Friends';
 import { secretIn } from './sync/share';
-import { AboutPage } from './pages/about';
-import { AdminPage } from './pages/admin';
-import { Accounts } from './pages/accounts';
-import { BackupPage } from './pages/backup';
-import { Budgets } from './pages/budgets';
-import { HelpPage } from './pages/help';
-import { Forecast } from './pages/forecast';
-import { GstPage } from './pages/gst';
-import { Home } from './pages/home';
-import { ImportPage } from './pages/import';
-import { Insights } from './pages/insights';
-import { Investments } from './pages/investments';
-import { PrivacyPage } from './pages/privacy';
-import { RecurringPage } from './pages/recurring';
-import { Retirement } from './pages/retirement';
-import { Rules } from './pages/rules';
-import { SecurityPage } from './pages/security';
-import { SettingsPage } from './pages/settings';
-import { SharedPage } from './pages/shared';
-import { Tags } from './pages/tags';
-import { Transactions } from './pages/transactions';
 
 /** Pages with their own button in the phone's bottom bar. More lists all the others. */
 const TABS = ['home', 'transactions', 'shared'];
@@ -80,7 +58,10 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
     [bulk, setBulk] = useState(false),
     [due, setDue] = useState(false);
   const [install, setInstall] = useState<any>(null),
-    update = useUpdate();
+    update = useUpdate(),
+    screens = useScreens(),
+    S = screens === 'failed' ? null : screens,
+    loading = screens === 'failed' ? <NotLoaded /> : <Splash />;
   const act = useMemo(
     () => ({
       add: (preset?: TxPreset) => setForm({ preset }),
@@ -166,14 +147,16 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
     return (
       <>
         {data.device.account || (data.device.expired && data.device.wordsSaved) ? (
-          <Fetching />
+          S ? (
+            <S.Fetching />
+          ) : (
+            loading
+          )
         ) : page === 'account' ? (
-          <main className="welcome">
-            <AccountPage />
-          </main>
+          <main className="welcome">{S ? <S.AccountPage /> : loading}</main>
         ) : page === 'about' || page === 'privacy' || page === 'help' ? (
           <main className="welcome wide">
-            {page === 'about' ? <AboutPage /> : page === 'help' ? <HelpPage /> : <PrivacyPage />}
+            {!S ? loading : page === 'about' ? <S.AboutPage /> : page === 'help' ? <S.HelpPage /> : <S.PrivacyPage />}
             <a className="button" href="#/home">
               Back
             </a>
@@ -186,62 +169,64 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
     );
   const key = `${page}/${id ?? ''}?${query}`,
     menu = NAV.filter(([k]) => showsPage(data.settings, k));
-  const body = {
-    home: <Home />,
-    transactions: <Transactions key={key} />,
-    accounts: <Accounts key={key} />,
-    shared: <SharedPage key={key} />,
-    budgets: <Budgets />,
-    gst: <GstPage />,
-    admin: <AdminPage />,
-    insights: <Insights key={key} />,
-    recurring: <RecurringPage />,
-    forecast: <Forecast />,
-    investments: <Investments />,
-    retirement: <Retirement />,
-    rules: <Rules key={key} />,
-    tags: <Tags />,
-    import: <ImportPage />,
-    backup: <BackupPage />,
-    security: <SecurityPage />,
-    account: <AccountPage />,
-    about: <AboutPage />,
-    help: <HelpPage />,
-    privacy: <PrivacyPage />,
-    join: <JoinPage />,
-    settings: (
-      <SettingsPage
-        update={update}
-        install={
-          install &&
-          (() => {
-            install.prompt();
-            setInstall(null);
-          })
-        }
-      />
-    ),
-    more: (
-      <Page title="More">
-        <div className="morelist">
-          {menu
-            .filter(([k]) => !TABS.includes(k))
-            .map(([k, l, i]) => (
-              <button key={k} onClick={() => go(k)}>
-                <Icon n={i} />
-                {l}
-              </button>
-            ))}
-        </div>
-        {!showsAll(data.settings) && (
-          <div className="row wrap">
-            <span className="muted">Forecast, investments, retirement and rules are hidden.</span>
-            <button onClick={() => go('settings')}>Show everything</button>
+  const body =
+    S &&
+    ({
+      home: <S.Home />,
+      transactions: <S.Transactions key={key} />,
+      accounts: <S.Accounts key={key} />,
+      shared: <S.SharedPage key={key} />,
+      budgets: <S.Budgets />,
+      gst: <S.GstPage />,
+      admin: <S.AdminPage />,
+      insights: <S.Insights key={key} />,
+      recurring: <S.RecurringPage />,
+      forecast: <S.Forecast />,
+      investments: <S.Investments />,
+      retirement: <S.Retirement />,
+      rules: <S.Rules key={key} />,
+      tags: <S.Tags />,
+      import: <S.ImportPage />,
+      backup: <S.BackupPage />,
+      security: <S.SecurityPage />,
+      account: <S.AccountPage />,
+      about: <S.AboutPage />,
+      help: <S.HelpPage />,
+      privacy: <S.PrivacyPage />,
+      join: <S.JoinPage />,
+      settings: (
+        <S.SettingsPage
+          update={update}
+          install={
+            install &&
+            (() => {
+              install.prompt();
+              setInstall(null);
+            })
+          }
+        />
+      ),
+      more: (
+        <Page title="More">
+          <div className="morelist">
+            {menu
+              .filter(([k]) => !TABS.includes(k))
+              .map(([k, l, i]) => (
+                <button key={k} onClick={() => go(k)}>
+                  <Icon n={i} />
+                  {l}
+                </button>
+              ))}
           </div>
-        )}
-      </Page>
-    ),
-  }[page] ?? <Home />;
+          {!showsAll(data.settings) && (
+            <div className="row wrap">
+              <span className="muted">Forecast, investments, retirement and rules are hidden.</span>
+              <button onClick={() => go('settings')}>Show everything</button>
+            </div>
+          )}
+        </Page>
+      ),
+    }[page] ?? <S.Home />);
   const inMore = !['home', 'transactions', 'shared'].includes(page);
   return (
     <DataCtx.Provider value={data}>
@@ -345,7 +330,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
               </button>
             </div>
           )}
-          {body}
+          {body ?? loading}
         </main>
         <nav className="tabs" aria-label="Main">
           {(
@@ -371,13 +356,20 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
             More
           </a>
         </nav>
-        {form && <TxForm tx={form.tx} preset={form.preset} onClose={() => setForm(null)} />}
-        {bulk && <BulkForm onClose={() => setBulk(false)} />}
+        {S && form && <S.TxForm tx={form.tx} preset={form.preset} onClose={() => setForm(null)} />}
+        {S && bulk && <S.BulkForm onClose={() => setBulk(false)} />}
         <Toasts />
       </ActCtx.Provider>
     </DataCtx.Provider>
   );
 }
+/** The connection dropped between the first screen and the others. */
+const NotLoaded = () => (
+  <div className="empty" role="alert">
+    <p>ExFin could not load completely. Check your connection. Your data is not affected.</p>
+    <button onClick={() => location.reload()}>Try again</button>
+  </div>
+);
 /** On Home: this device is not in step with the others now, and what is waiting. */
 function OfflineNote() {
   const s = useSync(),

@@ -2,25 +2,14 @@
  * Lists of transactions, and the actions every page can start.
  * @module
  */
-import { createContext, useContext, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ME, type AccountType, type ID, type Tx } from '../lib/types';
 import { fmt } from '../lib/money';
 import { accountDelta, myExpense, owedToMe, tagPath } from '../lib/ledger';
 import { fmtDate, parse, today } from '../lib/dates';
+import { useAct } from './act';
 import { Money, personName, useData } from './common';
-import { TYPE_LABEL, type TxPreset } from './TxForm';
-
-/** Opens the forms. Provided by App. */
-export const ActCtx = createContext<{
-  /** Opens the form for a new transaction. */
-  add: (p?: TxPreset) => void;
-  /** Opens a transaction to change it. */
-  edit: (t: Tx) => void;
-  /** Opens the form for several at once. */
-  bulk: () => void;
-}>(null!);
-/** The actions from {@link ActCtx}. */
-export const useAct = () => useContext(ActCtx);
+import { TYPE_LABEL } from './TxForm';
 
 /** The names of the kinds of account. */
 export const ACCOUNT_TYPES: Record<AccountType, string> = {

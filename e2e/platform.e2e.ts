@@ -324,6 +324,42 @@ test('your data: says where everything is, before and after setting up', async (
     await open(page, 'privacy');
   }
 });
+test.describe('while the other screens are still loading', () => {
+  // Without the part that keeps ExFin for offline use, because it would load the file too. Private windows can refuse it as well.
+  test.beforeEach(({ page }) =>
+    page.addInitScript(() => {
+      ServiceWorkerContainer.prototype.register = () => Promise.reject(new Error('refused'));
+    }),
+  );
+  const file = '**/assets/screens-*.js';
+  test('the first screen works before they arrive', async ({ page }) => {
+    let send = () => {};
+    const held = new Promise<void>(f => (send = f));
+    await page.route(file, async r => {
+      await held;
+      await r.continue();
+    });
+    await page.goto('/', { waitUntil: 'commit' }); // Safari's "loaded" also waits for this file
+    await page.getByLabel('Main currency').selectOption('GBP');
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await page.getByRole('button', { name: 'Add transaction' }).filter({ visible: true }).click();
+    await expect(page.getByText('Opening ExFin…')).toBeVisible();
+    send();
+    await expect(dlg(page).getByLabel('Amount')).toBeVisible(); // what was pressed too early still happens
+    await expect(page.getByText('Opening ExFin…')).toHaveCount(0);
+  });
+  test('says so when they do not arrive, and keeps what was done', async ({ page }) => {
+    await page.route(file, r => r.fulfill({ status: 503, contentType: 'text/plain', body: 'x' }));
+    await page.goto('/');
+    await page.getByLabel('Main currency').selectOption('GBP');
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await expect(page.getByText('ExFin could not load completely.')).toBeVisible();
+    await page.unroute(file);
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await addAccount(page, 'Bank', '42');
+    await expect(page.locator('main')).toContainText('£42.00');
+  });
+});
 test('help: opens before setting up, finds topics, and leads to the pages', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('link', { name: 'How it works' }).click();

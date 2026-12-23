@@ -26,7 +26,8 @@ import {
 } from '../ui/common';
 import { Num } from '../ui/SplitEditor';
 import { put, update, change, uid } from '../data/store';
-import { TxList, useAct, ACCOUNT_TYPES } from '../ui/TxList';
+import { useAct } from '../ui/act';
+import { TxList, ACCOUNT_TYPES } from '../ui/TxList';
 
 /** The Accounts page. */
 export function Accounts() {
