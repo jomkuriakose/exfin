@@ -1,6 +1,19 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Browser, Page } from '@playwright/test';
-import { addAccount, dlg, expect, fakeGoogle, newTx, noDrive, open, saveTx, start, takeWords, test } from './helpers';
+import {
+  addAccount,
+  dlg,
+  expect,
+  fakeGoogle,
+  newTx,
+  noDrive,
+  open,
+  pressSync,
+  saveTx,
+  start,
+  takeWords,
+  test,
+} from './helpers';
 
 /** ExFin with its server and a stand-in for Google (e2e/local.mjs). */
 const SITE = 'http://localhost:5197';
@@ -61,7 +74,7 @@ test('login: two devices stay in step', async ({ page, browser }) => {
   await saveTx(other);
   await other.waitForTimeout(2500); // sends by itself, a moment after the change
   await open(page, 'account');
-  await page.getByRole('button', { name: 'Sync now' }).click();
+  await pressSync(page);
   await open(page, 'transactions');
   await expect(page.locator('main')).toContainText('Lunch');
 
@@ -73,7 +86,7 @@ test('login: two devices stay in step', async ({ page, browser }) => {
   await page.context().setOffline(false);
   await expect(page.getByText(/Up to date/)).toBeVisible();
   await open(other, 'account');
-  await other.getByRole('button', { name: 'Sync now' }).click();
+  await pressSync(other);
   await open(other, 'accounts');
   await expect(other.locator('main')).toContainText('Cash');
 
@@ -167,7 +180,7 @@ test('login: working offline by choice, then only on request, then by itself aga
     },
     fetchOther = async () => {
       await open(other, 'account');
-      await other.getByRole('button', { name: 'Sync now' }).click();
+      await pressSync(other);
       await expect(other.getByText(/^Up to date/)).toBeVisible();
       await open(other, 'transactions');
     };
@@ -196,7 +209,7 @@ test('login: working offline by choice, then only on request, then by itself aga
   await spend('By hand');
   await open(page, 'account');
   await expect(page.getByText('1 change not sent yet.')).toBeVisible();
-  await page.getByRole('button', { name: 'Sync now' }).click();
+  await pressSync(page);
   await expect(page.getByText(/^Up to date/)).toBeVisible();
   await fetchOther();
   await expect(other.getByText('By hand')).toBeVisible();
@@ -324,7 +337,7 @@ test.describe('Google Drive after signing in', () => {
     await expect.poll(() => files.length).toBe(1);
     await page.getByLabel('Back up automatically').selectOption('weekly');
     await open(page, 'account');
-    await page.getByRole('button', { name: 'Sync now' }).click();
+    await pressSync(page);
     await expect(page.getByText(/Up to date/)).toBeVisible();
 
     const other = await another(browser);
@@ -349,9 +362,9 @@ test.describe('Google Drive after signing in', () => {
     await other.getByRole('button', { name: 'Disconnect' }).click();
     await expect(other.getByRole('button', { name: 'Connect Google Drive' })).toBeVisible();
     await open(other, 'account');
-    await other.getByRole('button', { name: 'Sync now' }).click();
+    await pressSync(other);
     await expect(other.getByText(/Up to date/)).toBeVisible();
-    await page.getByRole('button', { name: 'Sync now' }).click();
+    await pressSync(page);
     await open(page, 'backup');
     await expect(page.getByRole('button', { name: 'Connect Google Drive' })).toBeVisible();
     await other.context().close();
@@ -458,7 +471,7 @@ test('admin: figures without names, closing the server, pausing an account @alon
     // Everything on the device goes on, and the change waits.
     await addAccount(page, 'Cash', '5');
     await open(page, 'account');
-    await page.getByRole('button', { name: 'Sync now' }).click();
+    await pressSync(page);
     await expect(page.getByText(/server is being worked on\. Back at 6 pm\./)).toBeVisible();
     const guest = await another(browser);
     await guest.goto(`${SITE}/#/account`);
@@ -468,18 +481,18 @@ test('admin: figures without names, closing the server, pausing an account @alon
     await boss.getByRole('button', { name: 'Open the server' }).click();
   }
   await expect(boss.getByText('The server is open.').first()).toBeVisible();
-  await page.getByRole('button', { name: 'Sync now' }).click();
+  await pressSync(page);
   await expect(page.getByText(/Up to date/)).toBeVisible();
 
   const row = boss.getByRole('listitem').filter({ hasText: number });
   await row.getByRole('button', { name: 'Pause' }).click();
   await dlg(boss).getByRole('button', { name: 'Pause account' }).click();
   await expect(row).toContainText('(paused)');
-  await page.getByRole('button', { name: 'Sync now' }).click();
+  await pressSync(page);
   await expect(page.getByText(/This account was paused/)).toBeVisible();
   await row.getByRole('button', { name: 'Resume' }).click();
   await expect(row).not.toContainText('(paused)');
-  await page.getByRole('button', { name: 'Sync now' }).click();
+  await pressSync(page);
   await expect(page.getByText(/Up to date/)).toBeVisible();
   await boss.context().close();
 });

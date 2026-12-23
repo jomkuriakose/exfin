@@ -31,6 +31,7 @@ Built, but switched off on the published site until R2 file storage is turned on
 - The bars on the Budgets page fill the whole card. They were squeezed into its middle.
 - On wide screens the last two dates under a chart no longer overlap.
 - Boxes on the FIRE and Retirement pages stand in line, also when a label takes two lines.
+- Sync now could miss a press made just after the Account page opened, because a line above it appeared a moment later and moved it.
 - On small phones, the Tags box of a rule has room to type, and no choice of a transaction's type is cut off.
 
 ## 23 December 2026: FIRE, and Share backup
