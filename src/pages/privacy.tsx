@@ -64,7 +64,7 @@ export function PrivacyPage() {
             }
           >
             In the browser’s own storage, encrypted. Only this browser on this device can open it. App lock adds a
-            passphrase.
+            passphrase. The design and colours you chose are kept as they are, for the lock screen.
           </Place>
           <Place
             name="ExFin’s server"

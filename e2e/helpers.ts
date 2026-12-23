@@ -340,6 +340,7 @@ export const onDisk = (p: Page) =>
   });
 export const PAGES = [
   'home',
+  'look',
   'transactions',
   'accounts',
   'accounts/a1',

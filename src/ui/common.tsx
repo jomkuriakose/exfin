@@ -19,6 +19,7 @@ import { digits, fmt, parseAmount, toInput } from '../lib/money';
 import { tagPath } from '../lib/ledger';
 import { ensureTag, normalTag as normal } from '../data/actions';
 import { dialogOpened, go } from './history';
+import { COIN, SLICE } from './look';
 
 /** All data, for the screens. Provided by App. */
 export const DataCtx = createContext<Data>(null!);
@@ -372,10 +373,24 @@ export const Card = ({
     {children}
   </section>
 );
+/** The logo, in the colours in use. In dark, coin and slice change places. */
+export const Logo = ({ size, busy, label }: { size: number; busy?: boolean; label?: string }) => (
+  <svg
+    className={busy ? 'logo busy' : 'logo'}
+    width={size}
+    height={size}
+    viewBox="0 0 512 512"
+    {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
+  >
+    <rect width="512" height="512" />
+    <path d={COIN} />
+    <path d={SLICE} />
+  </svg>
+);
 /** Shown while ExFin opens. index.html holds the same, for the time before this code has loaded. */
 export const Splash = () => (
   <div className="splash" role="status">
-    <img src="./icon.svg" alt="" width="72" height="72" />
+    <Logo size={72} />
     <p>Opening ExFin…</p>
   </div>
 );

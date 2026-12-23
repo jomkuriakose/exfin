@@ -4,7 +4,7 @@
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { lockState, setPassphrase, turnOffLock, unlock, WrongLock, type Proof } from '../data/vault';
-import { Field } from './common';
+import { Logo, Field } from './common';
 
 /** The shortest passphrase allowed. */
 export const MIN_PASS = 8;
@@ -95,7 +95,7 @@ export function LockScreen({ onOpen }: { onOpen: () => void }) {
   };
   return (
     <main className="welcome">
-      <img src="./icon.svg" alt="" width="64" height="64" />
+      <Logo size={64} />
       <h1>{forgot ? 'Choose a new passphrase' : 'ExFin is locked'}</h1>
       <div className="card">
         {forgot ? (

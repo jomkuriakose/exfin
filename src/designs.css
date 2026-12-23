@@ -1,0 +1,1133 @@
+/* The designs to choose from, and the page where they are chosen. Loaded with the screens, not before the first one.
+   Each design first sets the variables of styles.css, which the small pictures (.mini) use too, and then the rest.
+   Colours that a person can choose come only from --deep, --beside, --accent-dark and --third: see lib/looks.ts. */
+
+/* ---------- Choosing ---------- */
+.designs,
+.book {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+}
+.designs label,
+.book label {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  cursor: pointer;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: min(var(--r), 16px);
+  min-width: 0;
+}
+.designs label:has(:checked),
+.book label:has(:checked) {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+.design-name {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 32px;
+}
+.designs small:last-child {
+  color: var(--ink);
+}
+.book {
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+}
+.book label {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 150px;
+}
+.book .swatch {
+  display: flex;
+}
+.book .swatch i {
+  flex: 1;
+  height: 48px;
+}
+.colours small {
+  display: block;
+}
+.mini {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+  align-items: center;
+  height: 112px;
+  padding: 8px 12px;
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  background: var(--bg);
+  --accent: light-dark(var(--deep), var(--accent-dark));
+  --accent-wash: color-mix(in srgb, var(--accent) 16%, var(--surface));
+}
+.mini b {
+  font: 700 1.1rem/1 var(--head);
+}
+.mini-main,
+.mini-card {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  border-radius: calc(var(--r) * 0.6);
+  border: calc(var(--edge) * 0.7) solid var(--line);
+  box-shadow: var(--lift);
+  background: var(--surface);
+}
+.mini-main {
+  background: var(--deep);
+}
+.mini i {
+  height: 5px;
+  border-radius: 9px;
+  background: var(--strong);
+}
+.mini-main i {
+  width: 50%;
+  height: 7px;
+  background: var(--beside);
+}
+.mini i + i {
+  width: 60%;
+}
+.mini-button {
+  grid-column: 3;
+  grid-row: 1;
+  height: 18px;
+  border-radius: var(--r-button);
+  background: var(--accent);
+}
+.found {
+  max-height: 46vh;
+  overflow: auto;
+}
+.found li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: min(var(--r-button), 12px);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.found svg {
+  flex: none;
+}
+.found [aria-selected='true'] {
+  background: var(--accent-wash);
+}
+
+/* ---------- ExFin: only for the small picture, the rest is in styles.css ---------- */
+.mini[data-design='exfin'] {
+  --bg: light-dark(#f4f6f5, #101413);
+  --surface: light-dark(#fff, #191f1d);
+  --ink: light-dark(#17201d, #edf2f0);
+  --line: light-dark(#dfe5e2, #2c3532);
+  --strong: light-dark(#b9c4bf, #4b5854);
+  --r: 12px;
+  --r-button: 9px;
+  --edge: 1px;
+  --lift: none;
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --head: var(--font);
+}
+
+/* ---------- Human Interface: glass, depth, soft movement ---------- */
+:is(:root, .mini)[data-design='apple'] {
+  --bg: light-dark(#f2f2f7, #000);
+  --surface: light-dark(#fff, #1c1c1e);
+  --raise: light-dark(#fff, #2c2c2e);
+  --ink: light-dark(#1c1c1e, #f5f5f7);
+  --muted: light-dark(#5c5c61, #aeaeb2);
+  --line: light-dark(#e3e3e8, #38383a);
+  --strong: light-dark(#b0b0b6, #636366);
+  --wash: light-dark(#ededf2, #2c2c2e);
+  --shadow: 0 12px 40px rgb(0 0 0 / 0.22);
+  --r: 22px;
+  --r-button: 14px;
+  --r-box: 12px;
+  --edge: 0px;
+  --lift: 0 1px 2px rgb(0 0 0 / 0.05);
+  --font: -apple-system, system-ui, 'SF Pro Text', 'Helvetica Neue', Roboto, sans-serif;
+  --head: var(--font);
+  --button: var(--wash);
+}
+[data-design='apple'] h1 {
+  font-size: 2.1rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+[data-design='apple'] .seg button[aria-pressed='true'] {
+  background: light-dark(#fff, #48484a);
+}
+[data-design='apple'] .side {
+  background: color-mix(in srgb, var(--surface) 75%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  backdrop-filter: saturate(180%) blur(24px);
+}
+[data-design='apple'] dialog.sheet {
+  border-radius: 28px;
+}
+
+/* ---------- Material: a tint of the chosen colour on every surface, round buttons ---------- */
+:is(:root, .mini)[data-design='material'] {
+  --bg: light-dark(color-mix(in srgb, var(--deep) 5%, #fff), color-mix(in srgb, var(--accent-dark) 5%, #111));
+  --surface: light-dark(color-mix(in srgb, var(--deep) 1%, #fff), color-mix(in srgb, var(--accent-dark) 8%, #171717));
+  --raise: light-dark(#fff, color-mix(in srgb, var(--accent-dark) 10%, #1e1e1e));
+  --ink: light-dark(#1d1b20, #e8e2ea);
+  --muted: light-dark(#4d4a53, #c6c0cb);
+  --line: light-dark(color-mix(in srgb, var(--deep) 16%, #fff), color-mix(in srgb, var(--accent-dark) 20%, #1a1a1a));
+  --strong: light-dark(#7b7780, #8f8a95);
+  --wash: light-dark(color-mix(in srgb, var(--deep) 8%, #fff), color-mix(in srgb, var(--accent-dark) 10%, #1a1a1a));
+  --shadow: 0 6px 24px rgb(0 0 0 / 0.3);
+  --r: 24px;
+  --r-button: 99px;
+  --r-box: 8px;
+  --edge: 0px;
+  --lift: 0 1px 2px rgb(0 0 0 / 0.2), 0 1px 4px 1px rgb(0 0 0 / 0.08);
+  --font: Roboto, 'Google Sans Text', system-ui, sans-serif;
+  --head: 'Google Sans', Roboto, system-ui, sans-serif;
+  --button: light-dark(var(--accent-wash), var(--wash));
+}
+[data-design='material'] :is(h1, .hero) {
+  font-weight: 450;
+  letter-spacing: 0;
+}
+[data-design='material'] h1 {
+  font-size: 1.9rem;
+}
+[data-design='material'] .quick button {
+  background: var(--accent-wash);
+  border-radius: 18px;
+}
+[data-design='material'] .side a {
+  border-radius: 99px;
+}
+[data-design='material'] .logo {
+  border-radius: 50%;
+}
+[data-design='material'] :is(.seg, .seg button) {
+  border-radius: 99px;
+}
+
+/* ---------- Fluent: light, compact, a tint of the background ---------- */
+:is(:root, .mini)[data-design='fluent'] {
+  --bg: light-dark(#f3f3f3, #1b1b1b);
+  --surface: light-dark(#fdfdfd, #272727);
+  --raise: light-dark(#fff, #2c2c2c);
+  --ink: light-dark(#1b1b1b, #fff);
+  --muted: light-dark(#5a5a5a, #c5c5c5);
+  --line: light-dark(#e2e2e2, #3a3a3a);
+  --strong: light-dark(#8a8a8a, #8f8f8f);
+  --wash: light-dark(#eeeeee, #303030);
+  --shadow: 0 8px 28px rgb(0 0 0 / 0.26);
+  --r: 8px;
+  --r-button: 4px;
+  --r-box: 4px;
+  --edge: 1px;
+  --lift: 0 2px 4px rgb(0 0 0 / 0.05);
+  --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --head: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+}
+:root[data-design='fluent'] {
+  font-size: 15px;
+}
+[data-design='fluent'] body {
+  background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 7%, var(--bg)), var(--bg) 45%) fixed;
+}
+[data-design='fluent'] h1 {
+  font-size: 1.75rem;
+  font-weight: 600;
+}
+[data-design='fluent'] .card {
+  gap: 10px;
+  padding: 14px;
+}
+[data-design='fluent'] :is(main, .cols) {
+  gap: 10px;
+}
+[data-design='fluent'] .side {
+  background: color-mix(in srgb, var(--surface) 45%, transparent);
+}
+[data-design='fluent'] .side a {
+  position: relative;
+  padding-block: 7px;
+  border-radius: 4px;
+}
+[data-design='fluent'] .side a[aria-current] {
+  background: var(--wash);
+}
+[data-design='fluent'] .side a[aria-current]::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 28%;
+  bottom: 28%;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+[data-design='fluent'] :is(input, select, textarea):not([type='checkbox'], [type='radio']) {
+  border-color: var(--line);
+  border-bottom-color: var(--strong);
+}
+
+/* ---------- Yaru and Vanilla: a dark side, warm buttons, small corners ---------- */
+:is(:root, .mini)[data-design='ubuntu'] {
+  --bg: light-dark(#f7f7f7, #1d1a1c);
+  --surface: light-dark(#fff, #272325);
+  --raise: light-dark(#fff, #2e292c);
+  --ink: light-dark(#111, #f7f7f7);
+  --muted: light-dark(#5a5a5a, #bdb6ba);
+  --line: light-dark(#d9d9d9, #3f393c);
+  --strong: light-dark(#8c8c8c, #857c81);
+  --wash: light-dark(#f0f0f0, #312b2e);
+  --shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+  --r: 6px;
+  --r-button: 4px;
+  --r-box: 4px;
+  --edge: 1px;
+  --lift: none;
+  --font: Ubuntu, 'Ubuntu Sans', Cantarell, system-ui, sans-serif;
+  --head: var(--font);
+}
+[data-design='ubuntu'] h1 {
+  font-size: 1.9rem;
+  font-weight: 300;
+}
+/* The side takes the main colour, and everything in it takes its colours from these. */
+[data-design='ubuntu'] .side {
+  --ink: #fff;
+  --muted: rgb(255 255 255 / 0.85);
+  --line: rgb(255 255 255 / 0.25);
+  --surface: var(--deep);
+  --wash: rgb(255 255 255 / 0.09);
+  --accent-wash: rgb(255 255 255 / 0.09);
+  --accent: var(--beside);
+  color: var(--ink);
+  border: 0;
+}
+[data-design='ubuntu'] .side a {
+  border-radius: 0;
+  margin-inline: -12px;
+  padding-inline: 21px;
+  border-left: 3px solid transparent;
+}
+[data-design='ubuntu'] .side a[aria-current] {
+  border-left-color: var(--beside);
+}
+
+/* One strong colour where something can be done: these designs use the light colour of the set, with black text. */
+:is(
+    [data-design='ubuntu'],
+    [data-design='rams'],
+    [data-design='industrial'],
+    [data-design='flat'],
+    [data-design='neo'],
+    [data-design='skeuo']
+  )
+  :is(button.primary, .fab, .fab:hover) {
+  background: var(--beside);
+  border-color: var(--beside);
+  color: #111;
+}
+
+/* ---------- Less, but better: grey, straight, one colour with a job ---------- */
+:is(:root, .mini)[data-design='rams'] {
+  --bg: light-dark(#efeee9, #141413);
+  --surface: light-dark(#f8f7f3, #1d1d1b);
+  --raise: light-dark(#fbfaf7, #272725);
+  --ink: light-dark(#1a1a18, #eeede8);
+  --muted: light-dark(#5a5954, #adaca5);
+  --line: light-dark(#d9d7cf, #34332f);
+  --strong: light-dark(#a3a198, #66645d);
+  --wash: light-dark(#e9e7e0, #282825);
+  --shadow: 0 4px 18px rgb(0 0 0 / 0.18);
+  --r: 3px;
+  --r-button: 3px;
+  --r-box: 3px;
+  --edge: 0px;
+  --lift: none;
+  --font: 'Akzidenz-Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --head: var(--font);
+  --button: var(--wash);
+}
+[data-design='rams'] :is(h1, h2, .hero, b, .brand) {
+  font-weight: 500;
+}
+[data-design='rams'] :is(h1, .hero) {
+  letter-spacing: -0.02em;
+}
+[data-design='rams'] .side {
+  background: none;
+  border: 0;
+}
+[data-design='rams'] .side a[aria-current] {
+  background: none;
+  font-weight: 700;
+}
+[data-design='rams'] .side a[aria-current]::after {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: light-dark(color-mix(in srgb, var(--beside) 80%, #a33), var(--beside));
+  margin-left: auto;
+}
+[data-design='rams'] .logo {
+  border-radius: 50%;
+}
+
+/* ---------- Industrial: a machine with screws, keys and a dotted display ---------- */
+:is(:root, .mini)[data-design='industrial'] {
+  --bg: light-dark(#dededb, #070707);
+  --surface: light-dark(#f1f1ee, #151515);
+  --raise: light-dark(#fafaf8, #212121);
+  --ink: light-dark(#111, #f1f1ee);
+  --muted: light-dark(#4c4c4a, #b0b0ac);
+  --line: light-dark(#bcbcb6, #3a3a38);
+  --strong: light-dark(#85857f, #72726d);
+  --wash: light-dark(#e4e4e0, #222);
+  --shadow: 0 10px 30px rgb(0 0 0 / 0.35);
+  --r: 14px;
+  --r-button: 8px;
+  --r-box: 6px;
+  --edge: 1px;
+  --lift: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 2px 0 rgb(0 0 0 / 0.18);
+  --font: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Roboto Mono', Menlo, Consolas, monospace;
+  --head: var(--font);
+}
+:root[data-design='industrial'] {
+  font-size: 15px;
+  letter-spacing: -0.03em;
+}
+[data-design='industrial'] :is(h1, h2, .brand) {
+  text-transform: uppercase;
+}
+[data-design='industrial'] h1 {
+  font-size: 1.45rem;
+}
+[data-design='industrial'] h2 {
+  font-size: 0.9rem;
+}
+[data-design='industrial'] .card {
+  --screw: radial-gradient(
+    circle,
+    transparent 0 1px,
+    var(--strong) 1px 1.6px,
+    var(--wash) 1.6px 3px,
+    var(--strong) 3px 3.8px,
+    transparent 4px
+  );
+  background-image: var(--screw), var(--screw), var(--screw), var(--screw);
+  background-size: 10px 10px;
+  background-repeat: no-repeat;
+  background-position:
+    5px 5px,
+    calc(100% - 5px) 5px,
+    5px calc(100% - 5px),
+    calc(100% - 5px) calc(100% - 5px);
+  padding: 22px 20px;
+}
+/* Letters made of dots. */
+[data-design='industrial'] :is(p.hero, .brand, h1) {
+  -webkit-mask: radial-gradient(circle, #000 1.15px, rgb(0 0 0 / 0.45) 1.5px) 0 0 / 3px 3px;
+  mask: radial-gradient(circle, #000 1.15px, rgb(0 0 0 / 0.45) 1.5px) 0 0 / 3px 3px;
+}
+[data-design='industrial'] p.hero {
+  font-size: 2.3rem;
+  font-weight: 700;
+}
+[data-design='industrial'] :is(.primary, .quick button, .actions > button, .page-head button:not(.icon, .link)) {
+  box-shadow:
+    inset 0 -4px 0 rgb(0 0 0 / 0.16),
+    0 2px 3px rgb(0 0 0 / 0.2);
+  padding-bottom: 11px;
+}
+[data-design='industrial'] :is(.primary, .quick button, .actions > button, .page-head button:not(.icon, .link)):active {
+  box-shadow: inset 0 2px 3px rgb(0 0 0 / 0.3);
+  translate: 0 2px;
+}
+[data-design='industrial'] .logo {
+  border-radius: 50%;
+}
+
+/* ---------- High craft: thin lines, small and quick, the keyboard first ---------- */
+:is(:root, .mini)[data-design='craft'] {
+  --bg: light-dark(#fbfbfc, #08090a);
+  --surface: light-dark(#fff, #0f1011);
+  --raise: light-dark(#fff, #191a1c);
+  --ink: light-dark(#16171a, #f3f4f6);
+  --muted: light-dark(#5c5f66, #9a9da6);
+  --line: light-dark(#e6e7ea, #232529);
+  --strong: light-dark(#c2c4c9, #4a4d55);
+  --wash: light-dark(#f3f3f5, #1a1b1e);
+  --shadow: 0 16px 50px rgb(0 0 0 / 0.35);
+  --r: 8px;
+  --r-button: 6px;
+  --r-box: 6px;
+  --edge: 1px;
+  --lift: none;
+  --font: Inter, 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --head: var(--font);
+}
+:root[data-design='craft'] {
+  font-size: 15px;
+}
+[data-design='craft'] h1 {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+[data-design='craft'] h2 {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+[data-design='craft'] .card {
+  padding: 14px 16px;
+}
+[data-design='craft'] :is(main, .cols) {
+  gap: 10px;
+}
+[data-design='craft'] .side {
+  background: var(--bg);
+}
+[data-design='craft'] .side a {
+  padding-block: 7px;
+}
+[data-design='craft'] .side a[aria-current] {
+  background: var(--wash);
+}
+[data-design='craft'] .find {
+  display: flex;
+  justify-content: space-between;
+  flex: none;
+  margin-bottom: 10px;
+  color: var(--muted);
+}
+
+/* ---------- Swiss: large type, thick rules, no boxes ---------- */
+:is(:root, .mini)[data-design='swiss'] {
+  --bg: light-dark(#fff, #101010);
+  --surface: light-dark(#fff, #101010);
+  --raise: light-dark(#fff, #242424);
+  --ink: light-dark(#111, #f5f5f5);
+  --muted: light-dark(#565656, #b5b5b5);
+  --line: light-dark(#d4d4d4, #3b3b3b);
+  --strong: light-dark(#8a8a8a, #7a7a7a);
+  --wash: light-dark(#f1f1f1, #232323);
+  --shadow: 0 6px 30px rgb(0 0 0 / 0.25);
+  --r: 0px;
+  --r-button: 0px;
+  --r-box: 0px;
+  --edge: 0px;
+  --lift: none;
+  --font: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --head: var(--font);
+  --button: var(--wash);
+}
+[data-design='swiss'] h1 {
+  font-size: clamp(2.2rem, 7vw, 4rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+[data-design='swiss'] .card:not(.hero-card) {
+  border-top: 3px solid var(--ink);
+  padding: 12px 0 20px;
+}
+[data-design='swiss'] .hero-card .tile {
+  background: none;
+  border-top: 1px solid #fff;
+  padding-inline: 0;
+}
+[data-design='swiss'] .hero {
+  font-size: clamp(2.1rem, 6vw, 3.6rem);
+  letter-spacing: -0.045em;
+}
+[data-design='swiss'] .quick button {
+  background: var(--wash);
+}
+[data-design='swiss'] .side {
+  border: 0;
+}
+[data-design='swiss'] .side a[aria-current] {
+  background: none;
+  font-weight: 700;
+}
+[data-design='swiss'] :is(.logo, .seg, .seg button, .chip) {
+  border-radius: 0;
+}
+@media (min-width: 1100px) {
+  /* The heading in a narrow column, what it is about in a wide one. */
+  [data-design='swiss'] main > .card:not(.hero-card):has(> .card-head) {
+    grid-template-columns: 200px minmax(0, 1fr);
+    column-gap: 40px;
+  }
+  [data-design='swiss'] main > .card:not(.hero-card) > .card-head {
+    grid-area: 1 / 1;
+    display: grid;
+    align-content: start;
+    justify-content: start;
+  }
+  [data-design='swiss'] main > .card:not(.hero-card):has(> .card-head) > :not(.card-head, dialog) {
+    grid-column: 2;
+  }
+  [data-design='swiss'] .cols {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
+    column-gap: 40px;
+  }
+}
+
+/* ---------- Skeuomorphic: leather, metal, paper and glossy buttons ---------- */
+:is(:root, .mini)[data-design='skeuo'] {
+  --bg: light-dark(#d9d2c5, #1c1815);
+  --surface: light-dark(#fffdf7, #2a2522);
+  --raise: light-dark(#fffefa, #312b27);
+  --ink: light-dark(#241d17, #f5ede2);
+  --muted: light-dark(#5a4f44, #c4b7a8);
+  --line: light-dark(#d3c9b8, #453c35);
+  --strong: light-dark(#988b79, #85776a);
+  --wash: light-dark(#f1ebdf, #342d28);
+  --shadow: 0 18px 50px rgb(0 0 0 / 0.5);
+  --r: 12px;
+  --r-button: 9px;
+  --r-box: 8px;
+  --edge: 1px;
+  --lift: 0 1px 0 rgb(255 255 255 / 0.3) inset, 0 3px 8px rgb(0 0 0 / 0.28);
+  --font: 'Lucida Grande', 'Helvetica Neue', 'Segoe UI', Roboto, sans-serif;
+  --head: var(--font);
+}
+[data-design='skeuo'] body {
+  background:
+    repeating-linear-gradient(45deg, rgb(0 0 0 / 0.025) 0 2px, transparent 2px 5px),
+    repeating-linear-gradient(-45deg, rgb(255 255 255 / 0.05) 0 2px, transparent 2px 5px), var(--bg);
+}
+[data-design='skeuo'] :is(h1, .card:not(.hero-card) h2) {
+  text-shadow: 0 1px 0 light-dark(rgb(255 255 255 / 0.9), rgb(0 0 0 / 0.9));
+}
+[data-design='skeuo']
+  :is(.button, button:not(.link, .icon, .tx, .budget, .rows *, .bars *, .seg *, .toast *, .crop *, .tile, .pop *)) {
+  background-image: linear-gradient(
+    rgb(255 255 255 / 0.26),
+    rgb(255 255 255 / 0.06) 50%,
+    rgb(0 0 0 / 0.03) 51%,
+    transparent
+  );
+  border: 1px solid var(--strong);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.4),
+    0 1px 3px rgb(0 0 0 / 0.3);
+}
+[data-design='skeuo']
+  :is(
+    .button,
+    button:not(.link, .icon, .tx, .budget, .rows *, .bars *, .seg *, .toast *, .crop *, .tile, .pop *)
+  ):active {
+  box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.35);
+}
+[data-design='skeuo'] :is(input, select, textarea):not([type='checkbox'], [type='radio'], [type='file']) {
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.18);
+}
+/* Leather with a seam. */
+[data-design='skeuo'] .hero-card {
+  position: relative;
+  padding: 26px;
+  background-image:
+    radial-gradient(rgb(0 0 0 / 0.22) 1px, transparent 1.6px), radial-gradient(rgb(0 0 0 / 0.16) 1px, transparent 1.6px);
+  background-size: 7px 7px;
+  background-position:
+    0 0,
+    3px 4px;
+  box-shadow:
+    inset 0 0 40px rgb(0 0 0 / 0.35),
+    0 4px 12px rgb(0 0 0 / 0.4);
+}
+[data-design='skeuo'] .hero-card::after {
+  content: '';
+  position: absolute;
+  inset: 8px;
+  border: 2px dashed rgb(255 255 255 / 0.32);
+  border-radius: 8px;
+  pointer-events: none;
+}
+/* Brushed metal. */
+[data-design='skeuo'] :is(.side, .tabs) {
+  background:
+    repeating-linear-gradient(90deg, rgb(0 0 0 / 0.02) 0 1px, transparent 1px 3px),
+    linear-gradient(90deg, light-dark(#e2e2e2, #2a2a2a), light-dark(#f5f5f5, #333), light-dark(#e2e2e2, #2a2a2a));
+}
+[data-design='skeuo'] .side a[aria-current] {
+  box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.22);
+}
+[data-design='skeuo'] .logo {
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.4));
+}
+
+/* ---------- Flat: solid colours, bold letters ---------- */
+:is(:root, .mini)[data-design='flat'] {
+  --bg: light-dark(#ecf0f1, #161d23);
+  --surface: light-dark(#fff, #212b34);
+  --raise: light-dark(#fff, #28343f);
+  --ink: light-dark(#22303c, #f4f7f8);
+  --muted: light-dark(#51606d, #b7c2ca);
+  --line: light-dark(#dfe5e8, #33414d);
+  --strong: light-dark(#8fa0ad, #6f808e);
+  --wash: light-dark(#e6ebee, #2a3742);
+  --shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+  --r: 6px;
+  --r-button: 6px;
+  --r-box: 6px;
+  --edge: 0px;
+  --lift: 0 1px 2px rgb(0 0 0 / 0.08);
+  --font: 'Open Sans', Lato, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --head: var(--font);
+  --button: var(--wash);
+}
+[data-design='flat'] :is(h1, h2, .hero, button) {
+  font-weight: 700;
+}
+[data-design='flat'] :is(.tx, .rows button, .bars button, .budget) {
+  font-weight: 500;
+}
+[data-design='flat'] .quick button {
+  color: #111;
+  background: #f1c40f;
+}
+[data-design='flat'] .quick button:nth-child(2) {
+  background: #2ecc71;
+}
+[data-design='flat'] .quick button:nth-child(3) {
+  background: #5dade2;
+}
+[data-design='flat'] .quick button:nth-child(4) {
+  background: #ff8a75;
+}
+
+/* ---------- Web brutalism: hardly any styling ---------- */
+:is(:root, .mini)[data-design='raw'] {
+  --bg: light-dark(#fff, #000);
+  --surface: light-dark(#fff, #000);
+  --raise: light-dark(#fff, #1a1a1a);
+  --ink: light-dark(#000, #fff);
+  --muted: light-dark(#444, #c4c4c4);
+  --line: light-dark(#999, #777);
+  --strong: light-dark(#555, #aaa);
+  --wash: light-dark(#ececec, #262626);
+  --shadow: none;
+  --r: 0px;
+  --r-button: 0px;
+  --r-box: 0px;
+  --edge: 0px;
+  --lift: none;
+  --font: 'Times New Roman', Times, serif;
+  --head: var(--font);
+}
+[data-design='raw'] :is(h1, h2) {
+  font-size: 2rem;
+  font-weight: 700;
+}
+[data-design='raw'] h2 {
+  font-size: 1.4rem;
+}
+[data-design='raw'] .card:not(.hero-card) {
+  border-top: 1px solid var(--ink);
+  padding: 12px 0;
+}
+[data-design='raw']
+  :is(
+    .button,
+    button:not(.link, .icon, .tx, .budget, .rows *, .bars *, .seg *, .toast *, .crop *, .tile, .pop *, .fab, .primary)
+  ) {
+  background: light-dark(#ececec, #333);
+  border: 2px outset light-dark(#bbb, #888);
+}
+[data-design='raw'] :is(.side a, button.link, .tabs a) {
+  color: var(--accent);
+  text-decoration: underline;
+}
+[data-design='raw'] .side a {
+  padding: 5px 10px;
+}
+[data-design='raw'] .side a svg {
+  display: none;
+}
+[data-design='raw'] .side a::before {
+  content: '•';
+  color: var(--ink);
+}
+[data-design='raw'] :is(.side a[aria-current], .tabs a[aria-current]) {
+  background: none;
+  color: var(--ink);
+  font-weight: 700;
+}
+[data-design='raw'] .hero-card .link {
+  color: #fff;
+}
+[data-design='raw'] dialog.sheet {
+  border: 2px solid var(--ink);
+}
+[data-design='raw'] :is(.logo, dialog.sheet, .seg, .seg button, .chip, .fab, .banner, .toast) {
+  border-radius: 0;
+}
+
+/* ---------- Neo-brutalism: thick borders, hard shadows, loud colours ---------- */
+:is(:root, .mini)[data-design='neo'] {
+  --bg: light-dark(color-mix(in srgb, var(--beside) 24%, #fff), #131313);
+  --surface: light-dark(#fff, #1f1f1f);
+  --raise: light-dark(#fff, #2a2a2a);
+  --ink: light-dark(#111, #f7f7f7);
+  --muted: light-dark(#444, #c8c8c8);
+  --line: light-dark(#111, #dedede);
+  --strong: light-dark(#111, #dedede);
+  --wash: light-dark(color-mix(in srgb, var(--beside) 20%, #fff), #2c2c2c);
+  --shadow: 8px 8px 0 light-dark(#111, #dedede);
+  --r: 0px;
+  --r-button: 0px;
+  --r-box: 0px;
+  --edge: 3px;
+  --lift: 5px 5px 0 light-dark(#111, #dedede);
+  --font: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --head: 'Arial Black', 'Helvetica Neue', Arial, sans-serif;
+}
+[data-design='neo'] :is(h1, h2, .hero, .brand) {
+  font-weight: 900;
+}
+[data-design='neo'] :is(input, select, textarea):not([type='checkbox'], [type='radio']) {
+  border-width: 2px;
+}
+[data-design='neo'] :is(.card, .hero-card) {
+  border-color: light-dark(#111, #dedede);
+}
+[data-design='neo'] :is(.rows > li + li, .txs h3, .topic + .topic, .places li + li .place) {
+  border-width: 1px;
+}
+[data-design='neo']
+  :is(
+    .button,
+    button:not(.link, .icon, .tx, .budget, .rows *, .bars *, .seg *, .toast *, .crop *, .pop *, .hero-card .tile)
+  ) {
+  border: 2px solid light-dark(#111, #dedede);
+  box-shadow: 3px 3px 0 light-dark(#111, #dedede);
+  font-weight: 700;
+}
+[data-design='neo']
+  :is(
+    .button,
+    button:not(.link, .icon, .tx, .budget, .rows *, .bars *, .seg *, .toast *, .crop *, .pop *, .hero-card .tile)
+  ):active {
+  translate: 3px 3px;
+  box-shadow: none;
+}
+[data-design='neo'] .hero-card .tile {
+  border: 2px solid #fff;
+}
+[data-design='neo'] .quick button:nth-child(odd) {
+  background: color-mix(in srgb, var(--third) 60%, #fff);
+  color: #111;
+}
+[data-design='neo'] dialog.sheet {
+  border: 3px solid light-dark(#111, #dedede);
+}
+[data-design='neo'] .side {
+  border-right: 3px solid var(--line);
+}
+[data-design='neo'] .tabs {
+  border-top: 3px solid var(--line);
+}
+[data-design='neo'] .side a[aria-current] {
+  background: var(--beside);
+  color: #111;
+  font-weight: 700;
+}
+[data-design='neo'] :is(.logo, dialog.sheet, .seg, .seg button, .chip, .fab, .banner, .toast, .side a) {
+  border-radius: 0;
+}
+
+/* ---------- Bento: round boxes that fit together ---------- */
+:is(:root, .mini)[data-design='bento'] {
+  --bg: light-dark(#e9e9ee, #0b0b0e);
+  --surface: light-dark(#fff, #191a1f);
+  --raise: light-dark(#fff, #25262d);
+  --ink: light-dark(#17171c, #f4f4f7);
+  --muted: light-dark(#5b5b66, #adadb8);
+  --line: light-dark(#e4e4ea, #2f3038);
+  --strong: light-dark(#b3b3bf, #5b5c68);
+  --wash: light-dark(#f1f1f5, #24252b);
+  --shadow: 0 14px 44px rgb(0 0 0 / 0.25);
+  --r: 26px;
+  --r-button: 16px;
+  --r-box: 14px;
+  --edge: 0px;
+  --lift: none;
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --head: var(--font);
+  --button: var(--wash);
+}
+[data-design='bento'] :is(main, .cols, .quick, .tiles) {
+  gap: 10px;
+}
+[data-design='bento'] :is(.quick button, .tile) {
+  border-radius: var(--r);
+}
+[data-design='bento'] .hero-card .tile {
+  border-radius: 18px;
+}
+[data-design='bento'] .quick button:first-child {
+  background: color-mix(in srgb, var(--third) 45%, light-dark(#fff, #000));
+}
+[data-design='bento'] .quick button:last-child {
+  background: color-mix(in srgb, var(--beside) 45%, light-dark(#fff, #000));
+}
+@media (min-width: 1100px) {
+  /* Home: one large box, and smaller ones around it. */
+  [data-design='bento'] main:has(> .quick) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-auto-flow: dense;
+  }
+  [data-design='bento'] main:has(> .quick) > * {
+    grid-column: 1 / -1;
+  }
+  [data-design='bento'] main:has(> .quick) > .hero-card {
+    grid-column: span 4;
+  }
+  [data-design='bento'] main > .quick {
+    grid-column: span 2;
+    grid-template-columns: 1fr 1fr;
+  }
+  [data-design='bento'] main > .quick button {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding: 20px;
+  }
+  [data-design='bento'] main:has(> .quick) > .cols {
+    display: contents;
+  }
+  [data-design='bento'] main:has(> .quick) > .cols > .card {
+    grid-column: span 3;
+  }
+  [data-design='bento'] main:has(> .quick) > .cols > .card:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---------- Glass: clear layers over soft colours ---------- */
+:is(:root, .mini)[data-design='glass'] {
+  --bg: light-dark(color-mix(in srgb, var(--third) 14%, #f7f7fb), color-mix(in srgb, var(--deep) 30%, #0b0c12));
+  --surface: light-dark(rgb(255 255 255 / 0.72), rgb(24 25 33 / 0.72));
+  --raise: light-dark(#fff, #262833);
+  --ink: light-dark(#15161c, #f6f6fa);
+  --muted: light-dark(#454751, #c9cad6);
+  --line: light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.16));
+  --strong: light-dark(#8c8e9b, #7d7f90);
+  --wash: light-dark(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.08));
+  --shadow: 0 18px 60px rgb(0 0 0 / 0.3);
+  --r: 24px;
+  --r-button: 14px;
+  --r-box: 12px;
+  --edge: 1px;
+  --lift: 0 8px 32px rgb(20 20 50 / 0.1);
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --head: var(--font);
+}
+[data-design='glass'] body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  /* How strong the colours are is worked out for text on them, for every combination: see tests/looks.test.ts. */
+  --one: light-dark(color-mix(in srgb, var(--beside) 38%, #fff), color-mix(in srgb, var(--beside) 20%, #0b0c12));
+  --two: light-dark(color-mix(in srgb, var(--third) 20%, #fff), color-mix(in srgb, var(--third) 20%, #0b0c12));
+  --three: light-dark(color-mix(in srgb, var(--deep) 14%, #fff), color-mix(in srgb, var(--deep) 40%, #0b0c12));
+  background:
+    radial-gradient(50% 45% at 85% 5%, var(--one), transparent),
+    radial-gradient(45% 50% at 10% 40%, var(--two), transparent),
+    radial-gradient(50% 50% at 75% 95%, var(--three), transparent);
+}
+[data-design='glass'] :is(.card:not(.hero-card), .side, .tabs) {
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  backdrop-filter: blur(22px) saturate(150%);
+}
+[data-design='glass'] .tabs {
+  background: light-dark(rgb(255 255 255 / 0.86), rgb(24 25 33 / 0.88));
+}
+/* Each blurred box is a layer of its own: the one in use goes on top, so that its list of choices is not covered. */
+[data-design='glass'] .card:focus-within {
+  position: relative;
+  z-index: 2;
+}
+[data-design='glass'] .hero-card {
+  background: linear-gradient(135deg, var(--deep), color-mix(in srgb, var(--deep) 86%, #000));
+  box-shadow: 0 14px 40px color-mix(in srgb, var(--deep) 40%, transparent);
+}
+/* What lies on top of other things has to cover them. */
+[data-design='glass'] :is(dialog.sheet, .skip) {
+  --surface: light-dark(#fbfbfe, #1b1c25);
+  --line: light-dark(#dfe0ea, #363845);
+  --wash: light-dark(#eeeef5, #272935);
+}
+[data-design='glass'] :is(input, select, textarea, .split, .gst, .rows > li + li, .txs h3) {
+  border-color: light-dark(#a9abba, #555767);
+}
+
+/* ---------- Digital garden: a notebook, drawn by hand ---------- */
+:is(:root, .mini)[data-design='garden'] {
+  --bg: light-dark(#f7f2e5, #171b16);
+  --surface: light-dark(#fffdf5, #20261f);
+  --raise: light-dark(#fffef9, #2a3128);
+  --ink: light-dark(#2a2a22, #ece9db);
+  --muted: light-dark(#57564a, #b9b8a6);
+  --line: light-dark(#cfc7ae, #444c3f);
+  --strong: light-dark(#97907a, #747b69);
+  --wash: light-dark(#f1ebd9, #2a3128);
+  --shadow: 0 10px 30px rgb(40 30 0 / 0.25);
+  --r: 14px;
+  --r-button: 10px;
+  --r-box: 8px;
+  --edge: 1.5px;
+  --lift: none;
+  --font: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Noto Serif', Georgia, serif;
+  --head: 'Bradley Hand', 'Segoe Print', 'Noteworthy', 'Dancing Script', 'Comic Neue', cursive;
+}
+[data-design='garden'] body {
+  background: radial-gradient(light-dark(rgb(90 80 40 / 0.14), rgb(255 255 255 / 0.06)) 1px, transparent 1.4px) 0 0 /
+    22px 22px var(--bg);
+}
+[data-design='garden'] h1 {
+  font-size: 2.2rem;
+}
+[data-design='garden'] h2 {
+  font-size: 1.35rem;
+}
+[data-design='garden'] :is(.card, .tile, .quick button) {
+  border-radius: 255px 18px 225px 18px / 18px 225px 18px 255px;
+}
+[data-design='garden'] :is(.button, .primary, .actions > button, .page-head button:not(.icon, .link)) {
+  border-radius: 120px 12px 110px 14px / 14px 110px 12px 120px;
+}
+[data-design='garden'] :is(main a:not(.button), button.link) {
+  text-decoration: underline wavy 1px;
+  text-underline-offset: 4px;
+}
+[data-design='garden'] .side {
+  background: none;
+  border-right-style: dashed;
+}
+[data-design='garden'] :is(.rows > li + li, .txs h3) {
+  border-style: dashed;
+}
+@media (hover: hover) and (pointer: fine) {
+  :root[data-design='garden'],
+  [data-design='garden'] :is(button, a, label, select, summary, .found li) {
+    cursor:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Cpath d='M2 2c12-1 20 5 20 18C9 22 1 14 2 2zM2 2l15 14' fill='%2379a86b' stroke='%23264a2a' stroke-width='1.6'/%3E%3C/svg%3E")
+        2 2,
+      auto;
+  }
+}
+
+/* ---------- Phones ---------- */
+@media (max-width: 820px) {
+  .designs {
+    gap: 10px;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 136px), 1fr));
+  }
+  .designs label {
+    padding: 8px;
+  }
+  [data-design='apple'] dialog.sheet {
+    border-radius: 28px 28px 0 0;
+  }
+  /* A bar that floats. What is behind it shines through a little. */
+  :is([data-design='apple'], [data-design='glass'], [data-design='bento']) .tabs {
+    left: 12px;
+    right: 12px;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: 30px;
+    box-shadow: var(--shadow);
+  }
+  [data-design='apple'] .tabs {
+    background: color-mix(in srgb, var(--surface) 86%, transparent);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    backdrop-filter: saturate(180%) blur(20px);
+  }
+  :is([data-design='apple'], [data-design='glass'], [data-design='bento']) .fab {
+    margin-top: 0;
+    width: 50px;
+    height: 50px;
+    box-shadow: none;
+  }
+  :is([data-design='apple'], [data-design='glass'], [data-design='bento']) .toasts {
+    bottom: calc(100px + env(safe-area-inset-bottom));
+  }
+  [data-design='material'] .fab {
+    border-radius: 18px;
+  }
+  [data-design='material'] .tabs a svg {
+    box-sizing: content-box;
+    padding: 4px 16px;
+    border-radius: 99px;
+  }
+  [data-design='material'] .tabs a[aria-current] svg {
+    background: var(--accent-wash);
+  }
+  [data-design='swiss'] main {
+    gap: 22px;
+  }
+  [data-design='swiss'] .card:not(.hero-card),
+  [data-design='raw'] .card:not(.hero-card) {
+    padding-inline: 0;
+  }
+  :is([data-design='industrial'], [data-design='rams']) .fab {
+    margin-top: 0;
+    width: 50px;
+    height: 50px;
+  }
+  [data-design='rams'] .fab {
+    box-shadow: none;
+  }
+}
+
+/* ---------- Movement, unless the device asks for less ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  :is([data-design='apple'], [data-design='bento']) :is(button, .button) {
+    transition:
+      scale 0.25s cubic-bezier(0.2, 1.6, 0.4, 1),
+      background 0.2s;
+  }
+  :is([data-design='apple'], [data-design='bento']) :is(button, .button):active {
+    scale: 0.96;
+  }
+  [data-design='apple'] dialog.sheet[open] {
+    animation: rise 0.42s cubic-bezier(0.2, 1.1, 0.3, 1);
+  }
+  @keyframes rise {
+    from {
+      transform: translateY(60px);
+      opacity: 0.4;
+    }
+  }
+  [data-design='bento'] .card {
+    transition: translate 0.25s;
+  }
+  [data-design='bento'] .card:hover {
+    translate: 0 -2px;
+  }
+  :is([data-design='material'], [data-design='craft'], [data-design='fluent']) :is(button, .button, .side a) {
+    transition: background 0.12s;
+  }
+}

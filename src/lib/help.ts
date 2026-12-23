@@ -41,10 +41,12 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
       },
       {
         id: 'view',
-        title: 'Simple or complete, and colours',
+        title: 'Simple or complete, designs and colours',
         points: [
           'In **Settings**, **How much ExFin shows** switches between **Basic** and **Everything**. Basic leaves out forecast, investments, retirement and rules. Nothing is deleted.',
-          '**Appearance** has four sets of **Colours**, and light or dark.',
+          'Also in Settings, **Design and colours** opens the Appearance page: light or dark, 16 designs, and the colours. The logo takes the same colours.',
+          '**All 348 combinations** has every combination of a Japanese book of colours from 1933. Search by number, or by names such as blue ocher.',
+          'With a keyboard, press Ctrl and K (on a Mac, Command and K) to find a page, an action or a transaction.',
         ],
         to: ['settings', 'Settings'],
       },

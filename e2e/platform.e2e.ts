@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { DESIGNS } from '../src/lib/designs';
 import {
   addAccount,
   backupFile,
@@ -151,27 +152,160 @@ test('a paused tab that keeps the storage to itself is explained, not a blank pa
   await page.evaluate(() => (window as any).release());
   await expect(page.getByLabel('Main currency')).toBeVisible();
 });
-test('colours: chosen in settings, kept, and readable in light and dark', async ({ page }) => {
+const css = (page: Page, name: string) =>
+  page.evaluate(n => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name);
+const tabPicture = (page: Page) => page.locator('link[rel="icon"]').getAttribute('href');
+/** Text that is hard to read, and pages wider than the screen. */
+async function hardToRead(page: Page, at: string) {
+  // Colours that are still changing would be measured halfway.
+  await page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished.catch(() => {}))));
+  const r = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze(),
+    wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  return [
+    ...r.violations.flatMap(v => v.nodes.map(n => `${at} ${n.target}`)),
+    ...(wide > 0 ? [`${at} is ${wide} too wide`] : []),
+  ];
+}
+test('colours: chosen, kept, readable in light and dark, and the logo takes them', async ({ page }) => {
   await start(page);
   await addAccount(page, 'Bank', '1500');
-  const set = () => page.evaluate(() => document.documentElement.dataset.colours);
-  expect(await set()).toBe('green');
-  for (const name of ['Blue', 'Russet', 'Plum', 'Green']) {
-    await open(page, 'settings');
-    await page.getByRole('radio', { name }).click();
-    await expect.poll(set).toBe(name.toLowerCase());
+  const green = await css(page, '--deep'),
+    first = await tabPicture(page);
+  for (const [name, deep] of [
+    ['Blue', '#12354e'],
+    ['Russet', '#793327'],
+    ['Plum', '#7d133a'],
+    ['Green', green],
+  ]) {
+    await open(page, 'look');
+    await page.getByRole('radio', { name, exact: true }).click();
+    await expect.poll(() => css(page, '--deep')).toBe(deep);
     await open(page, 'home');
-    for (const theme of ['light', 'dark'] as const) {
-      await page.emulateMedia({ colorScheme: theme });
-      const r = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze();
-      expect(r.violations.flatMap(v => v.nodes.map(n => `${name} ${theme} ${n.target}`))).toEqual([]);
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      expect(await hardToRead(page, `${name} ${colorScheme}`)).toEqual([]);
     }
   }
-  await open(page, 'settings');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await open(page, 'look');
   await page.getByRole('radio', { name: 'Plum' }).click();
-  await expect.poll(set).toBe('plum');
+  await expect.poll(() => tabPicture(page)).toContain('%237d133a');
+  expect(await tabPicture(page)).not.toBe(first);
+  const coin = () => page.evaluate(() => getComputedStyle(document.querySelector('.logo path')!).fill),
+    light = await coin();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  expect(await coin()).not.toBe(light);
   await page.reload();
-  await expect.poll(set).toBe('plum');
+  await expect.poll(() => css(page, '--deep')).toBe('#7d133a');
+});
+test('colours: any combination of the book, found by name or number', async ({ page }) => {
+  await start(page);
+  await open(page, 'look');
+  await page.getByRole('button', { name: 'All 348 combinations' }).click();
+  const book = dlg(page);
+  await expect(book.getByRole('radio')).toHaveCount(348);
+  await expect(book.getByRole('status')).toHaveText('348 combinations');
+  await book.getByRole('button', { name: '2 colours' }).click();
+  await expect(book.getByRole('radio')).toHaveCount(120);
+  await book.getByRole('button', { name: 'All', exact: true }).click();
+  await book.getByLabel('Search').fill('pansy olive ocher');
+  await expect(book.getByRole('radio', { name: /^157/ })).toBeVisible();
+  await book.getByLabel('Search').fill('2');
+  await expect(book.getByRole('status')).toHaveText('1 combination');
+  await book.getByRole('radio').click();
+  await expect.poll(() => css(page, '--deep')).toBe('#12354e');
+  expect(await css(page, '--beside')).toBe('#f99d1b');
+  await book.getByRole('button', { name: 'Close' }).click();
+  await expect(book).toBeHidden();
+  await expect(page.getByRole('radio', { name: /^Number 2 / })).toBeChecked();
+  await page.getByRole('radio', { name: 'The design’s own' }).click();
+  await expect.poll(() => css(page, '--deep')).toBe('#004f46');
+});
+for (let part = 0; part < 8; part++)
+  test(`designs: each can be chosen and read, part ${part + 1} of 8`, async ({ page }) => {
+    await start(page);
+    await restore(page, sample(40));
+    for (const design of DESIGNS.filter((_, i) => i % 8 === part)) {
+      await open(page, 'look');
+      await page.locator('input[name=design]').nth(DESIGNS.indexOf(design)).click();
+      await expect.poll(() => page.evaluate(() => document.documentElement.dataset.design)).toBe(design);
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme });
+        for (const at of ['look', 'home', 'transactions']) {
+          await open(page, at);
+          expect(await hardToRead(page, `${design} ${colorScheme} ${at}`)).toEqual([]);
+        }
+        // The button that adds something has to stand out from what is around it.
+        const add = page.getByRole('button', { name: 'Add transaction' }).filter({ visible: true }).first(),
+          seen = await add.evaluate(b =>
+            [b, b.parentElement!, document.body].map(e => getComputedStyle(e).backgroundColor),
+          );
+        expect(seen.slice(1), `${design} ${colorScheme}`).not.toContain(seen[0]);
+        expect(seen[0]).not.toBe('rgba(0, 0, 0, 0)');
+        const s = await page.evaluate(() => {
+          const v = getComputedStyle(document.documentElement);
+          return ['--wash', '--surface'].map(n => {
+            const e = document.createElement('i');
+            e.style.color = v.getPropertyValue(n);
+            document.body.append(e);
+            const c = getComputedStyle(e).color;
+            e.remove();
+            return c;
+          });
+        });
+        expect(s, `${design} ${colorScheme}`).not.toContain(seen[0]);
+      }
+      await newTx(page);
+      expect(await hardToRead(page, `${design} form`)).toEqual([]);
+      await dlg(page).getByRole('button', { name: 'Close' }).click();
+      await expect(dlg(page)).toBeHidden();
+    }
+  });
+test('the look is there before ExFin is unlocked, and says nothing else', async ({ page }) => {
+  await start(page);
+  await open(page, 'look');
+  await page.getByRole('radio', { name: 'Swiss' }).click();
+  await page.getByLabel('Theme').selectOption('Dark');
+  const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem('look')!));
+  await expect.poll(async () => (await kept())?.theme).toBe('dark');
+  expect(Object.keys(await kept()).sort()).toEqual(['design', 'theme', 'vars']);
+  expect(await page.evaluate(() => localStorage.length)).toBe(1);
+  await page.reload({ waitUntil: 'commit' });
+  await page.waitForSelector('.logo');
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe('dark');
+  await open(page, 'settings');
+  await page.getByRole('button', { name: 'Erase this device' }).click();
+  await dlg(page).getByRole('button', { name: 'Erase everything' }).click();
+  await expect(page.getByLabel('Main currency')).toBeVisible();
+  // Erasing opens the page again, so this may have to look twice.
+  await expect(page.locator('html')).toHaveAttribute('data-design', 'exfin');
+  expect((await kept()).design).toBe('exfin');
+});
+test('Find: goes to pages, adds, searches and changes the design with the keyboard', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Bank', '10');
+  const find = async (text: string) => {
+    await page.keyboard.press('Control+k');
+    await expect(dlg(page).getByRole('combobox')).toBeFocused();
+    await page.keyboard.type(text);
+    await page.keyboard.press('Enter');
+  };
+  await find('budg');
+  await expect(page.getByRole('heading', { name: 'Budgets', level: 1 })).toBeVisible();
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('add a');
+  await page.keyboard.press('ArrowDown');
+  expect(await hardToRead(page, 'Find')).toEqual([]);
+  expect((await new AxeBuilder({ page }).analyze()).violations.map(v => v.id)).toEqual([]);
+  await expect(dlg(page).getByRole('option', { selected: true })).toHaveText('Add an income');
+  await page.keyboard.press('Escape');
+  await expect(dlg(page)).toBeHidden();
+  await find('design bento');
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.design)).toBe('bento');
+  await find('coffee');
+  await expect(page.getByLabel('Search transactions')).toHaveValue('coffee');
+  await find('expense');
+  await expect(dlg(page).getByLabel('Amount')).toBeVisible();
 });
 test('the About page opens before ExFin is set up, and leads back', async ({ page }) => {
   await page.goto('/');

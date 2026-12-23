@@ -10,6 +10,7 @@
   --wash: #ecf1ef;
   --deep: #004f46;
   --beside: #fdbf68;
+  --third: #7fb8a4;
   --accent-dark: #59c2a5;
   --accent: var(--deep);
   --on-accent: #fff;
@@ -22,13 +23,15 @@
   --series-1: #257de0;
   --series-2: #f47230;
   --shadow: 0 8px 30px rgb(10 30 25 / 0.16);
+  /* What the designs in designs.css change: round corners of cards, buttons and boxes; borders; depth; letters. */
   --r: 12px;
-  font:
-    16px/1.45 system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    sans-serif;
+  --r-button: 9px;
+  --r-box: 9px;
+  --edge: 1px;
+  --lift: none;
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --head: var(--font);
+  font: 16px/1.45 var(--font);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
@@ -103,11 +106,13 @@ ol li {
 h1 {
   font-size: 1.6rem;
   line-height: 1.2;
+  font-family: var(--head);
   letter-spacing: -0.01em;
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
 h2 {
+  font-family: var(--head);
   font-size: 1.05rem;
 }
 h3 {
@@ -161,9 +166,9 @@ button,
   font: inherit;
   font-weight: 550;
   color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 9px;
+  background: var(--button, var(--surface));
+  border: var(--edge) solid var(--line);
+  border-radius: var(--r-button);
   min-height: 42px;
   padding: 8px 14px;
   cursor: pointer;
@@ -172,6 +177,10 @@ button,
   justify-content: center;
   gap: 6px;
   touch-action: manipulation;
+}
+:where(.quick) button,
+button:where(.tile) {
+  background: var(--surface);
 }
 button:hover,
 .button:hover {
@@ -223,7 +232,7 @@ textarea {
   color: var(--ink);
   background: var(--surface);
   border: 1px solid var(--strong);
-  border-radius: 9px;
+  border-radius: var(--r-box);
   min-height: 44px;
   padding: 8px 12px;
   width: 100%;
@@ -378,8 +387,9 @@ input.big {
 }
 .card {
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: var(--edge) solid var(--line);
   border-radius: var(--r);
+  box-shadow: var(--lift);
   padding: 18px;
   display: grid;
   gap: 14px;
@@ -1018,9 +1028,29 @@ dialog.sheet form .actions {
   font-size: 1.15rem;
   padding: 0 10px 14px;
 }
-.brand img,
-.welcome img {
+.logo {
+  flex: none;
   border-radius: 22%;
+}
+.logo rect {
+  fill: var(--deep);
+}
+.logo path {
+  fill: light-dark(#f2f7f5, var(--beside));
+}
+.logo path + path {
+  fill: light-dark(var(--beside), #fff);
+}
+.find {
+  display: none;
+}
+kbd {
+  font: inherit;
+  font-size: 0.8rem;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 1px 6px;
 }
 .side .primary {
   margin-bottom: 12px;
@@ -1432,22 +1462,7 @@ form.stack {
   border-left: 0;
 }
 
-/* ---------- Colours: see lib/colours.ts ---------- */
-:root[data-colours='blue'] {
-  --deep: #12354e;
-  --beside: #a5c8d1;
-  --accent-dark: #a5c8d1;
-}
-:root[data-colours='russet'] {
-  --deep: #793327;
-  --beside: #d8a37b;
-  --accent-dark: #d8a37b;
-}
-:root[data-colours='plum'] {
-  --deep: #7d133a;
-  --beside: #d6b43e;
-  --accent-dark: #d6b43e;
-}
+/* ---------- Colours: ui/look.ts sets others than these, see lib/looks.ts ---------- */
 /* The main colour as a background. Everything inside takes its colours from these, charts too. */
 .hero-card {
   --surface: var(--deep);
@@ -1458,6 +1473,7 @@ form.stack {
   --strong: rgb(255 255 255 / 0.45);
   --wash: rgb(255 255 255 / 0.14);
   --accent: var(--beside);
+  --on-accent: #111;
   color: var(--ink);
   background: var(--deep);
   border-color: transparent;
@@ -1510,19 +1526,6 @@ form.stack {
   width: 22px;
   height: 28px;
 }
-.swatches {
-  display: grid;
-  gap: 12px;
-}
-.swatches li {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-}
-.swatches b,
-.swatches small {
-  display: block;
-}
 .colours {
   border: 0;
   margin: 0;
@@ -1546,9 +1549,6 @@ form.stack {
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 20px;
-}
-.about img {
-  border-radius: 22%;
 }
 
 /* ---------- The first screen ---------- */
@@ -1619,10 +1619,6 @@ form.stack {
   color: var(--muted);
   animation: appear 0.3s 0.4s both;
 }
-.splash img,
-.welcome img.busy {
-  border-radius: 22%;
-}
 @keyframes appear {
   from {
     opacity: 0;
@@ -1635,8 +1631,8 @@ form.stack {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .splash img,
-  .welcome img.busy {
+  .splash .logo,
+  .logo.busy {
     animation: breathe 1.8s ease-in-out infinite;
   }
 }

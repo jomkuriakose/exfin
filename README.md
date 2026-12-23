@@ -45,8 +45,17 @@ File names are inside `src/`.
 
 **First screen, About and colours** (`App.tsx`, `pages/about.tsx`, `lib/colours.ts`)
 - The first screen says what ExFin does and asks only for the main currency. About, also open before that, has the promises, logo and colours.
-- Four sets of colours, each a combination from Sanzo Wada's *A Dictionary of Color Combinations*. They follow you to your other devices, and are readable in light and dark (a test checks the contrast).
 - An animation appears when opening takes longer than about half a second.
+
+**Appearance** (`pages/look.tsx`, `lib/looks.ts`, `lib/wada.ts`, `designs.css`)
+- 16 designs: ExFin's own, and 15 after well-known ideas about design. Each has its own colours, shapes, letters, depth and sometimes layout, in light and dark. They are ExFin's own versions; the companies named have nothing to do with them. Letters come from the device, because no fonts are loaded.
+- The design's own colours, four sets with a name, or any of the 348 combinations in Sanzo Wada's *A Dictionary of Color Combinations*, with a search. The logo follows, also in the browser's tab. The icon on a home screen can't: phones keep the one from when ExFin was installed.
+- `lib/looks.ts` gives each colour a job and makes it darker or lighter until text on it reaches a contrast of at least 4.5. Tests check this for every combination, and three pages and a form in every design.
+- The choice follows you to your other devices. The last look is also kept outside the encrypted storage, so that the lock screen has it.
+
+**Find** (`ui/Finder.tsx`): Ctrl and K, or Command and K, goes to a page, adds an entry, searches transactions or changes the design.
+
+**Adding a design:** a name in `lib/designs.ts`, its description and colours in `lib/looks.ts`, and its variables and rules in `designs.css`. The tests then cover it by themselves.
 
 **Help** (`pages/help.tsx`, `lib/help.ts`)
 - How to do things, and how ExFin is built, in short topics with a search. Published with the app at https://exfin.pages.dev/#/help, also open before ExFin is set up, and works offline.
@@ -237,7 +246,8 @@ src/
     reports.ts fire.ts invest.ts gst.ts   The figures behind Insights, FIRE, Investments and GST
     features.ts       What the basic view leaves out
     trip.ts pdf.ts    An activity as a report and web page; writing a PDF file
-    colours.ts        The four sets of colours. styles.css holds the same values
+    colours.ts wada.ts   The sets of colours with a name; the whole book
+    designs.ts looks.ts  The designs, and which colour goes where
     photo.ts          Cropping, turning and shrinking a receipt: the sums
     rules.ts          Matching and applying rules
     importers.ts      Bank statement formats, CSV export
@@ -287,7 +297,7 @@ If opening takes more than 5 seconds, ExFin shows **Still opening** and asks you
 | `recurring` | A transaction to copy, how often, and how far it has been added |
 | `holdings` | Investment account, symbol, quantity, price, cost |
 | `attachments` | Receipt name and type. The file is stored apart |
-| `settings` | Currency, rates, calendar, alerts, theme, colours, basic or everything, retirement plan |
+| `settings` | Currency, rates, calendar, alerts, theme, design, colours, basic or everything, retirement plan |
 
 These eleven go into backups and to your other devices. The rest do not go into backups:
 
@@ -562,9 +572,9 @@ Open http://localhost:5199. To try the real build, including offline use, run `n
 npm run check
 ```
 
-This runs formatting, type checks and the 199 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
+This runs formatting, type checks and the 207 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
 
-On 23 December 2026 all 199 unit tests and 308 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 23 December 2026 all 207 unit tests and 352 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 

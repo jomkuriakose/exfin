@@ -7,15 +7,26 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 ## Not released yet
 
 **Added**
-- Notifications: hear when a friend adds or changes a bill you share, also while ExFin is closed. Turn them on under Account, on each device. They never say who or how much. On an iPhone they need the installed app.
+- 15 more designs besides ExFin's own, each after a well-known idea about design: Human Interface, Material, Fluent, Yaru and Vanilla, Less but better, Industrial, High craft, Swiss, Skeuomorphic, Flat, Web brutalism, Neo-brutalism, Bento, Glass and Digital garden. Choose under Settings, Design and colours. Your other devices follow.
+- All 348 colour combinations from Sanzo Wada's book, with a search by number or colour name. They work with every design, in light and dark. A colour is made darker or lighter where text on it would be hard to read.
+- Find: Ctrl and K, or Command and K on a Mac, goes to any page, adds an entry, searches transactions or changes the design.
 
-**Fixed**
-- Deciding against a receipt photo no longer pushes the form out of place, with its title and Close button out of reach.
+**Changed**
+- The logo in the app and in the browser's tab takes your colours, and in dark its coin and slice change places. The icon on a home screen stays green.
+- Light or dark, and colours, moved from Settings to a page of their own, Appearance.
 
 Built, but switched off on the published site until R2 file storage is turned on. Receipts stay encrypted in the database until then.
 
 **Changed**
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
+
+## 23 December 2026: notifications
+
+**Added**
+- Notifications: hear when a friend adds or changes a bill you share, also while ExFin is closed. Turn them on under Account, on each device. They never say who or how much. On an iPhone they need the installed app.
+
+**Fixed**
+- Deciding against a receipt photo no longer pushes the form out of place, with its title and Close button out of reach.
 
 ## 23 December 2026: faster first load
 

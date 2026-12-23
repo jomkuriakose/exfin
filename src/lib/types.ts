@@ -4,6 +4,7 @@
  * @module
  */
 import type { ColourSet } from './colours';
+import type { Design } from './designs';
 import type { Gst } from './gst';
 /** A random ID, made on the device. */
 export type ID = string;
@@ -224,8 +225,10 @@ export interface Settings {
   weekStart: number;
   monthStart: number;
   theme: 'auto' | 'light' | 'dark';
-  /** Green when missing. */
+  /** The design's own colours when missing. */
   colours?: ColourSet;
+  /** ExFin's own when missing. */
+  design?: Design;
   /** Basic leaves some pages out of the menu. Everything is shown when missing. */
   view?: 'basic' | 'all';
   /** Keeps GST records: a page, and fields in the form. */

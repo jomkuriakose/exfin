@@ -3,7 +3,8 @@
  * One bad record can break totals or a whole page, so a record is either right or left out.
  * @module
  */
-import { COLOURS } from '../lib/colours';
+import { isColours } from '../lib/colours';
+import { DESIGNS } from '../lib/designs';
 import { goodTrip } from '../lib/sharing';
 const TX = ['expense', 'income', 'refund', 'transfer', 'investment', 'shared', 'loan', 'settlement'];
 const FREQ = ['day', 'week', '2week', 'month', '3month', 'year'],
@@ -126,7 +127,8 @@ const SETTING: Record<string, (v: unknown) => boolean> = {
   gst: v => typeof v === 'boolean',
   mix: v => obj(v) && Object.values(v).every(percent),
   view: v => v === 'basic' || v === 'all',
-  colours: v => typeof v === 'string' && Object.hasOwn(COLOURS, v),
+  colours: isColours,
+  design: v => (DESIGNS as readonly unknown[]).includes(v),
   bigTx: num,
   lowBalance: num,
   plan: v =>

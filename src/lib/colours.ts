@@ -1,6 +1,6 @@
 /**
- * The colours to choose from. Each set is one combination from Sanzo Wada's "A Dictionary of Color Combinations"
- * (Japan, 1933). The values are in styles.css too, under the same names.
+ * The colours to choose from: four sets with a name, or any combination of the book they come from, Sanzo Wada's
+ * "A Dictionary of Color Combinations" (Japan, 1933). `wada.ts` has the whole book, `looks.ts` puts the colours to use.
  * @module
  */
 
@@ -9,10 +9,14 @@ export interface Colour {
   name: string;
   hex: string;
 }
-/** The sets on offer. */
-export type ColourSet = 'green' | 'blue' | 'russet' | 'plum';
+/** The sets with a name. */
+export type NamedSet = 'green' | 'blue' | 'russet' | 'plum';
+/** A set with a name, or the number of a combination in the book. */
+export type ColourSet = NamedSet | `${number}`;
+/** How many combinations the book has. */
+export const BOOK_SIZE = 348;
 /** Each set: its name on screen, the number of the combination in the book, the main colour and the one beside it. */
-export const COLOURS: Record<ColourSet, { label: string; number: number; main: Colour; beside: Colour }> = {
+export const COLOURS: Record<NamedSet, { label: string; number: number; main: Colour; beside: Colour }> = {
   green: {
     label: 'Green',
     number: 278,
@@ -38,3 +42,6 @@ export const COLOURS: Record<ColourSet, { label: string; number: number; main: C
     beside: { name: 'Olive Ocher', hex: '#d6b43e' },
   },
 };
+/** Whether these are colours this version knows. */
+export const isColours = (v: unknown): v is ColourSet =>
+  typeof v === 'string' && (Object.hasOwn(COLOURS, v) || (/^[1-9]\d{0,2}$/.test(v) && Number(v) <= BOOK_SIZE));

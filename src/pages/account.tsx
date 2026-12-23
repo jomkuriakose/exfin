@@ -24,7 +24,7 @@ import { signIn as connectDrive } from '../backup/drive';
 import { syncNow, useSync } from '../sync/engine';
 import { changeAccountKey } from '../sync/newkey';
 import { able, tryNews, turnOffNews, turnOnNews } from '../sync/push';
-import { Card, Confirm, count, fail, Field, go, Page, Sheet, toast, useRoute } from '../ui/common';
+import { Card, Confirm, count, fail, Field, go, Logo, Page, Sheet, toast, useRoute } from '../ui/common';
 import { startOver } from '../ui/history';
 import { WordsSheet } from '../ui/Words';
 
@@ -640,13 +640,7 @@ export function Fetching() {
   const s = useSync();
   return (
     <main className="welcome">
-      <img
-        className={s.is === 'offline' || s.is === 'failed' || s.is === 'out' ? '' : 'busy'}
-        src="./icon.svg"
-        alt=""
-        width="64"
-        height="64"
-      />
+      <Logo size={64} busy={!(s.is === 'offline' || s.is === 'failed' || s.is === 'out')} />
       <h1>Getting your data</h1>
       {s.is === 'offline' || s.is === 'failed' || s.is === 'out' ? (
         <>

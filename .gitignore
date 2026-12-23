@@ -2,7 +2,7 @@ node_modules
 dist
 build
 .env
-data
+/data
 .DS_Store
 .env*.local
 .wrangler

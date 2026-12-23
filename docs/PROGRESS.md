@@ -17,7 +17,8 @@ The features asked for on 22 December 2026, in the order they are being built. E
 | 11 | Tests run by themselves on GitHub on every push | Done. All five jobs passed on GitHub on 23 December, after two faults in the tests were fixed |
 | 12 | Help page on the site: how to use ExFin and how it is built | Done |
 | 13 | Faster first load: the first screen no longer waits for all the others | Done |
-| 14 | Phone notifications when a friend changes a shared bill | Built, not published yet |
+| 14 | Phone notifications when a friend changes a shared bill | Done. A tap on a notification, real phones and Apple's service were not tested |
+| 15 | A logo that follows the theme, all 348 colour combinations of the book, and 15 more designs | Built, not published yet |
 
 ## Left out, and why
 

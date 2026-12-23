@@ -9,7 +9,7 @@ import { cleanReceipts, postDue } from './data/actions';
 import { change, DEFAULT_SETTINGS, getData, local, refresh, uid, useStore } from './data/store';
 import * as drive from './backup/drive';
 import { NeedWords } from './backup/file';
-import { count, DataCtx, fail, Field, go, Icon, Page, Splash, toast, Toasts, useRoute, IOS } from './ui/common';
+import { count, DataCtx, fail, Field, go, Icon, Logo, Page, Splash, toast, Toasts, useRoute, IOS } from './ui/common';
 import { ActCtx } from './ui/act';
 import { useScreens } from './ui/screens';
 import type { TxPreset } from './ui/TxForm';
@@ -19,6 +19,7 @@ import { showsAll, showsPage } from './lib/features';
 import { useUpdate } from './ui/update';
 import { Offline, signInWithGoogle, whoAmI } from './sync/api';
 import { secretIn } from './sync/share';
+import { wear } from './ui/look';
 
 /** Pages with their own button in the phone's bottom bar. More lists all the others. */
 const TABS = ['home', 'transactions', 'shared'];
@@ -131,15 +132,23 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
         .catch(fail)
         .then(() => location.replace(`${location.pathname}#/join`));
   }, [page, id]);
-  const theme = data.settings.theme;
+  const { theme = 'auto', colours, design = 'exfin' } = data.settings;
   useEffect(() => {
-    if (!theme || theme === 'auto') delete document.documentElement.dataset.theme;
-    else document.documentElement.dataset.theme = theme;
-  }, [theme]);
-  const colours = data.settings.colours;
+    // Until the screens have arrived, the look of the last time stays.
+    if (S) wear({ theme, design, vars: { ...S.rolesFor({ design, colours }) } });
+  }, [S, theme, colours, design]);
+  // Ctrl or Command and K: find a page, an action or a transaction.
+  const [find, setFind] = useState(false),
+    ready = data.ready;
   useEffect(() => {
-    document.documentElement.dataset.colours = colours ?? 'green';
-  }, [colours]);
+    const key = (e: KeyboardEvent) => {
+      if (!ready || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'k') return;
+      e.preventDefault();
+      if (!document.querySelector('dialog[open]')) setFind(true);
+    };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  }, [ready]);
   useEffect(() => {
     scrollTo(0, 0);
   }, [page, id]);
@@ -193,6 +202,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
       about: <S.AboutPage />,
       help: <S.HelpPage />,
       privacy: <S.PrivacyPage />,
+      look: <S.LookPage />,
       join: <S.JoinPage />,
       settings: (
         <S.SettingsPage
@@ -243,11 +253,14 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
         </a>
         <nav className="side" aria-label="Main">
           <p className="brand">
-            <img src="./icon.svg" alt="" width="28" height="28" />
+            <Logo size={28} />
             ExFin
           </p>
           <button className="primary" onClick={() => act.add()}>
             <Icon n="plus" size={18} /> Add transaction
+          </button>
+          <button className="find" onClick={() => setFind(true)}>
+            Find <kbd>{/Mac|iP/.test(navigator.platform) ? '⌘' : 'Ctrl '}K</kbd>
           </button>
           {menu.map(([k, l, i]) => (
             <a key={k} href={`#/${k}`} aria-current={page === k ? 'page' : undefined}>
@@ -357,6 +370,9 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
           </a>
         </nav>
         {S && form && <S.TxForm tx={form.tx} preset={form.preset} onClose={() => setForm(null)} />}
+        {S && find && (
+          <S.Finder pages={menu} current={design} onAdd={type => act.add({ type })} onClose={() => setFind(false)} />
+        )}
         {S && bulk && <S.BulkForm onClose={() => setBulk(false)} />}
         <Toasts />
       </ActCtx.Provider>
@@ -459,7 +475,7 @@ function Welcome() {
     <main className="welcome first">
       <section className="hero-card pitch">
         <p className="brand">
-          <img src="./icon.svg" alt="" width="40" height="40" />
+          <Logo size={40} />
           ExFin
         </p>
         <h1>Your money, in one private place.</h1>

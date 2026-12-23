@@ -5,7 +5,7 @@
 import { signOut } from '../sync/account';
 import { useState } from 'react';
 import { type Settings } from '../lib/types';
-import { COLOURS, type ColourSet } from '../lib/colours';
+import { DESIGN_INFO } from '../lib/looks';
 import { CURRENCIES, rescale } from '../lib/money';
 import { fmtDate } from '../lib/dates';
 import { missingRates } from '../lib/ledger';
@@ -189,34 +189,16 @@ export function SettingsPage({ install, update }: { install: (() => void) | null
       <NetworkCard />
       <VersionCard update={update} />
       <Card title="Appearance">
-        <Field label="Theme">
-          <select value={s.theme} onChange={e => void set({ theme: e.target.value as Settings['theme'] })}>
-            <option value="auto">Same as device</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-          </select>
-        </Field>
-        <fieldset className="colours">
-          <legend>Colours</legend>
-          {(Object.keys(COLOURS) as ColourSet[]).map(k => (
-            <label key={k}>
-              <input
-                type="radio"
-                name="colours"
-                checked={(s.colours ?? 'green') === k}
-                onChange={() => void set({ colours: k })}
-              />
-              <span className="swatch" aria-hidden="true">
-                <i style={{ background: COLOURS[k].main.hex }} />
-                <i style={{ background: COLOURS[k].beside.hex }} />
-              </span>
-              {COLOURS[k].label}
-            </label>
-          ))}
-        </fieldset>
-        <div className="row">
+        <p>
+          {DESIGN_INFO[s.design ?? 'exfin'].name},{' '}
+          {s.theme === 'auto' ? 'light or dark as your device' : s.theme === 'dark' ? 'dark' : 'light'}.
+        </p>
+        <div className="row wrap">
+          <a className="button" href="#/look">
+            Design and colours
+          </a>
           <a className="button" href="#/about">
-            About ExFin and its colours
+            About ExFin
           </a>
         </div>
       </Card>
