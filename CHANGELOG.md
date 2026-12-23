@@ -9,6 +9,9 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 **Added**
 - Ask an AI app, such as Claude, about your money. A small program on your own computer reads your newest backup and answers over MCP. It can only read. See "Ask an AI app about your money" in the README, also for what the AI company gets to see.
 
+**Fixed**
+- Update sometimes did nothing: the notice went away and the version before stayed. It happened to a device that looked for an update in the moments while a release was still spreading, and got the old page with it. ExFin now checks that both belong together before it offers the update.
+
 Built, but switched off on the published site until R2 file storage is turned on. Receipts stay encrypted in the database until then.
 
 **Changed**

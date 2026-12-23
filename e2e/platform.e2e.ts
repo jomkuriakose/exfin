@@ -438,6 +438,37 @@ test('offers a new version and switches to it without losing data @alone', async
     writeFileSync(file, real);
   }
 });
+test('an update that arrives with the page of the version before waits for the right one @alone', async ({ page }) => {
+  const { readFileSync, writeFileSync } = await import('node:fs'),
+    files = ['dist/sw.js', 'dist/index.html'],
+    [sw, html] = files.map(f => readFileSync(f, 'utf8')),
+    offer = page.getByText('A new version of ExFin is ready.');
+  await start(page);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.waitForTimeout(500);
+  try {
+    // While a release spreads, one server can send the new sw.js and another still the old page.
+    writeFileSync(files[1], html.replace(/index-[\w-]+\.js/, 'index-before.js'));
+    writeFileSync(files[0], sw.replace(/exfin-/, `exfin-${test.info().project.name}-${Date.now()}-`));
+    await page.evaluate(async () => {
+      void (await navigator.serviceWorker.getRegistration())!.update();
+    });
+    await page.waitForTimeout(3000);
+    await expect(offer).toHaveCount(0);
+    writeFileSync(files[1], html);
+    await expect(offer).toBeVisible({ timeout: 10_000 });
+    await page.getByRole('button', { name: 'Update' }).click();
+    await expect(offer).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Welcome to ExFin' })).toBeVisible();
+    // What is kept is the page that belongs to it.
+    const kept = () =>
+      page.evaluate(async () => (await (await caches.match('./'))!.text()).includes('index-before.js'));
+    expect(await kept()).toBe(false);
+  } finally {
+    writeFileSync(files[0], sw);
+    writeFileSync(files[1], html);
+  }
+});
 test('Settings: looks for a new version, and says which one is in use', async ({ page }) => {
   await start(page);
   await addAccount(page, 'Bank', '42');

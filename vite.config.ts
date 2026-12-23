@@ -8,6 +8,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 const NOT_CACHED = ['_headers', '_routes.json', '404.html', '.DS_Store'];
 /** Browsers insist that every message from the server shows a notification, so one is shown and closed again if ExFin is open.
  *  ignoreVary matters: hosts that send "Vary: Origin" would otherwise miss the cache for module scripts.
+ *  While a release spreads over the host's servers, one may still send the page of the version before. Keeping that
+ *  would make the update do nothing, so it is tried again, and otherwise left for the next visit.
  *  Files in assets/ have a name made from their contents, so those that the page has just loaded are not loaded again.
  *  Emits sw.js with the list of files this build needs, so the installed app opens offline. */
 const serviceWorker = () => ({
@@ -19,6 +21,8 @@ const serviceWorker = () => ({
       ...Object.keys(bundle).filter(f => !f.endsWith('.map') && f !== 'index.html'),
       ...readdirSync('public').filter(f => !NOT_CACHED.includes(f)),
     ];
+    // The file the page starts with. Its name changes with every version.
+    const first = Object.values(bundle).find((b: any) => b.isEntry)!.fileName;
     const version = createHash('sha256')
       .update(
         Object.values(bundle)
@@ -31,8 +35,21 @@ const serviceWorker = () => ({
       type: 'asset',
       fileName: 'sw.js',
       source: `
-const CACHE = 'exfin-${version}', FILES = ${JSON.stringify(files)};
-self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, f.startsWith('assets/') ? {} : { cache: 'reload' }))))));
+const CACHE = 'exfin-${version}', FILES = ${JSON.stringify(files)}, FIRST = '${first}';
+self.addEventListener('install', e => e.waitUntil((async () => {
+  for (let left = 4; ; left--) {
+    try {
+      const c = await caches.open(CACHE);
+      await c.addAll(FILES.map(f => new Request(f, f.startsWith('assets/') ? {} : { cache: 'reload' })));
+      if ((await (await c.match('./')).text()).includes(FIRST)) return;
+      throw new Error('The page is of another version.');
+    } catch (e) {
+      await caches.delete(CACHE);
+      if (!left) throw e;
+      await new Promise(done => setTimeout(done, 2000));
+    }
+  }
+})()));
 self.addEventListener('message', e => { if (e.data === 'update') self.skipWaiting(); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('exfin-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

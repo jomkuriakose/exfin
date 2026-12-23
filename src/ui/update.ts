@@ -79,7 +79,9 @@ export function useUpdate(): Update {
       if (!update) return;
       if (update === 'running') return location.reload();
       navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
-      update.postMessage('update');
+      // The one that waits now: a still newer version may have taken its place.
+      (reg.current?.waiting ?? update).postMessage('update');
+      setTimeout(() => location.reload(), 5000); // in case the browser never says that it switched
     },
     check: able
       ? async () => {
