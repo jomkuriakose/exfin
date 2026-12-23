@@ -102,7 +102,7 @@ npx playwright test account sharing --grep-invert @alone
 | `heat.test.ts` | 2 | The calendar's value for each day, and how strong its colour is |
 | `notices.test.ts` | 14 | Reminders, what is noted on which device about whose change, and waking a device at the right time, once |
 | `help.test.ts` | 3 | Every button and page the Help page names exists; its links and search |
-| `places.test.ts` | The search in the menu knows every page, finds pages and their parts, and leaves out what is hidden |
+| `places.test.ts` | 3 | The search in the menu knows every page, finds pages and their parts, and leaves out what is hidden |
 | `push.test.ts` | 9 | Notifications: who gets one and who doesn't, that they say nothing, and that a stolen database can't send any |
 | `trip.test.ts` | 5 | Dates and budgets of activities, and the copies as PDF and web page |
 | `node.test.ts` | 6 | The server for hosting ExFin without Cloudflare |
