@@ -108,7 +108,8 @@ async function renewKeys({ spaces, behind }: News) {
       boxes = await Promise.all(
         there.users.map(async user => ({
           user,
-          box: await lockFor(there.open[user]!, `${s.id}/keys/${user}`, { keys }),
+          // The first key too: a friend may not have been able to open it, if I changed mine twice since they looked.
+          box: await lockFor(there.open[user]!, `${s.id}/keys/${user}`, { keys, key: s.key, group: s.group }),
         })),
       );
     const { done } = await api<{ done: boolean }>('POST', '/spaces/key', {
@@ -190,6 +191,11 @@ async function fetchNews(): Promise<News> {
           ...(mine ?? { id: s.id, key: box.key, users: s.users, group: s.grp ? String(box.group) : undefined }),
           keys: box.keys,
         };
+    }
+    if (!mine && s.nvia) {
+      const box = await openFrom(pubsOf(s.nvia), `${s.id}/keys/${me}`, s.nbox);
+      if (typeof box?.key === 'string')
+        mine = { id: s.id, key: box.key, keys: box.keys, users: s.users, group: s.grp ? String(box.group) : undefined };
     }
     const open: Record<ID, string | undefined> = {};
     if (mine) for (const u of s.users) open[u] = await openPub(mine.key, s.id, u, s.pubs[u]);

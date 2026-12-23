@@ -880,6 +880,20 @@ it('a bill with nobody connected in it has no home', () => {
     homeOf(bill('a', { me: 1 }, { p: 1 }), { ...x, people: [{ id: 'p', name: 'P', user: 'U', link: 'l' }] }),
   ).toEqual({ make: ['M', 'U'] });
 });
+it('a friend who was away while I changed my key twice still opens what I shared in between', async () => {
+  await befriend(ann, bob, 'b', 'bob@example.com', 'Ann', 'Bob');
+  await newKey(ann, 'ann@example.com');
+  await put(ann, bill('x', { me: 100 }, { b: 100 })); // makes the space, locked with the second key
+  await ann.sync();
+  await newKey(ann, 'ann@example.com');
+  await settle(ann, bob);
+  expect(get(bob, 'x')?.amount).toBe(100);
+  expect([bal(ann, 'Bob'), bal(bob, 'Ann')]).toEqual([100, -100]);
+  // And back: Bob can write there too.
+  await bob.app.store.update('transactions', 'x', { description: 'y' });
+  await settle(bob, ann);
+  expect(get(ann, 'x').description).toBe('y');
+});
 it('random work by three friends on four devices, often offline, ends with matching balances', async () => {
   const cat = await person('cat@example.com');
   await befriend(ann, bob, 'b', 'bob@example.com', 'Ann', 'Bob');

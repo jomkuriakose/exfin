@@ -6,6 +6,13 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 
 ## Not released yet
 
+Built, but switched off on the published site until R2 file storage is turned on. Receipts stay encrypted in the database until then.
+
+**Changed**
+- Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
+
+## 23 December 2026: targets, repeating costs, and back to the top
+
 **Added**
 - Repeating shows what your repeating payments cost, per week, 2 weeks, month, 3 or 6 months, or year, and how much of it is paid already.
 - A payment can repeat every 6 months, or after any number of days, weeks, months or years.
@@ -13,15 +20,11 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 - A button that goes back to the top, once you have scrolled down a long page.
 
 **Fixed**
+- Bills could stay invisible to a friend for good. It took a rare order of events: you replaced your key twice, after losing devices, while that friend's ExFin was closed, and shared something new in between. The balances of the two of you then differed.
 - The bars on the Budgets page fill the whole card. They were squeezed into its middle.
 - On wide screens the last two dates under a chart no longer overlap.
 - Boxes on the FIRE and Retirement pages stand in line, also when a label takes two lines.
 - On small phones, the Tags box of a rule has room to type, and no choice of a transaction's type is cut off.
-
-Built, but switched off on the published site until R2 file storage is turned on. Receipts stay encrypted in the database until then.
-
-**Changed**
-- Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
 ## 23 December 2026: FIRE, and Share backup
 
