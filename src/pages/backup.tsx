@@ -17,6 +17,14 @@ import {
   undoRestore,
   type BackupDoc,
 } from '../backup/file';
+import {
+  backupToFolder,
+  canUseFolder,
+  chooseFolder,
+  folderNow,
+  forgetFolder,
+  setFolderFrequency,
+} from '../backup/folder';
 import type { Bytes } from '../crypto/box';
 import { local, useStore } from '../data/store';
 import { lockState } from '../data/vault';
@@ -63,6 +71,18 @@ export function BackupPage() {
       setBusy('');
     }
   };
+  const folder = folderNow();
+  const toFolder = () =>
+    void task('folder', async () => {
+      await backupToFolder(true);
+      toast('Backed up to your folder.');
+    });
+  const pickFolder = () =>
+    void task('folder', async () => {
+      if (!(await chooseFolder())) return;
+      await backupToFolder(true);
+      toast('Backed up to your folder.');
+    });
   const refresh = async () => {
     const all = await drive.list();
     setFiles(all);
@@ -158,19 +178,13 @@ export function BackupPage() {
                   : 'Runs while ExFin is open. Google access lasts about an hour, so ExFin may ask you to tap once when a backup is due.'
               }
             >
-              <select
+              <HowOften
                 value={d.drive.frequency}
-                onChange={e => {
-                  const frequency = e.target.value as BackupFrequency;
+                onChange={frequency => {
                   if (frequency === 'off') void drive.setLink({ frequency });
                   else withWords(() => void drive.setLink({ frequency }));
                 }}
-              >
-                <option value="off">Off</option>
-                <option value="daily">Daily</option>
-                <option value="weekly">Weekly</option>
-                <option value="monthly">Monthly</option>
-              </select>
+              />
             </Field>
             {files && (
               <div className="field">
@@ -219,6 +233,59 @@ export function BackupPage() {
           </>
         )}
       </Card>
+      {(folder || canUseFolder()) && (
+        <Card title="Folder on this device">
+          {!folder ? (
+            <>
+              <p>
+                ExFin can put an encrypted backup in a folder of yours by itself. Choose one that Dropbox, OneDrive or
+                iCloud Drive keeps, and it is in that cloud too. No Google account needed.
+              </p>
+              <div className="row wrap">
+                <button className="primary" disabled={!!busy} onClick={() => withWords(pickFolder)}>
+                  Choose a folder
+                </button>
+              </div>
+              <small>Make a new folder for it, such as ExFin. Browsers refuse some, such as all of Documents.</small>
+            </>
+          ) : (
+            <>
+              <p>
+                Folder: <b>{folder.name}</b>.{' '}
+                {folder.last ? `Last backup ${when(folder.last.at)}, ${size(folder.last.size)}.` : 'No backup yet.'}
+              </p>
+              <div className="row wrap">
+                <button className="primary" disabled={!!busy} onClick={() => withWords(toFolder)}>
+                  {busy === 'folder' ? 'Backing up…' : 'Back up to folder'}
+                </button>
+                <button disabled={!!busy} onClick={pickFolder}>
+                  Change folder
+                </button>
+                <button
+                  disabled={!!busy}
+                  onClick={() =>
+                    void task('folder', async () => {
+                      await forgetFolder();
+                      toast('ExFin no longer uses the folder. The backups in it stay.');
+                    })
+                  }
+                >
+                  Stop using it
+                </button>
+              </div>
+              <Field
+                label="Back up to the folder automatically"
+                hint="Runs while ExFin is open. The browser may ask for your OK first. Choose to allow it on every visit, and it won’t ask again."
+              >
+                <HowOften value={folder.frequency} onChange={f => void setFolderFrequency(f).catch(fail)} />
+              </Field>
+              <small>
+                For this device only. The latest seven are kept, and ExFin deletes only backups it made here itself.
+              </small>
+            </>
+          )}
+        </Card>
+      )}
       <Card title="Backup file">
         <p>
           Save a full backup to this device, or restore one. Works without Google. Every backup is encrypted, and opens
@@ -287,6 +354,17 @@ export function BackupPage() {
         </Card>
       )}
     </Page>
+  );
+}
+/** How often a backup is made by itself. The label comes from the field around it. */
+function HowOften({ value, onChange }: { value: BackupFrequency; onChange: (f: BackupFrequency) => void }) {
+  return (
+    <select value={value} onChange={e => onChange(e.target.value as BackupFrequency)}>
+      <option value="off">Off</option>
+      <option value="daily">Daily</option>
+      <option value="weekly">Weekly</option>
+      <option value="monthly">Monthly</option>
+    </select>
   );
 }
 function RestoreSheet({ blob, label, onClose }: { blob: Blob; label: string; onClose: () => void }) {

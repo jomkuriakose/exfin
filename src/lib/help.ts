@@ -217,6 +217,7 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
         points: [
           'Press **Connect Google Drive** on **Backup**. Once is enough for all devices signed in to your account.',
           'Backups are made while ExFin is open, and the newest seven are kept. **Download backup** saves one as a file.',
+          'In Chrome or Edge on a computer, **Choose a folder** puts backups in a folder by themselves, also one that Dropbox, OneDrive or iCloud Drive keeps.',
           'To go back, press **Restore** beside a backup, or choose a file. You need your 12 recovery words on a new device.',
           'If it says Google access has ended, press **Connect again**.',
         ],
@@ -271,7 +272,7 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
         points: [
           'With ExFin’s code on your computer, an app such as Claude can read a backup and answer questions. It can’t change anything.',
           'What the AI app looks up is sent to the company behind it. Nothing is read unless you set this up yourself.',
-          'It uses the newest file from **Download backup**. The steps are in the README, under Ask an AI app about your money.',
+          'It uses the newest file in your backup folder, or from **Download backup**. The steps are in the README, under Ask an AI app about your money.',
           'Never type your 12 words in a chat. Only the setup, in a terminal you opened yourself, asks for them.',
         ],
         to: ['backup', 'Backup'],

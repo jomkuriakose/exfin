@@ -131,9 +131,9 @@ The other calculations are in `lib/planning.ts`. None of this is financial or ta
 - Exports all transactions as CSV. That file is **not** encrypted.
 
 **Backup** (`pages/backup.tsx`, `backup/`)
-- To your own Google Drive, or to a file. Always encrypted.
+- To your own Google Drive, to a folder on your computer, or to a file. Always encrypted.
 - Connect Google Drive once: every device signed in to your account uses the same connection and schedule.
-- Automatic daily, weekly or monthly Drive backups while ExFin is open. The newest seven are kept.
+- Automatic daily, weekly or monthly backups to Drive and to the folder while ExFin is open. The newest seven are kept.
 - A restore shows what is inside first, leaves out damaged records, and can be undone once.
 
 **Security** (`pages/security.tsx`, `ui/Lock.tsx`, `ui/Words.tsx`, `data/vault.ts`)
@@ -230,6 +230,7 @@ src/
     format.ts         The form of a backup file
     file.ts           Making and opening backups, restore, undo
     drive.ts          Google sign-in for Drive, upload, list, rotate. The connection is shared by all your devices
+    folder.ts         Backups in a folder on this device
     google.ts         Ends ExFin's access at Google
   sync/               Login and sync. Sees only encrypted data
     api.ts            Requests to the server
@@ -583,7 +584,7 @@ npm run check
 
 This runs formatting, type checks and the 217 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
 
-On 23 December 2026 all 217 unit tests and 372 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 23 December 2026 all 217 unit tests and 385 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 
@@ -712,7 +713,7 @@ An AI app on your computer, such as Claude, can answer questions about your ExFi
 
 You need [Node.js](https://nodejs.org) 22 or newer and this project's code.
 
-1. In ExFin on your computer, open **Backup** and press **Download backup**. Backups in Google Drive are in a hidden folder that other programs can't see, so they don't count here.
+1. In ExFin on your computer, open **Backup** and press **Choose a folder**, so that new backups arrive there by themselves. In Safari or Firefox, press **Download backup** instead. Backups in Google Drive are in a hidden folder that other programs can't see, so they don't count here.
 2. Build the program, in this project's folder:
 
    ```bash
@@ -728,7 +729,7 @@ You need [Node.js](https://nodejs.org) 22 or newer and this project's code.
    **Type your words only there,** in a terminal you opened yourself. Never give them to an AI app or type them in a chat. The program refuses to ask for them when another program starts it.
 4. It then prints what to run for Claude Code, and what to add to the settings of Claude Desktop and other apps. Start the app again, and ask something.
 
-For newer answers, download a new backup into the same folder. The program finds it by itself.
+For newer answers, make a new backup in the same folder. The program finds it by itself.
 
 | Command | What it does |
 |---|---|
@@ -746,6 +747,20 @@ For newer answers, download a new backup into the same folder. The program finds
 | `shared_bills` | Who owes whom, groups and activities |
 | `upcoming` | Expected payments, low balances, subscriptions |
 | `investments` | Holdings, yearly return, retirement plan |
+
+## Back up to a folder
+
+For Chrome, Edge and similar browsers on a computer. Safari and Firefox don't let websites keep a folder, so the Backup page doesn't offer it there.
+
+1. Make a folder for it, such as `ExFin`. Inside your Dropbox, OneDrive or iCloud Drive folder, the backups also go to that cloud. They are encrypted, so that company can't read them.
+2. In ExFin, open **Backup > Choose a folder** and allow it. The first backup is made at once, then one a day when something changed.
+3. After the browser was closed, it may ask again. Choose to allow it on every visit, and it stops asking. Until you answer, a notice in ExFin says that a backup is waiting.
+
+- It needs no account and no internet, and works beside Google Drive.
+- It is for that one device. Choose a folder on each computer where you want this.
+- The newest seven are kept. ExFin only deletes backups it made in that folder itself, never your other files.
+- To restore one, use **Restore from file**.
+- Browsers refuse some folders, such as all of Documents or Downloads. One inside them is fine.
 
 ## What backup does and doesn't do
 
@@ -770,6 +785,7 @@ For newer answers, download a new backup into the same folder. The program finds
 | Someone who leaves or is removed gets nothing more, and the group gets a new key. Even a stolen copy of the server's data shows them nothing later | What they had already seen |
 | A stolen Google login gives no data without the 12 words | It can delete the server's copy. Your devices and backups keep theirs |
 | A lost device can be shut out for good with a new key (**Account > I lost a device**) | That device keeps the data it already has, and if it is still signed in to Google it could delete your account on the server: sign it out in your Google account too. Plain **Sign out** does not change the key, so such a device could sign back in |
+| The folder for backups holds only encrypted files | The folder's name is readable in the browser's storage on this device |
 | No third-party scripts; strict browser security rules | Someone who takes over the website and changes the app's code |
 | Google access limited to ExFin's own hidden folder | Every device of your account can reach that folder until you disconnect or report the device lost. Signing it out is not enough |
 | The server can't read your records | The number and rough size of records |

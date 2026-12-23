@@ -48,7 +48,9 @@ const bytes = async (path: string): Promise<Bytes> => {
 export async function keyFor(folder: string, typed: string): Promise<{ key: Bytes; file: string }> {
   const [newest] = await backupsIn(folder);
   if (!newest)
-    throw new Problem(`There is no ExFin backup in ${folder}. In ExFin, open Backup and press Download backup.`);
+    throw new Problem(
+      `There is no ExFin backup in ${folder}. In ExFin, open Backup and press Choose a folder, or Download backup.`,
+    );
   const secret = await fromWords(typed),
     { lock } = split(await bytes(newest.path));
   const key = await accountFromWords(secret, lock).catch(() => {
@@ -92,7 +94,9 @@ export function reader(folder: string, key: () => Promise<Bytes>) {
       mark = files.map(f => `${f.path} ${f.at} ${f.size}`).join('\n');
     if (last?.mark === mark) return last.opened;
     if (!files.length)
-      throw new Problem(`There is no ExFin backup in ${folder}. In ExFin, open Backup and press Download backup.`);
+      throw new Problem(
+        `There is no ExFin backup in ${folder}. In ExFin, open Backup and press Choose a folder, or Download backup.`,
+      );
     const k = await key(),
       failed: string[] = [];
     let best: Opened | undefined;

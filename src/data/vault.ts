@@ -1,6 +1,6 @@
 /**
  * The database on this device, and the locks on its key. Everything here is encrypted except the revision
- * number, the number and size of records, and how the key is locked.
+ * number, the number and size of records, how the key is locked, and which folder backups go to.
  * @module
  */
 import Dexie, { type Table as Store } from 'dexie';
@@ -146,6 +146,14 @@ export async function unlock(proof: Proof) {
 export function forgetKeys() {
   keys = null;
 }
+
+/* ---------- The folder for backups ---------- */
+/** The folder chosen for backups. Only a browser's own database can keep one, and only as it is. */
+export const folderHandle = async (): Promise<FileSystemDirectoryHandle | undefined> =>
+  (await vault.meta.get('folder'))?.value;
+/** Keeps the folder for backups, or forgets it. */
+export const keepFolderHandle = async (value: FileSystemDirectoryHandle | null) =>
+  void (await (value ? vault.meta.put({ key: 'folder', value }) : vault.meta.delete('folder')));
 
 /* ---------- App lock ---------- */
 /** How ExFin is locked. `lockAfter` is in minutes in the background. */

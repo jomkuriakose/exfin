@@ -9,6 +9,7 @@ import { cleanReceipts, postDue } from './data/actions';
 import { change, DEFAULT_SETTINGS, getData, local, refresh, uid, useStore } from './data/store';
 import * as drive from './backup/drive';
 import { NeedWords } from './backup/file';
+import { backupToFolder, folderBackupDue, FolderNotAllowed } from './backup/folder';
 import { count, DataCtx, fail, Field, go, Icon, Logo, Page, Splash, toast, Toasts, useRoute, IOS } from './ui/common';
 import { ActCtx } from './ui/act';
 import { useScreens } from './ui/screens';
@@ -57,7 +58,8 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
   const [form, setForm] = useState<{ tx?: Tx; preset?: TxPreset } | null>(null),
     words = !!data.device.wordsSaved,
     [bulk, setBulk] = useState(false),
-    [due, setDue] = useState(false);
+    [due, setDue] = useState(false),
+    [folderDue, setFolderDue] = useState<'no' | 'ask' | 'failed'>('no');
   const [install, setInstall] = useState<any>(null),
     update = useUpdate(),
     screens = useScreens(),
@@ -108,13 +110,28 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
         if (!(e instanceof drive.SignInNeeded || e instanceof NeedWords || e instanceof Offline)) fail(e);
       }
     };
+    // Apart from Google Drive: it needs no internet, and one failing must not hold up the other.
+    const checkFolder = async () => {
+      if (!(await folderBackupDue())) return setFolderDue('no');
+      try {
+        await backupToFolder(false);
+        setFolderDue('no');
+      } catch (e) {
+        setFolderDue(e instanceof FolderNotAllowed ? 'ask' : 'failed');
+      }
+    };
     const onShow = () => {
       if (document.visibilityState === 'visible') {
         void refresh().then(postDue).then(check).catch(fail);
+        void checkFolder().catch(() => {});
       }
     };
-    const t = setTimeout(check, signIn?.next ? 15_000 : 3000),
-      iv = setInterval(check, 10 * 60_000);
+    const both = () => {
+      void check();
+      void checkFolder().catch(() => {});
+    };
+    const t = setTimeout(both, signIn?.next ? 15_000 : 3000),
+      iv = setInterval(both, 10 * 60_000);
     document.addEventListener('visibilitychange', onShow);
     return () => {
       removeEventListener('beforeinstallprompt', before);
@@ -339,6 +356,32 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
                 {drive.ended(data) ? 'Connect again' : 'Back up'}
               </button>
               <button className="link" onClick={() => setDue(false)}>
+                Later
+              </button>
+            </div>
+          )}
+          {folderDue !== 'no' && data.device.folder && words && page !== 'backup' && (
+            <div className="banner">
+              <span>
+                {folderDue === 'ask'
+                  ? 'A backup to your folder is due. The browser needs your OK first.'
+                  : 'The backup to your folder did not work.'}
+              </span>
+              <button
+                onClick={() =>
+                  folderDue === 'failed'
+                    ? go('backup')
+                    : void backupToFolder(true)
+                        .then(() => {
+                          setFolderDue('no');
+                          toast('Backed up to your folder.');
+                        })
+                        .catch(fail)
+                }
+              >
+                {folderDue === 'ask' ? 'Back up' : 'Backup'}
+              </button>
+              <button className="link" onClick={() => setFolderDue('no')}>
                 Later
               </button>
             </div>

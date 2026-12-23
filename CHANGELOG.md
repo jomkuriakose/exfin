@@ -7,6 +7,7 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 ## Not released yet
 
 **Added**
+- Backups to a folder on your computer, by themselves, in Chrome and Edge. In a folder that Dropbox, OneDrive or iCloud Drive keeps, they are in that cloud too. No account needed.
 - ExFin has the MIT licence. It is on the About page, with the licences of the parts made by others.
 - The About page can show a Buy Me a Coffee link, once whoever runs the server sets one.
 

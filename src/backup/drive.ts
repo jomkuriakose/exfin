@@ -237,9 +237,9 @@ export async function upload(blob: Blob): Promise<DriveFile> {
  * Copies beyond the newest seven. If the data suddenly shrank (a fresh start, a wiped phone), the largest
  * older copy is probably the good one, so it stays too.
  */
-export function surplus(files: DriveFile[], newest: number): DriveFile[] {
+export function surplus<T extends { size?: string | number }>(files: T[], newest: number): T[] {
   const old = files.slice(KEEP),
-    size = (f: DriveFile) => Number(f.size ?? 0);
+    size = (f: T) => Number(f.size ?? 0);
   const biggest = [...old].sort((a, b) => size(b) - size(a))[0];
   return old.filter(
     f => f !== biggest || size(f) <= newest * 2 || files.slice(0, KEEP).some(k => size(k) >= size(f) / 2),
@@ -269,7 +269,7 @@ export const remove = async (ids: string[]) => {
   for (const id of ids) await call(`${API}/files/${encodeURIComponent(id)}`, { method: 'DELETE' });
 };
 /** Brings this device in step with the account first, so that a backup never leaves out what is on the others. */
-async function haveEverything() {
+export async function haveEverything() {
   if (!(await local.get('account'))) return;
   await syncNow();
   if (currentSync().is !== 'done' && !(await local.get('complete')))
@@ -292,7 +292,8 @@ export function backupNow(): Promise<void> {
     running = null;
   }));
 }
-const DAYS: Record<BackupFrequency, number> = { off: Infinity, daily: 1, weekly: 7, monthly: 30 };
+/** How many days lie between two backups. */
+export const DAYS: Record<BackupFrequency, number> = { off: Infinity, daily: 1, weekly: 7, monthly: 30 };
 /** Whether something changed since the last backup, and that one is old enough. */
 export async function backupDue(): Promise<boolean> {
   const l = link();

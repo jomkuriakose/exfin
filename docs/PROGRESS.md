@@ -22,6 +22,7 @@ The features asked for on 22 December 2026, in the order they are being built. E
 | 16 | Questions about your money from an AI app (MCP): reads backups on your own computer | Built and tested with the official MCP client. Not tried in Claude or another AI app yet |
 | 17 | MIT licence, with the licences of all parts | Built, not published yet |
 | 18 | Buy Me a Coffee link on the About page | Built, not published yet. Hidden until you have a page there and store its name |
+| 19 | Automatic backups to a folder on the device | Built and tested with a stand-in for the browser's own window for choosing a folder. Not tried with a real folder, or one of Dropbox, OneDrive or iCloud |
 
 ## Left out, and why
 

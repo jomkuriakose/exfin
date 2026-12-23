@@ -127,6 +127,148 @@ test('restore can be undone; foreign files are refused', async ({ page }) => {
   await expect(page.locator('main')).toContainText('£77.00');
 });
 
+test.describe('Backup folder', () => {
+  /** A real folder, but in the browser's private storage: a test can't press the system's own window for choosing one. */
+  const standIn = (page: Page) =>
+    page.addInitScript(() => {
+      const w = window as any;
+      w.showDirectoryPicker = async () =>
+        (await navigator.storage.getDirectory()).getDirectoryHandle('My backups', { create: true });
+      // Chrome asks again after it was closed. Asking works only when the test has allowed it.
+      const p = (window as any).FileSystemHandle?.prototype;
+      if (p) {
+        p.queryPermission = async () => localStorage.getItem('test-folder') ?? 'granted';
+        p.requestPermission = async () => {
+          localStorage.setItem('test-folder', 'granted');
+          return 'granted';
+        };
+      }
+    });
+  const inFolder = (page: Page): Promise<string[]> =>
+    page.evaluate(async () => {
+      const root: any = await navigator.storage.getDirectory(),
+        names: string[] = [];
+      for await (const n of root.keys())
+        if (n === 'My backups') for await (const f of (await root.getDirectoryHandle(n)).keys()) names.push(f);
+      return names.sort();
+    });
+  const later = (days: number) => new Date(Date.UTC(2026, 0, 1, 12) + days * 864e5);
+  const begin = async (page: Page) => {
+    await standIn(page);
+    await page.clock.setFixedTime(later(0));
+    await start(page);
+    await addAccount(page, 'Bank', '42');
+    await open(page, 'backup');
+    await page.getByRole('button', { name: 'Choose a folder' }).click();
+    await takeWords(page);
+    await expect(page.getByText('Folder: My backups')).toBeVisible();
+    await expect.poll(() => inFolder(page)).toHaveLength(1);
+    if (process.env.SHOTS)
+      await page.screenshot({ path: `${process.env.SHOTS}/${test.info().project.name}-folder.png`, fullPage: true });
+  };
+
+  test('is offered only where the browser can keep one', async ({ page }) => {
+    await page.addInitScript(() => {
+      delete (window as any).showDirectoryPicker;
+    });
+    await start(page);
+    await open(page, 'backup');
+    await expect(page.getByRole('heading', { name: 'Backup file' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Folder on this device' })).toHaveCount(0);
+  });
+  test('keeps seven of its own, leaves other files alone, and a backup from it opens', async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName === 'webkit', 'Safari has no folders for websites');
+    await begin(page);
+    // One that the person put there, older than all others.
+    const own = 'exfin-backup-2020-01-01-000000.exfin';
+    await page.evaluate(async own => {
+      const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('My backups');
+      await d.getFileHandle(own, { create: true });
+    }, own);
+    for (let day = 1; day <= 8; day++) {
+      await page.clock.setFixedTime(later(day));
+      await page.getByRole('button', { name: 'Back up to folder' }).click();
+      await expect.poll(async () => (await inFolder(page)).some(n => n.includes(`2026-01-0${day + 1}`))).toBe(true);
+      await expect(page.getByRole('button', { name: 'Back up to folder' })).toBeEnabled();
+    }
+    const files = await inFolder(page);
+    expect(files).toHaveLength(8);
+    expect(files[0]).toBe(own);
+    expect(files[1]).toContain('2026-01-03');
+
+    const bytes = await page.evaluate(async name => {
+      const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('My backups');
+      return [...new Uint8Array(await (await (await d.getFileHandle(name)).getFile()).arrayBuffer())];
+    }, files[7]);
+    expect(Buffer.from(bytes).subarray(0, 6).toString()).toBe('EXFIN2');
+    expect(Buffer.from(bytes).includes('Bank')).toBe(false);
+    await addAccount(page, 'Added later', '5');
+    await open(page, 'backup');
+    await page
+      .getByLabel('Restore from file')
+      .setInputFiles({ name: files[7], mimeType: 'application/octet-stream', buffer: Buffer.from(bytes) });
+    await dlg(page).getByRole('button', { name: 'Replace and restore' }).click();
+    await expect(dlg(page)).toBeHidden();
+    await open(page, 'accounts');
+    await expect(page.locator('main')).toContainText('£42.00');
+    await expect(page.locator('main')).not.toContainText('Added later');
+    // A restore changes the data, not where this device keeps its backups.
+    await open(page, 'backup');
+    await expect(page.getByText('Folder: My backups')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Stop using it' }).click();
+    await expect(page.getByRole('button', { name: 'Choose a folder' })).toBeVisible();
+    expect(await inFolder(page)).toHaveLength(8);
+  });
+  test('backs up by itself when due, and asks only when the browser does', async ({ page, browserName }) => {
+    test.skip(browserName === 'webkit', 'Safari has no folders for websites');
+    await begin(page);
+    // Nothing changed: nothing to do, however long ago the last one was.
+    await page.clock.setFixedTime(later(2));
+    await page.reload();
+    await page.waitForTimeout(4000);
+    expect(await inFolder(page)).toHaveLength(1);
+
+    await addAccount(page, 'Cash', '7');
+    await page.context().setOffline(true); // needs no internet
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect.poll(() => inFolder(page)).toHaveLength(2);
+    await page.context().setOffline(false);
+
+    // The browser was closed, and wants to be asked again.
+    await page.clock.setFixedTime(later(4));
+    await addAccount(page, 'Savings', '9');
+    await page.evaluate(() => localStorage.setItem('test-folder', 'prompt'));
+    await page.reload();
+    await open(page, 'home');
+    await expect(page.getByText('The browser needs your OK first.')).toBeVisible({ timeout: 10_000 });
+    expect(await inFolder(page)).toHaveLength(2);
+    await page.getByRole('button', { name: 'Back up', exact: true }).click();
+    await expect(page.getByText('Backed up to your folder.')).toBeVisible();
+    await expect(page.getByText('The browser needs your OK first.')).toHaveCount(0);
+    expect(await inFolder(page)).toHaveLength(3);
+  });
+  test('says so when the folder is gone, and takes another', async ({ page, browserName }) => {
+    test.skip(browserName === 'webkit', 'Safari has no folders for websites');
+    await begin(page);
+    await page.clock.setFixedTime(later(3));
+    await addAccount(page, 'Cash', '7');
+    await page.evaluate(async () =>
+      (await navigator.storage.getDirectory()).removeEntry('My backups', { recursive: true }),
+    );
+    await page.reload();
+    await expect(page.getByText('The backup to your folder did not work.')).toBeVisible({ timeout: 10_000 });
+    await page.locator('.banner').getByRole('button', { name: 'Backup', exact: true }).click();
+    await page.getByRole('button', { name: 'Back up to folder' }).click();
+    await expect(page.getByText('The backup folder can’t be found.')).toBeVisible();
+    await page.getByRole('button', { name: 'Change folder' }).click();
+    await expect.poll(() => inFolder(page)).toHaveLength(1);
+  });
+});
+
 const connect = async (page: Page) => {
   await open(page, 'backup');
   await page.getByRole('button', { name: 'Set up Google Drive' }).click();
