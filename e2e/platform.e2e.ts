@@ -499,6 +499,29 @@ test('an update that arrives with the page of the version before waits for the r
     writeFileSync(files[1], html);
   }
 });
+test('About: the licence, and a coffee link only where one is set', async ({ page }) => {
+  await start(page);
+  await open(page, 'about');
+  await expect(page.getByRole('heading', { name: 'Licence' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Buy me a coffee' })).toHaveCount(0);
+  const file = await download(page, page.getByRole('link', { name: /licence, and those of its parts/ })),
+    text = (await import('node:fs')).readFileSync(file.path, 'utf8');
+  for (const part of ['The ExFin authors', 'Meta Platforms', 'Matt DesLauriers', 'David Fahlander'])
+    expect(text).toContain(part);
+  // In the page itself: Safari's engine passes requests by the test once the service worker runs.
+  await page.evaluate(() => {
+    const real = window.fetch;
+    window.fetch = async (u, i) =>
+      String(u).endsWith('/api/me')
+        ? Response.json({ ready: true, user: null, joined: false, account: false, coffee: 'exfin' })
+        : real(u, i);
+  });
+  await open(page, 'home');
+  await open(page, 'about');
+  const link = page.getByRole('link', { name: 'Buy me a coffee' });
+  await expect(link).toHaveAttribute('href', 'https://buymeacoffee.com/exfin');
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+});
 test('Settings: looks for a new version, and says which one is in use', async ({ page }) => {
   await start(page);
   await addAccount(page, 'Bank', '42');

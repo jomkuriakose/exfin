@@ -274,6 +274,7 @@ public/               Icons, app manifest, security rules (_headers)
 tests/                Unit tests, and the README for all tests
 e2e/                  Whole-app tests in real browsers
 docs/                 Plan, review, design decisions
+LICENSE               MIT
 CHANGELOG.md          What changed, newest first
 vite.config.ts        Build; also generates the offline service worker
 wrangler.toml         Cloudflare Pages settings
@@ -580,9 +581,9 @@ Open http://localhost:5199. To try the real build, including offline use, run `n
 npm run check
 ```
 
-This runs formatting, type checks and the 216 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
+This runs formatting, type checks and the 217 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
 
-On 23 December 2026 all 216 unit tests and 368 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 23 December 2026 all 217 unit tests and 372 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 
@@ -843,6 +844,7 @@ ExFin is then at http://localhost:8080. Settings come from the environment or a 
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google login | No login |
 | `ADMIN_EMAILS` | Who may open the admin page | Nobody |
 | `OPERATOR` | Who runs it and how to reach them, shown on the **Your data** page | Nothing shown |
+| `COFFEE` | The name of your Buy Me a Coffee page, for a link on the **About** page | No link |
 | `MAX_USERS` | Accounts allowed | 100 |
 | `AUTH_SECRET` | Scrambles Google IDs, 32 characters or more | Made at the first start and kept in the data folder |
 
@@ -855,6 +857,25 @@ Stop ExFin, copy the whole data folder, and start it again. The folder holds `ex
 ### As plain files
 
 Upload `dist` to any static HTTPS host. `public/_headers` (security policy and caching) is read by Cloudflare Pages and Netlify; other hosts ignore it. Don't add a rule that answers missing files with the home page.
+
+## Licence
+
+[MIT](LICENSE). Anyone who has the code may use, change and share it, also in something they sell, as long as the licence text stays with it. There is no guarantee. Parts by others, and their licences, are in [public/licences.txt](public/licences.txt), which also goes out with the app. **When you add a package that ends up in the app, add its licence there.**
+
+## Buy Me a Coffee
+
+**About > Support ExFin** shows a link to your page, but only once you have set its name. It is an ordinary link: no script, picture or cookie of theirs is in ExFin.
+
+1. Make a page on [Buy Me a Coffee](https://buymeacoffee.com) and connect a way to be paid. In India that goes through Stripe Express, which asks who you are and for your bank account. Your page stays hidden until then. They keep 5%, and Stripe takes its own fee on top.
+2. Store the last part of your page's address. For `buymeacoffee.com/exfin`, that is `exfin`:
+
+   ```bash
+   npx wrangler@4.173.1 pages secret put COFFEE --project-name exfin
+   ```
+
+3. Publish again. To take the link away, delete the value and publish again.
+
+When you host ExFin yourself, it is the setting `COFFEE`. Money from supporters can count as income, so ask someone who knows the tax rules where you live.
 
 ## Privacy and the law
 

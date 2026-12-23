@@ -38,6 +38,16 @@ const ask = async (d: Device, method: string, path: string, body?: object) => {
 };
 const state = (d: Device) => d.app.engine.currentSync();
 
+it('gives out the Buy Me a Coffee page only when its name is a plain one', async () => {
+  const shown = async () => (await (await new Browser(server).fetch('/api/me')).json()).coffee;
+  expect(await shown()).toBeUndefined();
+  server.env.COFFEE = 'exfin';
+  expect(await shown()).toBe('exfin');
+  for (const bad of ['', 'https://example.com', '../evil', 'a b', 'x'.repeat(61)]) {
+    server.env.COFFEE = bad;
+    expect(await shown()).toBeUndefined();
+  }
+});
 it('sign-in history: who joined, who only had Google, and how each ended', async () => {
   const a = await person('ann@example.com'),
     thief = new Browser(server);

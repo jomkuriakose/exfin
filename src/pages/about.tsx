@@ -2,16 +2,26 @@
  * What ExFin is and how it looks: its promises, name, logo and colours. Also open before ExFin is set up.
  * @module
  */
-import { useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { BOOK_SIZE } from '../lib/colours';
 import { Card, Logo, Page } from '../ui/common';
+import { network } from '../data/network';
 import { useStore } from '../data/store';
+import { whoAmI } from '../sync/api';
 import { logoNow, onLook } from '../ui/look';
 
 /** The About page. */
 export function AboutPage() {
   const { ready } = useStore(),
-    logo = useSyncExternalStore(onLook, logoNow);
+    logo = useSyncExternalStore(onLook, logoNow),
+    [coffee, setCoffee] = useState<string>();
+  useEffect(() => {
+    if (network() !== 'offline')
+      void whoAmI().then(
+        me => setCoffee(me.coffee),
+        () => {},
+      );
+  }, []);
   return (
     <Page title="About ExFin">
       <section className="card hero-card about">
@@ -60,6 +70,35 @@ export function AboutPage() {
           Colour values: the data set dictionary-of-colour-combinations by Matt DesLauriers (MIT), based on work by Dain
           M. Blodorn Kim.
         </small>
+      </Card>
+      {coffee && (
+        <Card title="Support ExFin">
+          <p>
+            ExFin is free, and everything in it stays free. If it helps you, you can buy its maker a coffee. That opens
+            another website, which takes the payment. ExFin doesn’t learn whether you did, and sends nothing about you.
+          </p>
+          <div className="row wrap">
+            <a
+              className="button"
+              href={`https://buymeacoffee.com/${encodeURIComponent(coffee)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Buy me a coffee
+            </a>
+          </div>
+        </Card>
+      )}
+      <Card title="Licence">
+        <p>
+          ExFin has the MIT licence: anyone who has its code may use, change and share it, also in something they sell,
+          as long as the licence stays with it. It comes without any guarantee.
+        </p>
+        <div className="row wrap">
+          <a className="button" href="./licences.txt" download="exfin-licences.txt">
+            ExFin’s licence, and those of its parts
+          </a>
+        </div>
       </Card>
     </Page>
   );

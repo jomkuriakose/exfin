@@ -61,6 +61,8 @@ export interface Me {
   closed?: string;
   /** Who runs the server, in their own words. */
   operator?: string;
+  /** The Buy Me a Coffee page of whoever runs the server. */
+  coffee?: string;
   /** Runs this server. */
   admin?: boolean;
 }

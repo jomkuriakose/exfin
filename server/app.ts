@@ -24,6 +24,8 @@ export interface Env {
   ADMIN_EMAILS?: string;
   /** Who runs this server and how to reach them. Everyone sees it on the Privacy page. */
   OPERATOR?: string;
+  /** The name of a Buy Me a Coffee page. Without it, ExFin asks nobody for money. */
+  COFFEE?: string;
   /** Tests only, and ignored unless ExFin runs on this computer. */
   GOOGLE_STANDIN?: string;
 }
@@ -178,6 +180,7 @@ export async function handle(req: Request, env: Env, later?: (work: Promise<unkn
           account: !!user?.proof,
           email: (me && email && decodeURIComponent(email)) || undefined,
           operator: env.OPERATOR || undefined,
+          coffee: /^[\w.-]{1,60}$/.test(env.COFFEE ?? '') ? env.COFFEE : undefined,
           closed: (me ? me.closed : (await serverState(db)).closed) ?? undefined,
           admin: (!!me && (await runsServer(env, me))) || undefined,
         },

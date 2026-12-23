@@ -20,6 +20,8 @@ The features asked for on 22 December 2026, in the order they are being built. E
 | 14 | Phone notifications when a friend changes a shared bill | Done. A tap on a notification, real phones and Apple's service were not tested |
 | 15 | A logo that follows the theme, all 348 colour combinations of the book, and 15 more designs | Done. Not tried on real phones |
 | 16 | Questions about your money from an AI app (MCP): reads backups on your own computer | Built and tested with the official MCP client. Not tried in Claude or another AI app yet |
+| 17 | MIT licence, with the licences of all parts | Built, not published yet |
+| 18 | Buy Me a Coffee link on the About page | Built, not published yet. Hidden until you have a page there and store its name |
 
 ## Left out, and why
 
@@ -27,9 +29,7 @@ The features asked for on 22 December 2026, in the order they are being built. E
 |---|---|
 | Leaving Google's testing mode, live domain | Needs your own web address, which costs money |
 | Receipts in Cloudflare R2 | Built. Needs a payment method at Cloudflare to be switched on |
-| Dropbox, OneDrive and other backup places; other logins | Each needs an account and approval at another company |
-| Buy me a coffee | Needs an account of yours there |
-| Licence | Yours to choose |
+| Other backup places, other logins, phone number login | Compared in [OPTIONS.md](OPTIONS.md) |
 | Kubernetes | Cloudflare already does this job |
 | Phone reminders for budgets and payments | Need a program that runs on a timer. Cloudflare has one for free, as a second small service beside ExFin. The server can’t read due dates, so each device would have to tell it when to wake up |
-| Peer-to-peer | Both people would have to be online together, and the server already can't read the data |
+| Peer-to-peer | Tried and planned in [OPTIONS.md](OPTIONS.md) |

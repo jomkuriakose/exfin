@@ -6,8 +6,8 @@ There are two sets:
 
 | Set | Folder | Tests | Time | What it does |
 |---|---|---|---|---|
-| **Unit tests** | `tests/` | 216 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
-| **Browser tests** | `e2e/` | 368, plus 8 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
+| **Unit tests** | `tests/` | 217 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
+| **Browser tests** | `e2e/` | 372, plus 8 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
 
 ## Run them
 
@@ -96,7 +96,7 @@ npx playwright test account sharing --grep-invert @alone
 | `backup.test.ts` | 18 | Backup files, restoring, undo, Google Drive, old formats |
 | `stress.test.ts` | 12 | Thousands of random bills, dates, currencies and files, checked against rules that must always hold |
 | `review.test.ts` | 12 | Flaws found in the [security review](../docs/SECURITY-AND-STRUCTURE-REVIEW.md), by their number there |
-| `admin.test.ts` | 8 | Sign-in history, limits on requests, closing the server, pausing an account, and that the figures name nobody |
+| `admin.test.ts` | 9 | Sign-in history, limits on requests, closing the server, pausing an account, and that the figures name nobody |
 | `planning.test.ts` | 10 | Insights, financial independence, investment returns and mix, GST |
 | `help.test.ts` | 3 | Every button and page the Help page names exists; its links and search |
 | `push.test.ts` | 9 | Notifications: who gets one and who doesn't, that they say nothing, and that a stolen database can't send any |
@@ -129,8 +129,8 @@ Last full run: 23 December 2026, on version 1.1.0 with everything in the [change
 
 | Where | Passed | Skipped | Failed |
 |---|---|---|---|
-| Unit tests | 216 | 0 | 0 |
-| Chrome at desktop, Android and iPhone size, and Safari's engine | 368 | 8 | 0 |
+| Unit tests | 217 | 0 | 0 |
+| Chrome at desktop, Android and iPhone size, and Safari's engine | 372 | 8 | 0 |
 | Android 16 emulator, real Chrome 134 | 65 | 9 | 0 |
 | iPhone 17 simulator (iOS 27.3), real Safari | 70 | 5 | 0 |
 

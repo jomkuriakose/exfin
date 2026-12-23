@@ -33,6 +33,7 @@ const { stop, updated } = await serve({
     MAX_USERS: e.MAX_USERS,
     ADMIN_EMAILS: e.ADMIN_EMAILS,
     OPERATOR: e.OPERATOR,
+    COFFEE: e.COFFEE,
     GOOGLE_STANDIN: e.GOOGLE_STANDIN,
   },
 });

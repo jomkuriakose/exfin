@@ -10,6 +10,7 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       OPERATOR: ${OPERATOR:-}
+      COFFEE: ${COFFEE:-}
       MAX_USERS: ${MAX_USERS:-100}
     volumes:
       - data:/data
