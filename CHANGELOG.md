@@ -11,7 +11,7 @@ Built, but switched off on the published site until R2 file storage is turned on
 **Changed**
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
-## Next: a calendar, notifications and reminders
+## 23 December 2026: a calendar, notifications and reminders
 
 **Added**
 - Transactions can be shown as a calendar, for a month or a year. The days are coloured by what you spent on them, or by income and seven other things you can choose. Press a day to see its transactions, or its + to add one.
