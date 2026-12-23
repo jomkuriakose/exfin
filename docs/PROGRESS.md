@@ -40,5 +40,4 @@ The features asked for on 22 December 2026, in the order they are being built. E
 | Receipts in Cloudflare R2 | Built. Needs a payment method at Cloudflare to be switched on |
 | Other backup places, other logins, phone number login | Compared in [OPTIONS.md](OPTIONS.md) |
 | Kubernetes | Cloudflare already does this job |
-| Phone reminders for budgets and payments | Need a program that runs on a timer. Cloudflare has one for free, as a second small service beside ExFin. The server can’t read due dates, so each device would have to tell it when to wake up |
 | Peer-to-peer | Tried and planned in [OPTIONS.md](OPTIONS.md) |
