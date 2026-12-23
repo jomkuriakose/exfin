@@ -1413,17 +1413,6 @@ dialog.sheet form .actions {
 .logo path + path {
   fill: light-dark(var(--beside), #fff);
 }
-.find {
-  display: none;
-}
-kbd {
-  font: inherit;
-  font-size: 0.8rem;
-  color: var(--muted);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  padding: 1px 6px;
-}
 .side .primary {
   margin-bottom: 12px;
   flex: none;
@@ -1444,6 +1433,48 @@ kbd {
 .side a[aria-current] {
   background: var(--accent-wash);
   color: var(--ink);
+}
+.menusearch {
+  position: relative;
+  flex: none;
+}
+.menusearch svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.menusearch input {
+  width: 100%;
+  padding-left: 38px;
+}
+.side .menusearch {
+  margin-bottom: 10px;
+}
+.menufound {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: none;
+}
+.side .menufound {
+  overflow: visible;
+  font-weight: 500;
+}
+.side .menufound li {
+  min-height: 38px;
+}
+.menufound .part {
+  padding-left: 42px;
+  font-weight: 400;
+}
+/* Where the search in the menu led to. */
+.here {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+  scroll-margin-top: 16px;
 }
 .tabs {
   display: none;

@@ -54,6 +54,8 @@ File names are inside `src/`.
 - `lib/looks.ts` gives each colour a job and makes it darker or lighter until text on it reaches a contrast of at least 4.5. Tests check this for every combination, and three pages and a form in every design.
 - The choice follows you to your other devices. The last look is also kept outside the encrypted storage, so that the lock screen has it.
 
+**The search in the menu** (`ui/MenuSearch.tsx`) is below **Add transaction**, and on phones at the top of **More**. It finds pages and what is on them, also by other words such as “fingerprint” for the app lock, then scrolls there and marks it. What can be found is listed in `lib/places.ts`: when you add a card or a button people may look for, add it there.
+
 **Find** (`ui/Finder.tsx`): Ctrl and K, or Command and K, goes to a page, adds an entry, searches transactions or changes the design.
 
 **Adding a design:** a name in `lib/designs.ts`, its description and colours in `lib/looks.ts`, and its variables and rules in `designs.css`. The tests then cover it by themselves.
@@ -595,7 +597,7 @@ Open http://localhost:5199. To try the real build, including offline use, run `n
 npm run check
 ```
 
-This runs formatting, type checks and the 248 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
+This runs formatting, type checks and the 251 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
 
 On 23 December 2026 all 248 unit tests and 425 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 

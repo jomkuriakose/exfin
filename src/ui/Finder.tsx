@@ -8,6 +8,8 @@ import { DESIGN_INFO } from '../lib/looks';
 import type { TxType } from '../lib/types';
 import { change, DEFAULT_SETTINGS } from '../data/store';
 import { fail, go, Icon, Sheet } from './common';
+import { PLACES, type MenuPage } from '../lib/places';
+import { goTo } from './MenuSearch';
 
 const ADD: [TxType, string][] = [
   ['expense', 'Add an expense'],
@@ -23,7 +25,7 @@ export function Finder({
   onAdd,
   onClose,
 }: {
-  pages: [string, string, string][];
+  pages: MenuPage[];
   current: Design;
   onAdd: (type: TxType) => void;
   onClose: () => void;
@@ -45,7 +47,19 @@ export function Finder({
         ).catch(fail),
     })),
   ];
-  const found = all.filter(x => text.split(/\s+/).every(word => x.label.toLowerCase().includes(word)));
+  // What is on the pages, too, but only once something is typed: it is a long list.
+  const parts = pages.flatMap(([k, label, icon]) =>
+    (PLACES[k] ?? []).map(p => ({
+      label: `${label}: ${p.name}`,
+      words: p.words,
+      icon,
+      run: () => goTo(k, p),
+    })),
+  );
+  const found: { label: string; words?: string; icon: string; run: () => void }[] = [
+    ...all,
+    ...(text ? parts : []),
+  ].filter(x => text.split(/\s+/).every(w => `${x.label} ${'words' in x ? x.words : ''}`.toLowerCase().includes(w)));
   if (text)
     found.push({
       label: `Transactions with “${q.trim()}”`,

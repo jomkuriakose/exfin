@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { DESIGNS } from '../src/lib/designs';
 import {
@@ -19,6 +19,14 @@ import {
   start,
   test,
 } from './helpers';
+import { readFileSync as readSource } from 'node:fs';
+import { findPlaces, PLACES, type MenuPage } from '../src/lib/places';
+
+const MENU_PAGES = [
+  ...readSource('src/App.tsx', 'utf8')
+    .match(/const NAV[^=]*= \[([\s\S]*?)\n\];/)![1]
+    .matchAll(/\['([^']+)', '([^']+)', '([^']+)'\]/g),
+].map(m => m.slice(1) as MenuPage);
 
 /** Phones widen the page itself to fit wide content, so compare with the real screen. */
 const overflow = async (page: Page) =>
@@ -288,6 +296,66 @@ test('the look is there before ExFin is unlocked, and says nothing else', async 
   await expect(page.getByLabel('Main currency')).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-design', 'exfin');
   expect((await kept()).design).toBe('exfin');
+});
+test('the search in the menu: every page and part is found and shown', async ({ page, isMobile }) => {
+  test.setTimeout(120_000);
+  await start(page);
+  await restore(page, sample());
+  const box = page.getByRole('combobox', { name: 'Search the menu' }),
+    list = page.getByRole('listbox', { name: 'Found' });
+  if (!isMobile) {
+    // Below Add transaction, above the menu.
+    const y = async (l: Locator) => (await l.boundingBox())!.y,
+      side = page.getByRole('navigation', { name: 'Main' }).first();
+    expect(await y(box)).toBeGreaterThan(await y(side.getByRole('button', { name: 'Add transaction' })));
+    expect(await y(box)).toBeLessThan(await y(side.getByRole('link', { name: 'Home' })));
+  }
+  const ready = async () => {
+    if (isMobile) await open(page, 'more');
+  };
+  await ready();
+  await box.fill('settings');
+  await expect(list.getByRole('option').first()).toHaveText('Settings');
+  await expect(list.getByRole('option', { name: 'Currency' })).toBeVisible();
+  expect(await hardToRead(page, 'the answers')).toEqual([]);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${test.info().project.name}-menu.png` });
+  await box.press('Escape');
+  await expect(list).toHaveCount(0);
+
+  // These are only there with enough data or when signed in. Until then the search opens their page.
+  const sometimes = ['insights: Payments that keep coming back', 'account: Your devices', 'account: Sign-in history'];
+  const lost: string[] = [];
+  for (const [key, places] of Object.entries(PLACES))
+    for (const p of places) {
+      if (isMobile && p.wide) continue;
+      await ready();
+      await box.fill(p.name);
+      // Two pages can have a part with the same name.
+      const n = findPlaces(MENU_PAGES, p.name, !isMobile).findIndex(f => f.page[0] === key && f.place === p);
+      await list.getByRole('option').nth(n).click();
+      if (sometimes.includes(`${key}: ${p.name}`)) {
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText(MENU_PAGES.find(m => m[0] === key)![1]);
+        continue;
+      }
+      const there = page.locator('#main .here');
+      await there
+        .waitFor({ timeout: 4000 })
+        .then(async () => {
+          const name = (await there.getAttribute('aria-label')) ?? '';
+          expect(`${name} ${await there.textContent()}`).toContain(p.name);
+          await expect(there).toBeInViewport();
+          await page.evaluate(() => document.querySelector('.here')?.classList.remove('here'));
+        })
+        .catch(() => lost.push(`${key}: ${p.name}`));
+    }
+  expect(lost).toEqual([]);
+
+  // With the keyboard, and among the transactions.
+  await ready();
+  await box.fill('dinner');
+  await box.press('ArrowUp'); // from the first to the last
+  await box.press('Enter');
+  await expect(page.locator('.tx').first()).toContainText('Dinner');
 });
 test('Find: goes to pages, adds, searches and changes the design with the keyboard', async ({ page }) => {
   await start(page);

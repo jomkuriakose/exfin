@@ -319,6 +319,10 @@
   color: var(--ink);
   border: 0;
 }
+/* The browser's own cross to clear the search is dark blue. */
+[data-design='ubuntu'] .side ::-webkit-search-cancel-button {
+  filter: grayscale(1) brightness(4);
+}
 [data-design='ubuntu'] .side a {
   border-radius: 0;
   margin-inline: -12px;
@@ -508,13 +512,6 @@
 }
 [data-design='craft'] .side a[aria-current] {
   background: var(--wash);
-}
-[data-design='craft'] .find {
-  display: flex;
-  justify-content: space-between;
-  flex: none;
-  margin-bottom: 10px;
-  color: var(--muted);
 }
 
 /* ---------- Swiss: large type, thick rules, no boxes ---------- */

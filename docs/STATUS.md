@@ -11,7 +11,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | **Published at** | https://exfin.pages.dev, for phones and computers, also without internet |
 | **Features** | All 27 parts of the list of 22 December are built |
 | **Waiting for one step** | Receipts in file storage |
-| **Tests** | 248 unit tests and 425 browser tests, run on this computer and by GitHub after every push |
+| **Tests** | 251 unit tests and 428 browser tests, run on this computer and by GitHub after every push |
 | **Not tried yet** | Real phones, and a few things that need real accounts. See [Not tried for real](#not-tried-for-real) |
 | **Costs** | Nothing: Cloudflare's free plan, and Google sign-in |
 
@@ -80,6 +80,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | Works offline, installs on phones and computers, updates without losing data | Live |
 | Choice to sync by itself, only when asked, or never | Live |
 | Basic or Everything; 16 designs; 348 colour combinations; light and dark | Live |
+| Search box in the menu for pages and their options | Built, not published yet |
 | Button back to the top, Find with Ctrl and K, Help, About, "Your data" | Live |
 | Admin page: accounts, use, closing the server, limits on requests | Live |
 | Questions from an AI app (MCP), on your own computer | Built. Not tried inside a real AI app |

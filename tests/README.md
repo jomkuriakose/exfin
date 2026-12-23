@@ -7,7 +7,7 @@ There are two sets:
 | Set | Folder | Tests | Time | What it does |
 |---|---|---|---|---|
 | **Unit tests** | `tests/` | 248 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
-| **Browser tests** | `e2e/` | 425, plus 11 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
+| **Browser tests** | `e2e/` | 428, plus 11 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
 
 ## Run them
 
@@ -102,6 +102,7 @@ npx playwright test account sharing --grep-invert @alone
 | `heat.test.ts` | 2 | The calendar's value for each day, and how strong its colour is |
 | `notices.test.ts` | 14 | Reminders, what is noted on which device about whose change, and waking a device at the right time, once |
 | `help.test.ts` | 3 | Every button and page the Help page names exists; its links and search |
+| `places.test.ts` | The search in the menu knows every page, finds pages and their parts, and leaves out what is hidden |
 | `push.test.ts` | 9 | Notifications: who gets one and who doesn't, that they say nothing, and that a stolen database can't send any |
 | `trip.test.ts` | 5 | Dates and budgets of activities, and the copies as PDF and web page |
 | `node.test.ts` | 6 | The server for hosting ExFin without Cloudflare |
@@ -116,7 +117,7 @@ Helpers: `helpers.ts` (sample records), `vault.ts` (a fresh encrypted database),
 | File | Covers |
 |---|---|
 | `flows.e2e.ts` | Everyday use: accounts, transactions, splits, groups, budgets, rules, repeating, search |
-| `platform.e2e.ts` | Screen sizes, accessibility, offline use, installing, updates, Back button, keyboard, hostile text, crash screen, 10,000 transactions, every design and the colours, Find |
+| `platform.e2e.ts` | Screen sizes, accessibility, offline use, installing, updates, Back button, keyboard, hostile text, crash screen, 10,000 transactions, every design and the colours, Find, the search in the menu |
 | `data.e2e.ts` | Import, export, backup, restore, Google Drive, the backup folder, the Share button |
 | `security.e2e.ts` | App lock, fingerprint (simulated), moving from version 1.0, two tabs |
 | `account.e2e.ts` | Sign-in, two devices, losing a device, deleting the account |

@@ -13,6 +13,7 @@ import { backupToFolder, folderBackupDue, FolderNotAllowed } from './backup/fold
 import { count, DataCtx, fail, Field, go, Icon, Logo, Page, Splash, toast, Toasts, useRoute, IOS } from './ui/common';
 import { ActCtx } from './ui/act';
 import { useScreens } from './ui/screens';
+import { MenuSearch } from './ui/MenuSearch';
 import { ToTop } from './ui/ToTop';
 import type { TxPreset } from './ui/TxForm';
 import { startSync, syncNow, useSync } from './sync/engine';
@@ -241,16 +242,18 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
       ),
       more: (
         <Page title="More">
-          <div className="morelist">
-            {menu
-              .filter(([k]) => !TABS.includes(k))
-              .map(([k, l, i]) => (
-                <button key={k} onClick={() => go(k)}>
-                  <Icon n={i} />
-                  {l}
-                </button>
-              ))}
-          </div>
+          <MenuSearch menu={menu}>
+            <div className="morelist">
+              {menu
+                .filter(([k]) => !TABS.includes(k))
+                .map(([k, l, i]) => (
+                  <button key={k} onClick={() => go(k)}>
+                    <Icon n={i} />
+                    {l}
+                  </button>
+                ))}
+            </div>
+          </MenuSearch>
           {!showsAll(data.settings) && (
             <div className="row wrap">
               <span className="muted">Forecast, investments, retirement, FIRE and rules are hidden.</span>
@@ -282,15 +285,14 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
           <button className="primary" onClick={() => act.add()}>
             <Icon n="plus" size={18} /> Add transaction
           </button>
-          <button className="find" onClick={() => setFind(true)}>
-            Find <kbd>{/Mac|iP/.test(navigator.platform) ? '⌘' : 'Ctrl '}K</kbd>
-          </button>
-          {menu.map(([k, l, i]) => (
-            <a key={k} href={`#/${k}`} aria-current={page === k ? 'page' : undefined}>
-              <Icon n={i} />
-              {l}
-            </a>
-          ))}
+          <MenuSearch menu={menu}>
+            {menu.map(([k, l, i]) => (
+              <a key={k} href={`#/${k}`} aria-current={page === k ? 'page' : undefined}>
+                <Icon n={i} />
+                {l}
+              </a>
+            ))}
+          </MenuSearch>
         </nav>
         <main id="main" tabIndex={-1}>
           {update.ready && (

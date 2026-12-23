@@ -6,9 +6,10 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 
 ## Not released yet
 
-Built, but switched off on the published site until R2 file storage is turned on. Receipts stay encrypted in the database until then.
+**Added**
+- A search box in the menu, below Add transaction, and on phones at the top of More. It finds pages and the options on them, such as “fingerprint” or “currency”, and takes you there.
 
-**Changed**
+**Changed** (built, but switched off on the published site until R2 file storage is turned on; receipts stay encrypted in the database until then)
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
 ## 23 December 2026: receipts
