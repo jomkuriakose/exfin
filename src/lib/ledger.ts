@@ -200,6 +200,13 @@ export function netWorth(d: Data, asOf?: string) {
   }
   return { assets, debts, total: assets + debts };
 }
+/** What counts as savings for retirement, in the main currency: everything but a home and vehicles. */
+export function savingsOf(d: Data, asOf?: string): number {
+  const b = balances(d, asOf);
+  return d.accounts
+    .filter(a => !['house', 'vehicle'].includes(a.type))
+    .reduce((sum, a) => sum + toBase(b[a.id], a.currency, d.settings), 0);
+}
 /** Currencies in use without an exchange rate. Their amounts are left out of totals. */
 export function missingRates(d: Data): string[] {
   const used = new Set([...d.accounts.map(a => a.currency), ...d.transactions.map(t => t.currency)]);

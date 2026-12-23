@@ -7,16 +7,17 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "build:server": "vite build --config vite.server.config.ts",
+    "build:mcp": "vite build --config vite.mcp.config.ts",
     "host": "npm run build && npm run build:server && node --env-file-if-exists=.env build/server.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "local": "npm run build && node e2e/local.mjs",
     "deploy": "npm run build && npx wrangler@4.173.1 pages deploy --branch main",
     "test:e2e": "npm run build && playwright test --grep-invert @alone && playwright test --grep @alone --workers=1",
-    "format": "prettier --write src server tests e2e",
+    "format": "prettier --write src server mcp tests e2e",
     "docs": "npx --yes typedoc@0.28.20",
     "docs:check": "npx --yes typedoc@0.28.20 --emit none --treatWarningsAsErrors",
-    "check": "prettier --check src server tests e2e && tsc --noEmit && vitest run"
+    "check": "prettier --check src server mcp tests e2e && tsc --noEmit && vitest run"
   },
   "dependencies": {
     "dexie": "^4.4.7",
@@ -25,6 +26,8 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@playwright/test": "^1.66.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
@@ -34,6 +37,7 @@
     "prettier": "3.10.2",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
   }
 }

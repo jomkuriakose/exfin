@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { type Plan } from '../lib/types';
 import { fmt } from '../lib/money';
-import { balances, toBase } from '../lib/ledger';
+import { savingsOf } from '../lib/ledger';
 import { project } from '../lib/planning';
 import { fire, WITHDRAW } from '../lib/fire';
 import { Amount, Card, fail, Field, Icon, Page, toast, useData } from '../ui/common';
@@ -100,11 +100,8 @@ function FireCard({
 export function Retirement() {
   const d = useData(),
     cur = d.settings.baseCurrency,
-    bal = balances(d),
     year = new Date().getFullYear();
-  const savings = d.accounts
-    .filter(a => !['house', 'vehicle'].includes(a.type))
-    .reduce((a, x) => a + toBase(bal[x.id], x.currency, d.settings), 0);
+  const savings = savingsOf(d);
   const [p, set] = useState<Partial<Plan>>(
       d.settings.plan ?? { retireAge: 65, lifeExpectancy: 95, returnPct: 6, inflationPct: 3, taxPct: 20, events: [] },
     ),

@@ -6,6 +6,7 @@ export default defineConfig({
   build: {
     ssr: 'server/start.ts',
     outDir: 'build',
+    emptyOutDir: false,
     target: 'node24',
     rollupOptions: { output: { entryFileNames: 'server.mjs' } },
   },

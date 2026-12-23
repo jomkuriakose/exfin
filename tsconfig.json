@@ -11,5 +11,5 @@
     "types": ["vite/client", "node"],
     "noUnusedLocals": true
   },
-  "include": ["src", "server", "functions", "tests", "e2e", "playwright.config.ts", "vite.server.config.ts"]
+  "include": ["src", "server", "mcp", "functions", "tests", "e2e", "playwright.config.ts", "vite.server.config.ts", "vite.mcp.config.ts"]
 }

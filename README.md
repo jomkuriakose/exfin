@@ -216,6 +216,7 @@ src/
     box.ts            Keys, encrypt, decrypt, key pairs
     words.ts          The 12 recovery words (standard list in wordlist.ts)
   data/               The only code that reads or saves data
+    tables.ts         The tables of a backup, and their order
     vault.ts          The encrypted database, and what can unlock its key
     store.ts          Data in memory, saving changes, keeping open tabs in step
     actions.ts        Changes that touch several records: repeating entries, tags, receipts
@@ -226,7 +227,8 @@ src/
     shared.ts         Bills shared with friends: keys, sending, merging, earlier versions
     migrate.ts        Moves data from version 1.0, which was not encrypted
   backup/
-    file.ts           Backup file format, restore, undo
+    format.ts         The form of a backup file
+    file.ts           Making and opening backups, restore, undo
     drive.ts          Google sign-in for Drive, upload, list, rotate. The connection is shared by all your devices
     google.ts         Ends ExFin's access at Google
   sync/               Login and sync. Sees only encrypted data
@@ -261,6 +263,11 @@ server/               The server
   push.ts             Wakes a friend's devices when a shared bill changed
   common.ts           Parts both use
   node.ts start.ts    The same server without Cloudflare, for hosting ExFin yourself
+mcp/                  Lets an AI app on your computer read a backup
+  main.ts             Starting, setup, check, forget
+  open.ts             Finds and opens the newest backup
+  tools.ts            What can be asked, and what is never given out
+  keep.ts             Keeps the key, in the Keychain on a Mac
 functions/api/        Connects server/ to Cloudflare Pages
 migrations/           The server's database tables
 public/               Icons, app manifest, security rules (_headers)
@@ -271,6 +278,7 @@ CHANGELOG.md          What changed, newest first
 vite.config.ts        Build; also generates the offline service worker
 wrangler.toml         Cloudflare Pages settings
 Dockerfile, compose.yaml, .env.example, vite.server.config.ts   Hosting ExFin yourself
+vite.mcp.config.ts    Builds the program for AI apps
 ```
 
 A test enforces three rules: only `data/` touches the database, `lib/` and `crypto/` import no screens or storage, and only `crypto/` uses the browser's encryption functions.
@@ -572,9 +580,9 @@ Open http://localhost:5199. To try the real build, including offline use, run `n
 npm run check
 ```
 
-This runs formatting, type checks and the 207 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
+This runs formatting, type checks and the 216 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
 
-On 23 December 2026 all 207 unit tests and 360 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 23 December 2026 all 216 unit tests and 360 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 
@@ -690,6 +698,53 @@ No new redirect address or secret is needed.
 - **Disconnect** ends the access at Google for all your devices. So does **I lost a device**; connect again afterwards. **Erase this device** ends it only if you never signed in, because your other devices still need it.
 - The newest seven backups are kept. If your backups suddenly become much smaller, the largest older one is kept too.
 - If Drive still holds unencrypted backups from version 1.0, the Backup page marks them and offers to delete them once an encrypted one exists.
+
+## Ask an AI app about your money
+
+An AI app on your computer, such as Claude, can answer questions about your ExFin data: "How much did I spend on food since June?", "Who still owes me for Goa?", "Which subscriptions do I have?". It uses MCP (Model Context Protocol), a common way to connect AI apps to other programs.
+
+**Know this first:** ExFin itself still sends your data nowhere. But whatever the AI app looks up to answer you **goes to the company behind it**, readable. Set this up only if you are fine with that.
+
+**What it can do:** only read. It has no way to add, change or delete anything, and does not use the internet itself. It never gives out receipts, how to reach your friends, GST numbers, links or keys. Descriptions, notes, and the names of friends you share bills with are included.
+
+**How it works:** a small program (`mcp/`) opens the newest encrypted backup in a folder on your computer. It needs no login and no server. So its answers are as new as that backup, and each one says when the backup was made.
+
+You need [Node.js](https://nodejs.org) 22 or newer and this project's code.
+
+1. In ExFin on your computer, open **Backup** and press **Download backup**. Backups in Google Drive are in a hidden folder that other programs can't see, so they don't count here.
+2. Build the program, in this project's folder:
+
+   ```bash
+   npm run build:mcp
+   ```
+
+3. Set it up. It asks for the folder, and for your 12 recovery words. They are not shown, and not kept:
+
+   ```bash
+   node build/exfin-mcp.mjs setup
+   ```
+
+   **Type your words only there,** in a terminal you opened yourself. Never give them to an AI app or type them in a chat. The program refuses to ask for them when another program starts it.
+4. It then prints what to run for Claude Code, and what to add to the settings of Claude Desktop and other apps. Start the app again, and ask something.
+
+For newer answers, download a new backup into the same folder. The program finds it by itself.
+
+| Command | What it does |
+|---|---|
+| `node build/exfin-mcp.mjs check` | Says which backup is used and whether it opens |
+| `node build/exfin-mcp.mjs forget` | Removes the key and the folder from this computer |
+
+**The key:** instead of your words, the program keeps the key they unlock. On a Mac it is in the Keychain, as "ExFin MCP". On Windows and Linux it is in a file, `.exfin/mcp.json` in your home folder, which on Linux only you can read. That key opens all your ExFin backups, so on a computer you share with others, or don't trust, leave this out. A program that runs as you could ask for the key too. After **I lost a device** or with new recovery words, run `setup` again.
+
+| Tool | Answers |
+|---|---|
+| `overview` | Accounts and balances, net worth, this month, all tags |
+| `search_transactions` | Transactions by words, dates, tag, account, person or amount, with totals |
+| `spending_report` | Spending or income by tag, month or place |
+| `budgets` | What is used and left |
+| `shared_bills` | Who owes whom, groups and activities |
+| `upcoming` | Expected payments, low balances, subscriptions |
+| `investments` | Holdings, yearly return, retirement plan |
 
 ## What backup does and doesn't do
 

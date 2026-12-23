@@ -11,7 +11,8 @@
     "src/pages",
     "src/App.tsx",
     "src/Root.tsx",
-    "server"
+    "server",
+    "mcp"
   ],
   "entryPointStrategy": "expand",
   "exclude": [

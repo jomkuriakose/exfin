@@ -13,22 +13,10 @@ import type { Attachment, Data, DriveLink, Settings, Tx } from '../lib/types';
 import type { Link, Mirror, Self, Space } from '../lib/sharing';
 import { track } from './track';
 import { hiddenName, open, seal, text, type Bytes } from '../crypto/box';
+import { DEFAULT_SETTINGS, SORT, TABLES } from './tables';
 import { currentKeys, destroy, isOpen, vault, type FileRow, type Row } from './vault';
 
-/** In backups. */
-export const TABLES = [
-  'accounts',
-  'transactions',
-  'people',
-  'groups',
-  'tags',
-  'budgets',
-  'recurring',
-  'rules',
-  'holdings',
-  'attachments',
-  'settings',
-] as const;
+export { DEFAULT_SETTINGS, TABLES };
 /** Also kept in step between your own devices, but not in backups: friends, shared keys, bills being deleted, and the Google Drive connection. */
 export const SYNCED: readonly Table[] = [...TABLES, 'links', 'spaces', 'gone', 'self', 'drive'];
 /** For this device only: an hour of Google access, what is signed in, and the server's copy of shared bills. */
@@ -75,18 +63,6 @@ export type Table = keyof Records;
 const ALL: Table[] = [...SYNCED, 'device', 'mirror'];
 /** A new random ID. */
 export const uid = () => crypto.randomUUID();
-/** Settings before the person has chosen any. */
-export const DEFAULT_SETTINGS: Settings = {
-  id: 'main',
-  baseCurrency: 'USD',
-  rates: {},
-  weekStart: 0,
-  monthStart: 1,
-  theme: 'auto',
-  bigTx: 0,
-  lowBalance: 0,
-};
-
 /* ---------- What is in memory ---------- */
 export interface Snapshot extends Data {
   ready: boolean;
@@ -106,16 +82,6 @@ let maps = empty(),
   seen = 0,
   unreadable = new Set<string>();
 
-const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
-const SORT: { [T in Table]?: (a: Records[T], b: Records[T]) => number } = {
-  accounts: (a, b) => a.order - b.order,
-  transactions: (a, b) =>
-    a.date < b.date ? 1 : a.date > b.date ? -1 : b.createdAt - a.createdAt || (a.id < b.id ? -1 : 1),
-  people: byName,
-  groups: byName,
-  tags: byName,
-  rules: (a, b) => a.order - b.order,
-};
 /** Lists of tables that did not change are reused, so screens only redo the work they need. */
 function build(changed: Iterable<Table> = ALL, old?: Snapshot): Snapshot {
   const next = { ...old, unreadable: unreadable.size } as Snapshot;
@@ -127,7 +93,7 @@ function build(changed: Iterable<Table> = ALL, old?: Snapshot): Snapshot {
     } else if (t === 'device') next.device = Object.fromEntries(rows.map((r: DeviceRow) => [r.id, r.value]));
     else if (t === 'drive') next.drive = rows[0];
     else if (!['attachments', 'mirror', 'gone', 'self'].includes(t))
-      (next as any)[t] = SORT[t] ? rows.sort(SORT[t] as any) : rows;
+      (next as any)[t] = (SORT as any)[t] ? rows.sort((SORT as any)[t]) : rows;
   }
   return next;
 }

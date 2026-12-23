@@ -15,7 +15,7 @@ import {
   type Bytes,
   type Keys,
 } from '../crypto/box';
-import { fromWords, toWords } from '../crypto/words';
+import { accountFromWords, fromWords, toWords } from '../crypto/words';
 
 /**
  * r: the change on this device that wrote this row, so other tabs can pick it up.
@@ -251,13 +251,12 @@ export async function setWords(secret: Bytes, proof?: Proof) {
 /** The account key as locked by the words. Goes into each backup, so the words alone can open it. */
 export const wordsLock = async (): Promise<Lock | undefined> => (await getLocks())?.words;
 /** The keys behind a lock made by recovery words. */
-export const openWordsLock = async (secret: Bytes, lock: Lock) =>
-  openKeys(await unlockWith(await keyFromSecret(secret, lock.salt, 'exfin/words'), lock.box, 'words'));
+export const openWordsLock = async (secret: Bytes, lock: Lock) => openKeys(await accountFromWords(secret, lock));
 /** Puts a lock made on another of your devices in use here. The caller checks that it is genuine. */
 export const useWordsLock = async (words: Lock) => putLocks({ ...(await getLocks())!, words });
 /** For joining an account from another device: its keys, and the locks this device will use for them. */
 export async function keysFromWords(secret: Bytes, words: Lock): Promise<{ keys: Keys; locks: Locks }> {
-  const account = await unlockWith(await keyFromSecret(secret, words.salt, 'exfin/words'), words.box, 'words'),
+  const account = await accountFromWords(secret, words),
     key = await deviceKey();
   return {
     keys: await openKeys(account),

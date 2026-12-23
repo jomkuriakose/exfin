@@ -266,6 +266,17 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
         to: ['privacy', 'Your data'],
       },
       {
+        id: 'ai',
+        title: 'Ask an AI app about your money',
+        points: [
+          'With ExFin’s code on your computer, an app such as Claude can read a backup and answer questions. It can’t change anything.',
+          'What the AI app looks up is sent to the company behind it. Nothing is read unless you set this up yourself.',
+          'It uses the newest file from **Download backup**. The steps are in the README, under Ask an AI app about your money.',
+          'Never type your 12 words in a chat. Only the setup, in a terminal you opened yourself, asks for them.',
+        ],
+        to: ['backup', 'Backup'],
+      },
+      {
         id: 'encryption',
         title: 'The encryption',
         points: [

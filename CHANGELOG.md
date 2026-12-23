@@ -7,6 +7,7 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 ## Not released yet
 
 **Added**
+- Ask an AI app, such as Claude, about your money. A small program on your own computer reads your newest backup and answers over MCP. It can only read. See "Ask an AI app about your money" in the README, also for what the AI company gets to see.
 - 15 more designs besides ExFin's own, each after a well-known idea about design: Human Interface, Material, Fluent, Yaru and Vanilla, Less but better, Industrial, High craft, Swiss, Skeuomorphic, Flat, Web brutalism, Neo-brutalism, Bento, Glass and Digital garden. Choose under Settings, Design and colours. Your other devices follow.
 - All 348 colour combinations from Sanzo Wada's book, with a search by number or colour name. They work with every design, in light and dark. A colour is made darker or lighter where text on it would be hard to read.
 - Find: Ctrl and K, or Command and K on a Mac, goes to any page, adds an entry, searches transactions or changes the design.

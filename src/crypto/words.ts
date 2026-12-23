@@ -2,7 +2,7 @@
  * Twelve recovery words, in the standard BIP-39 form: 128 random bits and a 4-bit check for typing mistakes.
  * @module
  */
-import { random, type Bytes } from './box';
+import { keyFromSecret, open, random, type Bytes } from './box';
 import { WORDS } from './wordlist';
 
 const check = async (secret: Bytes) => new Uint8Array(await crypto.subtle.digest('SHA-256', secret))[0] >> 4;
@@ -35,3 +35,6 @@ export async function fromWords(typed: string): Promise<Bytes> {
     throw new WrongWords('These words don’t go together. Check the order and spelling.');
   return secret;
 }
+/** The account key, from the recovery words and what they lock. */
+export const accountFromWords = async (secret: Bytes, lock: { salt: Bytes; box: Bytes }) =>
+  open(await keyFromSecret(secret, lock.salt, 'exfin/words'), lock.box, 'exfin/lock/words');

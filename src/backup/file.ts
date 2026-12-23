@@ -11,71 +11,14 @@
 import { b64, join, keyFromPassphrase, open, random, seal, text, unb64, type Bytes } from '../crypto/box';
 import { fromWords, newSecret } from '../crypto/words';
 import { receipt } from '../data/actions';
-import { clean } from '../data/check';
 import { change, local, readFile, records, TABLES } from '../data/store';
+import { DAMAGED, FOREIGN, is, NEW, OLD, pack, split, unpack, validate, type BackupDoc } from './format';
 import { currentKeys, openWordsLock, setWords, toWords, wordsLock } from '../data/vault';
 
-const OLD = text('EXFIN1'),
-  NEW = text('EXFIN2');
 /** Without a type, Android guesses "text" and saves the file as .exfin.txt. */
 const FILE = { type: 'application/octet-stream' };
-const DAMAGED = 'This backup file is damaged and can’t be read.',
-  FOREIGN = 'This is not an ExFin backup file.';
-/** What is inside a backup, once opened. */
-export interface BackupDoc {
-  app: 'exfin';
-  version: number;
-  createdAt: string;
-  tables: Record<string, any[]>;
-  /** Damaged records left out while reading. */
-  skipped?: number;
-}
-const is = (u: Uint8Array, magic: Bytes) => magic.every((v, i) => u[i] === v);
 const bytesOf = async (b: Blob) => new Uint8Array(await b.arrayBuffer());
-
-const pack = async (doc: BackupDoc): Promise<Bytes> =>
-  new Uint8Array(
-    await new Response(
-      new Blob([JSON.stringify(doc)]).stream().pipeThrough(new CompressionStream('gzip')),
-    ).arrayBuffer(),
-  );
-class TooBig extends Error {
-  constructor() {
-    super('This backup file is too large to be genuine and was not opened.');
-  }
-}
-/** A tiny false file can unpack to gigabytes. Real backups shrink far less than this allows. */
-async function unpack(data: Bytes): Promise<BackupDoc> {
-  const limit = Math.min(500e6, Math.max(50e6, data.length * 200)),
-    decoder = new TextDecoder();
-  let out = '',
-    size = 0;
-  try {
-    const reader = new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if ((size += value.length) > limit) {
-        void reader.cancel().catch(() => {});
-        throw new TooBig();
-      }
-      out += decoder.decode(value, { stream: true });
-    }
-    const doc = JSON.parse(out + decoder.decode()) as BackupDoc;
-    validate(doc);
-    return { ...doc, ...clean(doc.tables) };
-  } catch (e) {
-    if (e instanceof TooBig || e instanceof NotOurs) throw e;
-    throw new Error(DAMAGED);
-  }
-}
-class NotOurs extends Error {}
-/** Is it an ExFin backup at all? Single records are checked by `clean`. */
-export function validate(doc: BackupDoc) {
-  if (doc?.app !== 'exfin' || !doc.tables || typeof doc.tables !== 'object') throw new NotOurs(FOREIGN);
-  if (doc.version > 1) throw new NotOurs('This backup comes from a newer version of ExFin. Update the app first.');
-  for (const t of TABLES) if (!Array.isArray(doc.tables[t])) throw new NotOurs(`This backup is incomplete (${t}).`);
-}
+export { validate, type BackupDoc };
 
 /** Everything on this device in the form of a backup, receipts included. */
 export async function snapshot(): Promise<BackupDoc> {
@@ -149,17 +92,7 @@ export async function decode(blob: Blob, typed?: string): Promise<{ doc: BackupD
   return { doc: await unpack(body) };
 }
 async function decodeNew(u: Bytes, typed?: string): Promise<{ doc: BackupDoc; words?: Bytes }> {
-  let front: Bytes, salt: Bytes, lock: { salt: Bytes; box: Bytes };
-  try {
-    const end = 10 + new DataView(u.buffer, 6, 4).getUint32(0, true);
-    front = u.slice(0, end);
-    const h = JSON.parse(new TextDecoder().decode(u.slice(10, end)));
-    salt = unb64(h.salt);
-    lock = { salt: unb64(h.words.salt), box: unb64(h.words.box) };
-  } catch {
-    throw new Error(DAMAGED);
-  }
-  const body = u.slice(front.length);
+  const { front, salt, lock, body } = split(u);
   if (!typed) {
     // Made on this device: opens without the words.
     const mine = await currentKeys()
