@@ -163,7 +163,7 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
           'The stronger the colour of a day, the more there was. Under **Colour the days by**, choose spending, income, or one of seven others.',
           '**Year** shows twelve months at once. The search and the filters work for the calendar too, for example for one tag or account.',
         ],
-        to: ['transactions?view=calendar', 'Transactions'],
+        to: ['transactions', 'Transactions'],
       },
       {
         id: 'reminders',

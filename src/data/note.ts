@@ -36,6 +36,14 @@ export function addNotices(w: Writer, list: (Omit<Notice, 'at' | 'id'> & { id?: 
     );
   w.remove('notices', ...all.filter(n => lasting(n) && n.at < at - LONG_AGO).map(n => n.id));
 }
+/** A line that can't be written, because a record is damaged, is left out. It must never stop a change from being saved. */
+function line<T>(write: () => T): T | undefined {
+  try {
+    return write();
+  } catch {
+    return undefined;
+  }
+}
 const things = (n: number) => `${n} transactions`;
 
 /** Notes what I changed by hand, and repeating transactions that ExFin added. */
@@ -48,7 +56,7 @@ export function noteOwn(w: Writer) {
     if (op.t !== 'transactions') continue;
     const a = w.before('transactions', op.id),
       b = (op.rec as Tx | null) ?? undefined,
-      n = ownNotice(a, b, d);
+      n = line(() => ownNotice(a, b, d));
     if (!n) continue;
     if (!a) added++;
     if (!b) gone++;
@@ -76,7 +84,7 @@ const billLine = (id: ID, r: number) => `bill/${id}/${r}`;
 export function noteOther(w: Writer, moved: Moved[]) {
   const d = names(w),
     list = moved.flatMap(([a, b]) => {
-      const n = ownNotice(a, b, d, true),
+      const n = line(() => ownNotice(a, b, d, true)),
         r = b?.share?.r;
       return n ? [{ ...n, kind: 'mine' as const, ...(r && r !== a?.share?.r && { id: billLine(b.id, r) }) }] : [];
     });
@@ -104,7 +112,7 @@ export function noteFriends(w: Writer) {
     // It moved to other people's bills, which is no change to the bill.
     if (w.all('mirror').some(m => m.x === b.x && m.id !== b.id && !m.gone && (b.gone || same(m.c, b.c)))) continue;
     const who = people.find(p => p.user === b.by)?.name ?? 'Someone',
-      n = friendNotice(a, b, who, me);
+      n = line(() => friendNotice(a, b, who, me));
     if (n) by.set(who, [...(by.get(who) ?? []), { ...n, kind: 'friend', id: billLine(b.x, b.r) }]);
   }
   for (const [who, list] of by)

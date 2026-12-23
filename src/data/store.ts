@@ -221,7 +221,7 @@ export async function catchUp(moved?: Moved[]) {
   if (rows.length) publish(await take(rows, moved));
 }
 /** Picks up changes made in other tabs. */
-export const refresh = () => exclusive(catchUp);
+export const refresh = () => exclusive(() => catchUp());
 
 /* ---------- Changing ---------- */
 type Op = { t: Table; id: string; rec: unknown | null };
