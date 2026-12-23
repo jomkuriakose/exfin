@@ -72,7 +72,7 @@ export function SharedPage() {
           <button onClick={() => go('join')}>Enter an invitation</button>
           <button onClick={() => setPerson('new')}>Add person</button>
           <button onClick={() => setGroup('group')}>Add group</button>
-          <button onClick={() => setGroup('trip')}>Add trip</button>
+          <button onClick={() => setGroup('trip')}>Add activity</button>
           <button className="primary" onClick={() => act.add({ type: 'shared' })}>
             Split a bill
           </button>
@@ -91,7 +91,7 @@ export function SharedPage() {
           />
         </Card>
       )}
-      <GroupList title="Trips" groups={d.groups.filter(x => x.trip && !x.archived)} />
+      <GroupList title="Activities" groups={d.groups.filter(x => x.trip && !x.archived)} />
       <GroupList title="Groups" groups={d.groups.filter(x => !x.trip && !x.archived)} />
       {d.people.length > 0 && (
         <Card title="People">
@@ -291,11 +291,11 @@ function GroupDetail({ g }: { g: Group }) {
         </Card>
       ))}
       {txs.length ? (
-        <Card title="Activity">
+        <Card title="Bills and payments">
           <TxList txs={txs} />
         </Card>
       ) : (
-        <Empty text={g.trip ? 'No bills for this trip yet.' : 'No bills in this group yet.'} />
+        <Empty text={g.trip ? 'No bills for this activity yet.' : 'No bills in this group yet.'} />
       )}
       {txs.length > 0 && <Outside g={g} />}
       {leave && (
@@ -315,7 +315,7 @@ function GroupDetail({ g }: { g: Group }) {
         <Confirm
           title={`Delete ${g.name}?`}
           text="It has no bills yet. The people in it stay in ExFin."
-          label={g.trip ? 'Delete trip' : 'Delete group'}
+          label={g.trip ? 'Delete activity' : 'Delete group'}
           onClose={() => setDel(false)}
           onYes={async () => {
             await remove('groups', g.id);
@@ -346,7 +346,7 @@ function TripCard({ g }: { g: Group }) {
     ),
     left = (t.budget ?? 0) - spent;
   return (
-    <Card title="Trip">
+    <Card title="Activity">
       {tripDates(t) && <p>{tripDates(t)}</p>}
       <p className="hero">{fmt(spent, cur)}</p>
       <p className="muted">
@@ -397,7 +397,7 @@ function Outside({ g }: { g: Group }) {
   const d = useData(),
     [name, setName] = useState(d.settings.name ?? ''),
     [busy, setBusy] = useState(false),
-    file = `${g.name.replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'trip'}-${today()}`;
+    file = `${g.name.replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'activity'}-${today()}`;
   const send = async (kind: 'pdf' | 'html') => {
     setBusy(true);
     try {
@@ -523,7 +523,7 @@ function PersonDetail({ p, by }: { p: Person; by: Record<string, number> }) {
       </Card>
       <Connection p={p} />
       {txs.length > 0 && (
-        <Card title="Activity">
+        <Card title="Bills and payments">
           <TxList txs={txs} />
         </Card>
       )}
@@ -565,7 +565,7 @@ function PersonForm({ p, onClose }: { p?: Person; onClose: () => void }) {
 function GroupForm({ g, trip, onClose }: { g?: Group; trip?: boolean; onClose: () => void }) {
   const d = useData(),
     [t, setT] = useState<Trip | undefined>(g?.trip ?? (trip ? { currency: d.settings.baseCurrency } : undefined)),
-    word = t ? 'trip' : 'group',
+    word = t ? 'activity' : 'group',
     wrong = !!t?.from && !!t.to && t.to < t.from,
     [name, setName] = useState(g?.name ?? ''),
     [ids, setIds] = useState<ID[]>(g?.memberIds ?? []);
@@ -585,13 +585,13 @@ function GroupForm({ g, trip, onClose }: { g?: Group; trip?: boolean; onClose: (
           }
         }}
       >
-        <Field label={t ? 'Trip name' : 'Group name'}>
+        <Field label={t ? 'Activity name' : 'Group name'}>
           <input
             data-focus
             required
             value={name}
             onChange={e => setName(e.target.value)}
-            placeholder={t ? 'Goa with friends' : 'Flatmates'}
+            placeholder={t ? 'Goa trip, birthday or course' : 'Flatmates'}
           />
         </Field>
         {t && (
@@ -647,7 +647,7 @@ function GroupForm({ g, trip, onClose }: { g?: Group; trip?: boolean; onClose: (
           </button>
           {!t && g && (
             <button type="button" onClick={() => setT({ currency: d.settings.baseCurrency })}>
-              Make it a trip
+              Make it an activity
             </button>
           )}
         </div>

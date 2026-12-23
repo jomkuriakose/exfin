@@ -348,7 +348,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
           {(
             [
               ['home', 'Home', 'home'],
-              ['transactions', 'Activity', 'list'],
+              ['transactions', 'History', 'list'],
             ] as const
           ).map(([k, l, i]) => (
             <a key={k} href={`#/${k}`} aria-current={page === k ? 'page' : undefined}>

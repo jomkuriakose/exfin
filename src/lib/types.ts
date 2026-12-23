@@ -97,7 +97,10 @@ export interface Person {
   link?: ID;
   goesBy?: string;
 }
-/** What makes a group a trip or event: when it is, and what it may cost all of you together. */
+/**
+ * What makes a group an activity, such as a trip, a birthday or a course: when it is, and what it may cost all of you
+ * together. Saved as `trip`, its first name, so that older data and older versions of ExFin still understand it.
+ */
 export interface Trip {
   from?: string;
   to?: string;
@@ -105,7 +108,7 @@ export interface Trip {
   /** The currency of the budget. */
   currency?: string;
 }
-/** People who share bills often, such as flatmates, or for one trip. */
+/** People who share bills often, such as flatmates, or for one activity. */
 export interface Group {
   id: ID;
   name: string;

@@ -37,7 +37,7 @@ export interface BillContent {
 export interface GroupContent {
   name: string;
   members: ID[];
-  /** Missing for a group that is no trip, and from versions of ExFin that don't know trips. */
+  /** Missing for a group that is no activity, and from versions of ExFin that don't know activities. */
   trip?: Trip;
 }
 /** What can be shared: a bill or a group. */
@@ -332,7 +332,7 @@ export function goodBill(c: unknown, realDate: (v: unknown) => boolean): c is Bi
         )))
   );
 }
-/** Whether the details of a trip make sense. */
+/** Whether the details of an activity make sense. */
 export const goodTrip = (t: unknown, realDate: (v: unknown) => boolean): t is Trip =>
   obj(t) &&
   (t.from === undefined || realDate(t.from)) &&

@@ -98,7 +98,7 @@ npx playwright test account sharing --grep-invert @alone
 | `review.test.ts` | 12 | Flaws found in the [security review](../docs/SECURITY-AND-STRUCTURE-REVIEW.md), by their number there |
 | `admin.test.ts` | 8 | Sign-in history, limits on requests, closing the server, pausing an account, and that the figures name nobody |
 | `planning.test.ts` | 10 | Insights, financial independence, investment returns and mix, GST |
-| `trip.test.ts` | 5 | Trip dates and budgets, and the copies as PDF and web page |
+| `trip.test.ts` | 5 | Dates and budgets of activities, and the copies as PDF and web page |
 | `node.test.ts` | 6 | The server for hosting ExFin without Cloudflare |
 | `photo.test.ts` | 4 | Receipt photos |
 

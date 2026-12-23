@@ -1,5 +1,5 @@
 /**
- * A trip, or any other group, as one report: who paid, who owes, what each day cost. Also written as a page that
+ * An activity (`trip` in the code), or any other group, as one report: who paid, who owes, what each day cost. Also written as a page that
  * people without ExFin can open.
  * @module
  */
@@ -95,7 +95,7 @@ export function tripReport(d: Pick<Data, 'transactions' | 'people'>, g: Group, m
 }
 /** A day with its year, as the copy may be read much later. */
 export const fullDate = (s: string) => fmtDate(s, { day: 'numeric', month: 'short', year: 'numeric' });
-/** The dates of a trip in words, or nothing if it has none. */
+/** The dates of an activity in words, or nothing if it has none. */
 export const tripDates = ({ from, to }: { from?: string; to?: string }, write = fmtDate as (s: string) => string) =>
   from && to
     ? from === to
@@ -107,7 +107,7 @@ export const tripDates = ({ from, to }: { from?: string; to?: string }, write = 
         ? `Until ${write(to)}`
         : '';
 /**
- * What a trip has cost the whole group, in the currency of its budget.
+ * What an activity has cost the whole group, in the currency of its budget.
  * @returns the total, and the currencies left out because there is no exchange rate
  */
 export function tripSpent(txs: Tx[], g: Group, s: Settings): { spent: number; missing: string[] } {

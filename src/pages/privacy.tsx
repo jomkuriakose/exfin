@@ -99,7 +99,7 @@ export function PrivacyPage() {
             Only the bills and groups you share with them, never your accounts, tags, notes or receipts.
           </Place>
           <Place name="Files you saved yourself" state="ExFin can’t see these">
-            Spreadsheet files, trip copies and GST exports can be read by anyone who has them.
+            Spreadsheet files, copies of groups and activities, and GST exports can be read by anyone who has them.
           </Place>
         </ul>
       </Card>

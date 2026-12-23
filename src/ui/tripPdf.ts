@@ -1,5 +1,5 @@
 /**
- * Draws a trip report on A4 pages and makes a PDF of them.
+ * Draws the report of an activity or group on A4 pages and makes a PDF of them.
  * @module
  */
 import { fmtDate } from '../lib/dates';

@@ -195,24 +195,24 @@ test('several payers, friend pays, group, settle, archive', async ({ page }) => 
   await expect(page.getByRole('button', { name: /^Bo/ })).toContainText('£10.00');
   await expect(page.getByText('Archived')).toBeVisible();
 });
-test('trip: dates, budget, and copies for people without ExFin', async ({ page, browser }) => {
+test('activity: dates, budget, and copies for people without ExFin', async ({ page, browser }) => {
   // Phones would open their share sheet, which a test can't press.
   await page.addInitScript(() => Object.defineProperty(navigator, 'canShare', { value: () => false }));
   await start(page);
   await addAccount(page, 'Bank', '1000');
   await open(page, 'shared');
-  await page.getByRole('button', { name: 'Add trip' }).click();
+  await page.getByRole('button', { name: 'Add activity' }).click();
   let d = dlg(page);
-  await d.getByLabel('Trip name').fill('Goa <b>2026</b>');
+  await d.getByLabel('Activity name').fill('Goa <b>2026</b>');
   await d.getByLabel('From (optional)').fill('2026-12-05');
   await d.getByLabel('To (optional)').fill('2026-12-01');
   await d.getByLabel(/^Budget for all/).fill('100');
   await d.getByLabel('Add a person').fill('Ana');
   await d.getByLabel('Add a person').press('Enter');
-  await d.getByRole('button', { name: 'Add trip' }).click();
+  await d.getByRole('button', { name: 'Add activity' }).click();
   await expect(d.getByText('It ends before it begins.')).toBeVisible();
   await d.getByLabel('To (optional)').fill('2026-12-09');
-  await d.getByRole('button', { name: 'Add trip' }).click();
+  await d.getByRole('button', { name: 'Add activity' }).click();
   await expect(d).toBeHidden();
   await expect(page.locator('main')).toContainText('5 Dec to 9 Dec');
   await page.getByRole('button', { name: 'Add bill' }).click();

@@ -210,16 +210,16 @@ test('friends: a shared group, both change the amount, and leaving', async ({ pa
   await expect(bob.locator('main')).toContainText('Cat');
   await expect(bob.getByRole('button', { name: 'Delete' })).toHaveCount(0);
   await look(bob);
-  // Ann makes it a trip with a budget, and Bob sees that too.
+  // Ann makes it an activity with a budget, and Bob sees that too.
   await person(ann, 'Trip');
   await ann.getByRole('button', { name: 'Edit' }).click();
-  await dlg(ann).getByRole('button', { name: 'Make it a trip' }).click();
+  await dlg(ann).getByRole('button', { name: 'Make it an activity' }).click();
   await dlg(ann).getByLabel('From (optional)').fill('2026-12-01');
   await dlg(ann).getByLabel('To (optional)').fill('2026-12-05');
   await dlg(ann)
     .getByLabel(/^Budget for all/)
     .fill('200');
-  await dlg(ann).getByRole('button', { name: 'Save trip' }).click();
+  await dlg(ann).getByRole('button', { name: 'Save activity' }).click();
   await expect(dlg(ann)).toBeHidden();
   await sync(ann);
   await sync(bob);

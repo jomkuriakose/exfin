@@ -6,6 +6,10 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 
 ## Not released yet
 
+**Changed**
+- Trips are now called activities, because they can be anything you do together: a trip, a birthday, a course. Trips you already have stay as they are.
+- On phones, the list of transactions is called History instead of Activity.
+
 Built, but switched off on the published site until R2 file storage is turned on. Receipts stay encrypted in the database until then.
 
 **Changed**

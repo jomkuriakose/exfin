@@ -82,8 +82,8 @@ File names are inside `src/`.
 - Groups show each person's balance and the suggested payments that settle everyone.
 - **Settle up** fills in the payment for you. Send a reminder or a summary as text.
 
-**Trips and copies for others** (`pages/shared.tsx`, `lib/trip.ts`, `lib/pdf.ts`, `ui/tripPdf.ts`)
-- A trip is a group with dates and a budget for everyone together. It shows what is left, what each day cost, and your own part by tag. Dates and budget are shared with friends like the group's name.
+**Activities and copies for others** (`pages/shared.tsx`, `lib/trip.ts`, `lib/pdf.ts`, `ui/tripPdf.ts`)
+- An activity, such as a trip, a birthday or a course, is a group with dates and a budget for everyone together. It shows what is left, what each day cost, and your own part by tag. Dates and budget are shared with friends like the group's name.
 - A copy of any group for people without ExFin: a PDF, or a web page in one file without scripts. Neither holds accounts, tags, notes or receipts. The copy is **not** encrypted.
 - PDF pages are pictures, because the letters built into PDF lack ₹ and most scripts. Text can be selected in the web page.
 
@@ -226,7 +226,7 @@ src/
     money.ts dates.ts Currencies, amounts, calendar periods
     reports.ts fire.ts invest.ts gst.ts   The figures behind Insights, FIRE, Investments and GST
     features.ts       What the basic view leaves out
-    trip.ts pdf.ts    A trip as a report and web page; writing a PDF file
+    trip.ts pdf.ts    An activity as a report and web page; writing a PDF file
     colours.ts        The four sets of colours. styles.css holds the same values
     photo.ts          Cropping, turning and shrinking a receipt: the sums
     rules.ts          Matching and applying rules
