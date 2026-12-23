@@ -169,6 +169,19 @@ test('friends: invite, accept, both edit, conflict, delete and bring back', asyn
   await sync(ann);
   await person(ann, 'Bob');
   await expect(ann.getByRole('button', { name: /Taxi/ })).toBeVisible();
+  // The bell tells what Bob did, and leads to it.
+  const bell = ann.getByRole('link', { name: /^Notifications, \d+ new$/ });
+  await expect(bell).toBeVisible();
+  await open(ann, 'notices');
+  await ann.getByRole('button', { name: 'Friends', exact: true }).click();
+  await expect(ann.getByText('Bob added Taxi, £10.00.')).toBeVisible();
+  await expect(ann.getByText('Amount: £40.00 → £60.00')).toBeVisible();
+  await look(ann);
+  await shot(ann, 'friends');
+  await ann.getByRole('button', { name: /Bob added Taxi/ }).click();
+  await expect(ann.locator('.tx')).toHaveCount(1);
+  await expect(bell).toHaveCount(0); // seen
+  await person(ann, 'Bob');
 
   // Deleted by one, brought back by the other.
   await ann.getByRole('button', { name: /Taxi/ }).click();

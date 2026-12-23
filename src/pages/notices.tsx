@@ -49,7 +49,11 @@ export function NoticesPage() {
   }, [latest]);
   const kinds = SHOWS.find(([k]) => k === show)![2],
     list = d.notices.filter(n => kinds.includes(n.kind)),
-    days = Map.groupBy(list.slice(0, most), n => iso(new Date(n.at)));
+    days = new Map<string, Notice[]>();
+  for (const n of list.slice(0, most)) {
+    const day = iso(new Date(n.at));
+    days.set(day, [...(days.get(day) ?? []), n]);
+  }
   return (
     <Page
       title="Notifications"

@@ -195,7 +195,7 @@ it('my own changes are noted, are not new, and many at once make one line', asyn
   await clear(ann);
   await store.put(
     'recurring',
-    rent({ autoAdd: true, startDate: '2026-01-05', doneThrough: undefined, until: '2026-01-06' }),
+    rent({ autoAdd: true, startDate: '2025-12-05', doneThrough: '2025-12-05', until: '2026-01-06' }),
   );
   await ann.app.actions.postDue();
   expect(said(ann)).toEqual(['repeat: ExFin added Rent, $900.00.']);

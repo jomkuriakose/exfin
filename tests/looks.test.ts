@@ -101,3 +101,27 @@ it('Glass: text can be read on the strongest part of its background, in every co
   });
   expect(low).toEqual([]);
 });
+it('the calendar: a day can be read on its strongest colour, in every combination and design', () => {
+  const css = readFileSync('src/styles.css', 'utf8') + readFileSync('src/designs.css', 'utf8'),
+    share = Math.max(...[...css.matchAll(/var\(--hue\) (\d+)%/g)].map(m => +m[1])) / 100,
+    // Every design's surface and text on it, light and dark.
+    pairs = [...css.matchAll(/--surface: light-dark\((#\w+), (#\w+)\);[^}]*?--ink: light-dark\((#\w+), (#\w+)\)/g)],
+    long = (c: string) => (c.length === 4 ? `#${[...c.slice(1)].map(x => x + x).join('')}` : c),
+    low = new Set<string>();
+  expect(share).toBe(0.31);
+  expect(pairs.length).toBeGreaterThan(11);
+  COMBINATIONS.forEach((c, i) => {
+    const r = roles(c.map(x => x.hex));
+    for (const [, light, dark, ink, inkDark] of pairs)
+      for (const [hue, surface, t] of [
+        [r['--deep'], light, ink],
+        ['#f47230', light, ink],
+        [r['--accent-dark'], dark, inkDark],
+        ['#e76624', dark, inkDark],
+      ]) {
+        const v = contrast(long(t), over(hue, long(surface), share));
+        if (v < 4.5) low.add(`${i + 1}: ${t} with ${hue} on ${surface}: ${v.toFixed(2)}`);
+      }
+  });
+  expect([...low]).toEqual([]);
+});

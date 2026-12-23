@@ -15,6 +15,8 @@ export async function ask(app: string, get: typeof fetch = fetch): Promise<numbe
     if (!((await r.json()) as { more: boolean }).more || n === 20) return n;
   }
 }
+/** What Cloudflare runs, as often as wake/wrangler.toml says. */
 export default {
+  /** Asks ExFin once. */
   scheduled: async (_: unknown, env: Env) => void (await ask(env.APP)),
 };

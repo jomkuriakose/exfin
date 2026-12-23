@@ -75,6 +75,7 @@ File names are inside `src/`.
 - Tags are suggested from your rules, or from the last transaction with the same description.
 - Search by description, note, tag, person, account, group or amount. Filter by type, account, person, dates, status, tag, or untagged.
 - Enter several at once, tag or delete many at once, and undo a delete.
+- **List or calendar.** The calendar (`ui/HeatCalendar.tsx`, `lib/heat.ts`) shows a month or a year, with each day coloured by spending, income, income less spending, number of transactions, biggest expense, your part of shared bills, what you paid for friends, repeating payments or money invested. Pressing a day lists its transactions; + adds one for that day. Search and filters apply.
 
 **Tags** (`pages/tags.tsx`)
 - Nested, such as Food / Groceries. Deleting one moves its sub-tags up and removes it from transactions and rules, along with its budgets.
@@ -105,9 +106,11 @@ File names are inside `src/`.
 - The last 10 earlier versions, who changed a bill last, deleted bills brought back for 30 days, and a warning when you both changed the amounts.
 - Stop sharing or leave a group at any time. See [Sharing bills with friends](#sharing-bills-with-friends).
 
-**Notifications** (`sync/push.ts`, `server/push.ts`)
-- Hear when a friend adds or changes a bill you share, also while ExFin is closed. Turned on under Account, on each device.
-- They say only that there is something new. A device gets one, and no more until ExFin has been open there.
+**Notifications** (`pages/notices.tsx`, `data/note.ts`, `lib/notices.ts`)
+- A bell on every page, with the number of new ones. It shows what friends did with shared bills, and each value they changed; reminders; your own changes; and what came with each version of ExFin.
+- The list is made on each device from what arrives there, and never sent anywhere. It keeps the last 300.
+- **Reminders** (`lib/reminders.ts`): before a repeating payment, on the day and hour you choose; when 80% of a budget is used and when it is passed; when a target is not reached shortly before its time is up.
+- **While ExFin is closed** (`sync/push.ts`, `server/push.ts`): turned on under Account or Notifications, on each device. They say only that there is something new, or that there is a reminder.
 
 ### Planning
 
@@ -279,6 +282,7 @@ docs/                 Plan, review, design decisions
 LICENSE               MIT
 CHANGELOG.md          What changed, newest first
 vite.config.ts        Build; also generates the offline service worker
+wake/                 The clock for reminders: a small Cloudflare Worker
 wrangler.toml         Cloudflare Pages settings
 Dockerfile, compose.yaml, .env.example, vite.server.config.ts   Hosting ExFin yourself
 vite.mcp.config.ts    Builds the program for AI apps
@@ -460,7 +464,9 @@ This cannot erase the lost device. What is on it is protected only by app lock a
 3. After answering, the server sends an empty message to the devices of the others in that space (`tell` in `server/push.ts`). It is signed with a key pair the server makes the first time someone needs it.
 4. The service worker (`vite.config.ts`) shows a fixed sentence. If ExFin is on screen, it fetches the change instead.
 
-The addresses and the private half of the pair are encrypted with a key made from `AUTH_SECRET`, so a stolen database can't be used to find or wake anyone's devices. The server sends only to the known services of browsers, whatever address a device claims to have. Reminders at a certain time are not possible this way: nothing on the server runs on a timer, and it can't read due dates.
+The addresses and the private half of the pair are encrypted with a key made from `AUTH_SECRET`, so a stolen database can't be used to find or wake anyone's devices. The server sends only to the known services of browsers, whatever address a device claims to have.
+
+**Reminders at a certain time.** The server can't read what is due, so the device works that out (`wakes` in `lib/reminders.ts`) and sends only the moments, 40 at most. Cloudflare Pages can't start anything by itself, so a small Worker (`wake/`) asks `POST /api/wake` every 15 minutes; it has no access to the database and knows no secret. The server then sends the same empty message. The device keeps its moments beside the app's files, and so knows that this one is a reminder. When you host ExFin yourself, the server has its own clock.
 
 ### The server
 
@@ -472,7 +478,7 @@ One function answers everything under `/api`. The app itself is plain files. ExF
 | `sessions` | Signed-in devices: hash of the cookie, encrypted device name, scrambled email address, when last used |
 | `logins` | Sign-in history of the last 180 days: encrypted device name, when, whether the device had the key, how it ended |
 | `state` | Maintenance message, whether new accounts are allowed, and the pair of keys that signs notifications |
-| `push` | Devices that want notifications: their encrypted address, and whether they had one since ExFin was last open there |
+| `push` | Devices that want notifications: their encrypted address, whether they had one since ExFin was last open there, and the times of their next reminders |
 | `records` | Encrypted records |
 | `files` | Which parts of each receipt there are, and their size. The encrypted receipts themselves are in R2 file storage (bucket `exfin-files`, never public), or here if the server has none |
 | `invites` | Open invitations: scrambled address of the friend, encrypted contents, end date |
@@ -492,7 +498,8 @@ Someone holding a copy can count records, see their rough size, when devices wer
 | `GET`, `POST`, `DELETE /invites`; `POST /invites/accept`; `DELETE /links` | Connecting with a friend, and stopping |
 | `POST /spaces`; `POST`, `DELETE /spaces/members`; `POST /spaces/key`; `POST /pubs` | Who shares what, and their keys |
 | `POST /spaces/push`, `POST /shared` | Send and fetch shared bills |
-| `GET`, `PUT`, `DELETE /push` | Turn notifications on and off for a device |
+| `GET`, `PUT`, `DELETE /push`; `PUT /push/wakes` | Turn notifications on and off for a device; when to wake it |
+| `POST /wake` | Asked by a clock: sends the reminders that are due. Anyone may ask, and each is sent once |
 
 **Checks on every request**
 - Sign-in uses Google's authorization code flow with PKCE, a state and a nonce. It asks only for your ID and email.
@@ -587,7 +594,7 @@ Open http://localhost:5199. To try the real build, including offline use, run `n
 npm run check
 ```
 
-This runs formatting, type checks and the 230 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
+This runs formatting, type checks and the 247 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
 
 On 23 December 2026 all 231 unit tests and 413 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 

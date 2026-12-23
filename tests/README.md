@@ -99,6 +99,8 @@ npx playwright test account sharing --grep-invert @alone
 | `admin.test.ts` | 9 | Sign-in history, limits on requests, closing the server, pausing an account, and that the figures name nobody |
 | `planning.test.ts` | 16 | Insights, financial independence, investment returns and mix, GST |
 | `targets.test.ts` | 5 | Any repeat interval, what repeating payments cost, and targets for saving and investing, without counting money twice |
+| `heat.test.ts` | 2 | The calendar's value for each day, and how strong its colour is |
+| `notices.test.ts` | 14 | Reminders, what is noted on which device about whose change, and waking a device at the right time, once |
 | `help.test.ts` | 3 | Every button and page the Help page names exists; its links and search |
 | `push.test.ts` | 9 | Notifications: who gets one and who doesn't, that they say nothing, and that a stolen database can't send any |
 | `trip.test.ts` | 5 | Dates and budgets of activities, and the copies as PDF and web page |

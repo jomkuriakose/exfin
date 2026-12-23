@@ -640,6 +640,22 @@ test('a notification says the same few words, and is closed only while ExFin is 
   await expect.poll(async () => (await did()).slice(2)).toEqual([`${says} (news)`, `${says} (news)`]);
   await page.waitForTimeout(300);
   expect((await did()).length).toBe(4);
+  // A time this device asked to be woken at has passed: a reminder, once. The one of tomorrow stays.
+  const times = (at?: number[]) =>
+    worker.evaluate(async at => {
+      const c = await caches.open('wake');
+      if (at) await c.put('./at', new Response(JSON.stringify(at)));
+      return (await (await c.match('./at'))!.json()) as number[];
+    }, at);
+  const tomorrow = Date.now() + 86_400_000;
+  await times([Date.now() - 60_000, tomorrow]);
+  await send();
+  await expect
+    .poll(async () => (await did()).slice(4))
+    .toEqual(['ExFin: You have a reminder. Open ExFin to see it. (reminder)']);
+  expect(await times()).toEqual([tomorrow]);
+  await send();
+  await expect.poll(async () => (await did()).slice(5)).toEqual([`${says} (news)`]);
 });
 test('help: opens before setting up, finds topics, and leads to the pages', async ({ page }) => {
   await page.goto('/');

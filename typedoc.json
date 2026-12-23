@@ -12,7 +12,8 @@
     "src/App.tsx",
     "src/Root.tsx",
     "server",
-    "mcp"
+    "mcp",
+    "wake"
   ],
   "entryPointStrategy": "expand",
   "exclude": [

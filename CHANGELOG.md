@@ -11,6 +11,13 @@ Built, but switched off on the published site until R2 file storage is turned on
 **Changed**
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
+## Next: a calendar, notifications and reminders
+
+**Added**
+- Transactions can be shown as a calendar, for a month or a year. The days are coloured by what you spent on them, or by income and seven other things you can choose. Press a day to see its transactions, or its + to add one.
+- A bell on every page opens Notifications: what friends added, changed or deleted in the bills you share, and exactly which values; your own changes; and what is new in ExFin after each update.
+- Reminders before a repeating payment is due, when a budget is nearly used or passed, and when a target is not reached shortly before its time is up. If notifications are on for your phone, they also come while ExFin is closed. The server learns only when to wake your phone, not why.
+
 ## 23 December 2026: targets, repeating costs, and back to the top
 
 **Added**

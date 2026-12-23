@@ -889,3 +889,143 @@ test('switching the main currency keeps the typed numbers', async ({ page }) => 
   await open(page, 'budgets');
   await expect(page.locator('main')).toContainText('¥5,000 left');
 });
+test('transactions as a calendar: colours, a day, and adding to it', async ({ page, isMobile }) => {
+  await start(page);
+  await addAccount(page, 'Bank', '100');
+  await open(page, 'transactions');
+  await page.getByRole('button', { name: 'Calendar', exact: true }).click();
+  const main = page.getByRole('main'),
+    day = main.getByRole('button', { name: new RegExp(`^\\w+,? .*\\b15\\b.*: `) }).first(),
+    panel = page.locator('.oneday');
+  await expect(main.locator('.heat-day[aria-current]')).toBeVisible();
+  await day.click();
+  await expect(day).toHaveAttribute('aria-pressed', 'true');
+
+  // The + is on the chosen day, and with a mouse on the one below the pointer.
+  if (!isMobile) {
+    const other = main.locator('.heat-cell').nth(4);
+    await expect(other.locator('.heat-add')).toHaveCSS('opacity', '0');
+    await other.hover();
+    await expect(other.locator('.heat-add')).toHaveCSS('opacity', '1');
+  }
+  const add = async (amount: string, name: string, type?: string) => {
+    await main.getByRole('button', { name: /^Add a transaction on .*\b15\b/ }).click();
+    if (type) await dlg(page).getByRole('button', { name: type, exact: true }).click();
+    await expect(dlg(page).getByLabel('Date', { exact: true })).toHaveValue(/-15$/);
+    await dlg(page).getByLabel('Amount').fill(amount);
+    await dlg(page).getByLabel('Description').fill(name);
+    await saveTx(page);
+  };
+  await add('4321', 'Sofa');
+  await expect(panel.getByRole('button', { name: /Sofa/ })).toBeVisible();
+  // The most of the month, so the strongest colour.
+  await expect(day).toHaveAttribute('data-level', '4');
+  await expect(day).toHaveAttribute('aria-label', /Spending £4,321\.00, 1 transaction$/);
+
+  const by = main.getByLabel('Colour the days by');
+  await by.selectOption({ label: 'Income' });
+  await expect(day).not.toHaveAttribute('data-level');
+  await add('5000', 'Bonus', 'Income');
+  await expect(day).toHaveAttribute('data-level', '4');
+  await by.selectOption({ label: 'Income less spending' });
+  await expect(day).toHaveAttribute('aria-label', /£679\.00, 2 transactions$/);
+  await by.selectOption({ label: 'Number of transactions' });
+  await expect(day).toHaveAttribute('aria-label', /: 2 transactions$/);
+  if (process.env.SHOTS)
+    await page.screenshot({ path: `${process.env.SHOTS}/${test.info().project.name}-month.png`, fullPage: true });
+
+  // The filters apply here too.
+  await page.getByPlaceholder(/Search/).fill('Sofa');
+  await expect(day).toHaveAttribute('aria-label', /: 1 transaction$/);
+  await page.getByPlaceholder(/Search/).fill('');
+
+  // With the keyboard, over the end of the month.
+  await day.focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown');
+  await expect(main.locator('.heat-day[aria-pressed="true"]')).toBeFocused();
+  await main.getByRole('button', { name: 'Today', exact: true }).click();
+
+  // A year, and back into one of its months.
+  await main.getByRole('button', { name: 'Year', exact: true }).click();
+  await expect(main.locator('.heat')).toHaveCount(12);
+  if (process.env.SHOTS)
+    await page.screenshot({ path: `${process.env.SHOTS}/${test.info().project.name}-year.png`, fullPage: true });
+  await main
+    .getByRole('button', { name: /\b3\b.*: / })
+    .first()
+    .click();
+  await expect(main.locator('.heat')).toHaveCount(1);
+  await expect(panel).toBeVisible();
+
+  // The choice is kept on this device. A link to certain transactions still shows the list.
+  await page.waitForTimeout(300);
+  await page.reload();
+  await expect(main.locator('.heat')).toHaveCount(1);
+  await expect(by).toHaveValue('count');
+  await open(page, 'transactions?q=Sofa');
+  await expect(page.locator('.tx')).toHaveCount(1);
+  await expect(main.locator('.heat')).toHaveCount(0);
+});
+test('the bell: my changes, a reminder and its settings', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Bank', '100');
+  const bell = page.getByRole('link', { name: /^Notifications/ }).last();
+  await expect(bell).toHaveAccessibleName('Notifications');
+  await newTx(page);
+  await dlg(page).getByLabel('Amount').fill('12');
+  await dlg(page).getByLabel('Description').fill('Tea');
+  await saveTx(page);
+  await open(page, 'transactions');
+  await page.getByRole('button', { name: /Tea/ }).click();
+  await dlg(page).getByLabel('Amount').fill('15');
+  await dlg(page).getByRole('button', { name: 'Save' }).click();
+  await expect(dlg(page)).toHaveCount(0);
+  await page.waitForFunction(() => !history.state?.dialog);
+  await expect(bell).toHaveAccessibleName('Notifications'); // my own are nothing new
+
+  // A payment that is due tomorrow. The hour is set to midnight, so that the test works at any time of day.
+  await open(page, 'notices');
+  const main = page.getByRole('main');
+  await main.getByLabel(/^At/).selectOption('0');
+  await expect(main.getByText('You added Tea, £12.00.')).toBeVisible();
+  await expect(main.getByText('Amount: £12.00 → £15.00')).toBeVisible();
+  await newTx(page);
+  await dlg(page).getByLabel('Amount').fill('900');
+  await dlg(page).getByLabel('Description').fill('Rent');
+  await dlg(page)
+    .getByLabel('Date', { exact: true })
+    .evaluate((e: HTMLInputElement) => {
+      // Yesterday, every 2 days: due again tomorrow. Set as React hears it, because on a phone the box can't be typed in.
+      const t = new Date();
+      t.setDate(t.getDate() - 1);
+      const s = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(e, s);
+      e.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  await dlg(page)
+    .getByLabel(/^Repeat/)
+    .selectOption({ label: 'Another interval…' });
+  await dlg(page).getByLabel('How many').fill('2');
+  await dlg(page).getByLabel('Days, weeks, months or years').selectOption('day');
+  await saveTx(page);
+  await expect(main.getByText('Rent is due tomorrow: £900.00.')).toBeVisible();
+  await expect(main.getByRole('button', { name: /^Rent is due.*New/ })).toBeVisible();
+  if (process.env.SHOTS)
+    await page.screenshot({ path: `${process.env.SHOTS}/${test.info().project.name}-notices.png`, fullPage: true });
+  await main.getByRole('button', { name: 'My changes' }).click();
+  await expect(main.getByText('Rent is due tomorrow: £900.00.')).toHaveCount(0);
+  await main.getByRole('button', { name: 'ExFin', exact: true }).click();
+  await expect(main.getByRole('heading', { level: 2 }).first()).toContainText(/\w/);
+  await main.getByRole('button', { name: 'All', exact: true }).click();
+  await main.getByRole('button', { name: /Tea/ }).first().click();
+  await expect(page.locator('.tx')).toHaveCount(1);
+
+  // Cleared for good: the same reminder does not come back.
+  await open(page, 'notices');
+  await main.getByRole('button', { name: 'Clear all' }).click();
+  await expect(main.getByText(/^Nothing yet/)).toBeVisible();
+  await page.waitForTimeout(300);
+  await page.reload();
+  await page.waitForTimeout(2500);
+  await expect(main.getByText(/^Nothing yet/)).toBeVisible();
+});

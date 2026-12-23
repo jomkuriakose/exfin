@@ -342,6 +342,8 @@ export const PAGES = [
   'home',
   'look',
   'transactions',
+  'transactions?view=calendar',
+  'notices',
   'accounts',
   'accounts/a1',
   'accounts/a3',

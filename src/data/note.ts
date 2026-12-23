@@ -54,7 +54,7 @@ export function noteOwn(w: Writer) {
     if (!b) gone++;
     const r = !a && b?.recurringId && b.id.startsWith('rec-') && w.get('recurring', b.recurringId);
     list.push(
-      r && r.autoAdd
+      r && r.autoAdd && w.before('recurring', r.id)?.doneThrough // the first one I have just typed myself
         ? { ...n, kind: 'repeat', text: n.text.replace('You added', 'ExFin added') }
         : { ...n, kind: 'mine' },
     );

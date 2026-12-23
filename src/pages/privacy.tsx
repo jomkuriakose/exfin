@@ -111,7 +111,8 @@ export function PrivacyPage() {
           <li>Which other accounts you share bills with, but not who they are.</li>
           <li>
             If you turn on notifications: an address for each device, from the company that made its browser. That
-            company learns when ExFin has news for the device, and nothing else.
+            company learns when ExFin has news for the device, and nothing else. Also the times at which the device
+            wants to be woken for reminders, but not what they are about.
           </li>
         </ul>
         <p>

@@ -28,6 +28,9 @@ The features asked for on 22 December 2026, in the order they are being built. E
 | 22 | What repeating payments cost, for any cycle, and any repeat interval | Built, not published yet |
 | 23 | Saving and investment targets | Built, not published yet |
 | 24 | A button back to the top of a long page | Built, not published yet |
+| 25 | Transactions as a calendar, with a heat map of nine things | Built, not published yet |
+| 26 | Notifications page with every change to transactions, and what is new after an update | Built, not published yet |
+| 27 | Reminders of payments, budgets and targets, also while ExFin is closed | Built, not published yet. Needs a small Worker (`wake/`) in the Cloudflare account |
 
 ## Left out, and why
 

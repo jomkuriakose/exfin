@@ -155,12 +155,35 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
         to: ['shared', 'Shared'],
       },
       {
+        id: 'calendar',
+        title: 'Your transactions as a calendar',
+        points: [
+          'On **Transactions**, switch between **List** and **Calendar**. ExFin remembers which one you like.',
+          'Press a day to see its transactions below. The small + on a day adds one for that day. On a phone, press the day first.',
+          'The stronger the colour of a day, the more there was. Under **Colour the days by**, choose spending, income, or one of seven others.',
+          '**Year** shows twelve months at once. The search and the filters work for the calendar too, for example for one tag or account.',
+        ],
+        to: ['transactions?view=calendar', 'Transactions'],
+      },
+      {
+        id: 'reminders',
+        title: 'The bell: changes, reminders and what is new',
+        points: [
+          'The bell at the top of each page opens **Notifications**. The number says how many are new.',
+          'It shows what friends did with the bills you share, and exactly what they changed. Your own changes are listed too.',
+          'Reminders come before a repeating payment is due, when 80% of a budget is used or it is passed, and when a target is not reached shortly before its time is up. Set the day and hour under **Reminders**.',
+          'After each update of ExFin, the list says what changed.',
+          'The list is kept on this device only.',
+        ],
+        to: ['notices', 'Notifications'],
+      },
+      {
         id: 'notifications',
         title: 'Notifications on your phone',
         points: [
-          'On **Account**, press **Turn on notifications**, on each device that should have them. You then hear when a friend adds or changes a bill you share, also while ExFin is closed.',
+          'On **Account**, press **Turn on notifications**, on each device that should have them. You then hear when a friend adds or changes a bill you share, and when a reminder is due, also while ExFin is closed.',
           'On an iPhone or iPad this needs the installed app: in Safari, tap Share, then Add to Home Screen.',
-          'You get one, and no more until you have opened ExFin. It never says who or how much.',
+          'About friends you get one, and no more until you have opened ExFin. None of them ever says who, what or how much.',
         ],
         to: ['account', 'Account'],
       },
@@ -297,7 +320,7 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
         title: 'What ExFin can’t do',
         points: [
           'It is not connected to banks, and does not fetch share prices or exchange rates.',
-          'Notifications are only about bills you share. Reminders for budgets and payments are on Home, when you open it.',
+          'A reminder that is due while ExFin is closed can come up to 15 minutes late. That a budget has run out is told when something is added, because the server knows nothing about your budgets.',
           'Nobody can recover your data if you lose both your devices and your 12 words.',
           'Encryption does not help if someone can use your unlocked device, or if the website itself is changed by an attacker.',
           'No outside expert has checked its security yet.',
