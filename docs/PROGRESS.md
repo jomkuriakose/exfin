@@ -20,8 +20,8 @@ The features asked for on 22 December 2026, in the order they are being built. E
 | 14 | Phone notifications when a friend changes a shared bill | Done. A tap on a notification, real phones and Apple's service were not tested |
 | 15 | A logo that follows the theme, all 348 colour combinations of the book, and 15 more designs | Done. Not tried on real phones |
 | 16 | Questions about your money from an AI app (MCP): reads backups on your own computer | Built and tested with the official MCP client. Not tried in Claude or another AI app yet |
-| 17 | MIT licence, with the licences of all parts | Built, not published yet |
-| 18 | Buy Me a Coffee link on the About page | Built, not published yet. Hidden until you have a page there and store its name |
+| 17 | MIT licence, with the licences of all parts | Done |
+| 18 | Buy Me a Coffee link on the About page | Done. Hidden until you have a page there and store its name |
 | 19 | Automatic backups to a folder on the device | Built and tested with a stand-in for the browser's own window for choosing a folder. Not tried with a real folder, or one of Dropbox, OneDrive or iCloud |
 
 ## Left out, and why

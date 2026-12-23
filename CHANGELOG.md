@@ -8,13 +8,17 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 
 **Added**
 - Backups to a folder on your computer, by themselves, in Chrome and Edge. In a folder that Dropbox, OneDrive or iCloud Drive keeps, they are in that cloud too. No account needed.
-- ExFin has the MIT licence. It is on the About page, with the licences of the parts made by others.
-- The About page can show a Buy Me a Coffee link, once whoever runs the server sets one.
 
 Built, but switched off on the published site until R2 file storage is turned on. Receipts stay encrypted in the database until then.
 
 **Changed**
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
+
+## 23 December 2026: licence
+
+**Added**
+- ExFin has the MIT licence. It is on the About page, with the licences of the parts made by others.
+- The About page can show a Buy Me a Coffee link, once whoever runs the server sets one.
 
 ## 23 December 2026: the Update button
 
