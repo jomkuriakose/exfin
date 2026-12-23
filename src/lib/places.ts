@@ -3,6 +3,8 @@
  * @module
  */
 
+/** What some parts need. */
+export type Need = 'wide' | 'folder';
 /** A part of a page: a card, a box or a button. */
 export interface Place {
   /** Its name on the page, letter for letter. The search goes to whatever has this name. */
@@ -11,8 +13,8 @@ export interface Place {
   words?: string;
   /** Where it is, if that is not the page it is listed under. */
   to?: string;
-  /** Only there on a wide screen. */
-  wide?: true;
+  /** What has to be true for it to be there: a wide screen, or a browser that can save to a folder. */
+  needs?: Need;
 }
 const at = (name: string, words = '', to?: string): Place => ({ name, words, to });
 
@@ -28,7 +30,7 @@ export const PLACES: Record<string, Place[]> = {
     at('List', 'show as'),
     at('Calendar', 'heat map day month year', 'transactions?view=calendar'),
     at('Filters', 'type account person dates status tag untagged'),
-    { ...at('Add several', 'many bulk'), wide: true },
+    { ...at('Add several', 'many bulk'), needs: 'wide' },
   ],
   accounts: [at('Add account', 'bank savings cash wallet card loan new')],
   shared: [
@@ -69,7 +71,7 @@ export const PLACES: Record<string, Place[]> = {
   ],
   backup: [
     at('Google Drive', 'cloud automatic connect'),
-    at('Folder on this device', 'automatic dropbox onedrive icloud'),
+    { ...at('Folder on this device', 'automatic dropbox onedrive icloud'), needs: 'folder' },
     at('Backup file', 'download restore share upload'),
   ],
   security: [
@@ -112,14 +114,14 @@ export interface Found {
 /**
  * Looks for pages and their parts. Every word must be there, in any order. A page that fits comes with all its parts;
  * otherwise only the parts that fit are listed, below their page.
- * @param wide whether the screen is wide, as some parts are only there then
+ * @param has what this device has, as some parts are only there then
  */
-export function findPlaces(menu: MenuPage[], text: string, wide = true): Found[] {
+export function findPlaces(menu: MenuPage[], text: string, has: Need[] = ['wide', 'folder']): Found[] {
   const words = text.trim().toLowerCase().split(/\s+/),
     fits = (s: string) => words.every(w => s.toLowerCase().includes(w));
   return menu
     .map(page => {
-      const all = (PLACES[page[0]] ?? []).filter(p => wide || !p.wide),
+      const all = (PLACES[page[0]] ?? []).filter(p => !p.needs || has.includes(p.needs)),
         whole = fits(page[1]),
         some = whole ? all : all.filter(p => fits(`${page[1]} ${p.name} ${p.words}`));
       // Names that begin with what was typed are what people mean most of the time.

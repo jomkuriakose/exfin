@@ -9,7 +9,7 @@ import type { TxType } from '../lib/types';
 import { change, DEFAULT_SETTINGS } from '../data/store';
 import { fail, go, Icon, Sheet } from './common';
 import { PLACES, type MenuPage } from '../lib/places';
-import { goTo } from './MenuSearch';
+import { goTo, has } from './MenuSearch';
 
 const ADD: [TxType, string][] = [
   ['expense', 'Add an expense'],
@@ -49,12 +49,14 @@ export function Finder({
   ];
   // What is on the pages, too, but only once something is typed: it is a long list.
   const parts = pages.flatMap(([k, label, icon]) =>
-    (PLACES[k] ?? []).map(p => ({
-      label: `${label}: ${p.name}`,
-      words: p.words,
-      icon,
-      run: () => goTo(k, p),
-    })),
+    (PLACES[k] ?? [])
+      .filter(p => !p.needs || has().includes(p.needs))
+      .map(p => ({
+        label: `${label}: ${p.name}`,
+        words: p.words,
+        icon,
+        run: () => goTo(k, p),
+      })),
   );
   const found: { label: string; words?: string; icon: string; run: () => void }[] = [
     ...all,

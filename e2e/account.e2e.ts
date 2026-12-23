@@ -277,7 +277,10 @@ test('login: a lost device is shut out by a new key, and another one comes back 
   await other.getByRole('button', { name: 'Continue' }).click();
   await expect(other.getByText('not the recovery words for this account')).toBeVisible();
   await other.getByLabel('Your 12 recovery words').fill(fresh);
+  // ExFin starts over then. Home can be there for a moment before that.
+  const again = other.waitForEvent('load');
   await other.getByRole('button', { name: 'Continue' }).click();
+  await again;
   await expect(other.getByRole('heading', { name: 'Home' })).toBeVisible();
   await open(other, 'account');
   await expect(other.getByText(/^Up to date/)).toBeVisible();

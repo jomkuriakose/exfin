@@ -20,7 +20,7 @@ import {
   test,
 } from './helpers';
 import { readFileSync as readSource } from 'node:fs';
-import { findPlaces, PLACES, type MenuPage } from '../src/lib/places';
+import { findPlaces, PLACES, type MenuPage, type Need } from '../src/lib/places';
 
 const MENU_PAGES = [
   ...readSource('src/App.tsx', 'utf8')
@@ -324,14 +324,16 @@ test('the search in the menu: every page and part is found and shown', async ({ 
 
   // These are only there with enough data or when signed in. Until then the search opens their page.
   const sometimes = ['insights: Payments that keep coming back', 'account: Your devices', 'account: Sign-in history'];
+  const has: Need[] = isMobile ? [] : ['wide'];
+  if (await page.evaluate(() => 'showDirectoryPicker' in window)) has.push('folder');
   const lost: string[] = [];
   for (const [key, places] of Object.entries(PLACES))
     for (const p of places) {
-      if (isMobile && p.wide) continue;
+      if (p.needs && !has.includes(p.needs)) continue;
       await ready();
       await box.fill(p.name);
       // Two pages can have a part with the same name.
-      const n = findPlaces(MENU_PAGES, p.name, !isMobile).findIndex(f => f.page[0] === key && f.place === p);
+      const n = findPlaces(MENU_PAGES, p.name, has).findIndex(f => f.page[0] === key && f.place === p);
       await list.getByRole('option').nth(n).click();
       if (sometimes.includes(`${key}: ${p.name}`)) {
         await expect(page.getByRole('heading', { level: 1 })).toHaveText(MENU_PAGES.find(m => m[0] === key)![1]);

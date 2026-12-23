@@ -863,11 +863,11 @@ test('filters, search and bulk delete', async ({ page }) => {
   await start(page);
   await restore(page, sample());
   await open(page, 'transactions');
-  await page.getByPlaceholder(/Search/).fill('Dinner');
+  await page.getByLabel('Search transactions').fill('Dinner');
   await expect(page.locator('.tx')).toHaveCount(1);
-  await page.getByPlaceholder(/Search/).fill('zzz');
+  await page.getByLabel('Search transactions').fill('zzz');
   await expect(page.locator('.tx')).toHaveCount(0);
-  await page.getByPlaceholder(/Search/).fill('Shop 1');
+  await page.getByLabel('Search transactions').fill('Shop 1');
   await page.getByRole('button', { name: 'Select', exact: true }).click();
   await page.getByRole('button', { name: /Select all/ }).click();
   const n = await page.locator('.tx').count();
@@ -958,9 +958,9 @@ test('transactions as a calendar: colours, a day, and adding to it', async ({ pa
     await page.screenshot({ path: `${process.env.SHOTS}/${test.info().project.name}-month.png`, fullPage: true });
 
   // The filters apply here too.
-  await page.getByPlaceholder(/Search/).fill('Sofa');
+  await page.getByLabel('Search transactions').fill('Sofa');
   await expect(day).toHaveAttribute('aria-label', /: 1 transaction$/);
-  await page.getByPlaceholder(/Search/).fill('');
+  await page.getByLabel('Search transactions').fill('');
 
   // With the keyboard, over the end of the month.
   await day.focus();

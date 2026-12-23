@@ -3,11 +3,18 @@
  * @module
  */
 import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { findPlaces, type Found, type MenuPage, type Place } from '../lib/places';
+import { findPlaces, type Found, type MenuPage, type Need, type Place } from '../lib/places';
+import { canUseFolder } from '../backup/folder';
+import { getData } from '../data/store';
 import { go, Icon } from './common';
 
 /** Where the side menu is there; the same width as in styles.css. */
 const WIDE = '(min-width: 821px)';
+/** What this device has, of what some parts of ExFin need. */
+export const has = (): Need[] => [
+  ...(matchMedia(WIDE).matches ? (['wide'] as Need[]) : []),
+  ...(canUseFolder() || getData().device.folder ? (['folder'] as Need[]) : []),
+];
 const nameOf = (e: Element) => (e.textContent ?? '').replace(/\s+/g, ' ').trim();
 /** Whatever has this name on the page now. A title comes before a button or a box with the same name. */
 function find(name: string): HTMLElement | undefined {
@@ -49,7 +56,7 @@ export function MenuSearch({ menu, children }: { menu: MenuPage[]; children: Rea
     [at, setAt] = useState(0),
     id = useId(),
     text = q.trim(),
-    found: (Found | null)[] = text ? [...findPlaces(menu, text, matchMedia(WIDE).matches), null] : [], // null: look among the transactions
+    found: (Found | null)[] = text ? [...findPlaces(menu, text, has()), null] : [], // null: look among the transactions
     here = Math.min(at, found.length - 1);
   const pick = (f: Found | null) => {
       setQ('');

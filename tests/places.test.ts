@@ -38,7 +38,9 @@ it('puts a page with that name first, and leaves out pages that are not in the m
       MENU.filter(m => m[0] !== 'rules'),
     ),
   ).toEqual([]);
+  // Safari and Firefox can't save to a folder.
+  expect(findPlaces(MENU, 'dropbox', ['wide'])).toEqual([]);
   // Phones have no button for adding several at once.
   expect(findPlaces(MENU, 'several')).toHaveLength(2);
-  expect(findPlaces(MENU, 'several', false)).toEqual([]);
+  expect(findPlaces(MENU, 'several', ['folder'])).toEqual([]);
 });
