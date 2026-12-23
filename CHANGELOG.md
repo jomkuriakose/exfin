@@ -6,12 +6,12 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 
 ## Not released yet
 
-### 16 December 2026
+Built, but switched off on the published site until R2 file storage is turned on. Receipts stay encrypted in the database until then.
 
 **Changed**
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
-### 23 December 2026
+## 23 December 2026: version 1.1.0
 
 **Added**
 - A new Home page: net worth, how much it changed since last month, and this month's income, spending and what is left are together at the top. Below are buttons to add an expense, income, shared bill or transfer straight away.
