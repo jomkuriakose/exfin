@@ -89,8 +89,11 @@ export function dialogOpened(close: (force: boolean) => boolean): {
 /** Goes to a page, after any dialog that is closing has taken its history entry away. */
 export function go(to: string, replace = false) {
   const move = () => {
-    if (replace) location.replace(`#/${to}`);
-    else location.hash = `/${to}`;
+    if (replace) return location.replace(`#/${to}`);
+    if (location.hash === `#/${to}`) return;
+    // Setting location.hash right after a step back sometimes replaces the page in Safari, and Back then skips it.
+    history.pushState(null, '', `#/${to}`);
+    dispatchEvent(new HashChangeEvent('hashchange'));
   };
   if (!entries.length && !own) return move();
   next = move;

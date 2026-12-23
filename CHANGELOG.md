@@ -36,6 +36,7 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 
 **Fixed**
 - Sync now on the Account page responds as soon as it is pressed.
+- On an iPhone, Back sometimes went one page too far after a form had opened another page, for example with Make a rule.
 
 ### 22 December 2026
 
