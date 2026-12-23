@@ -287,7 +287,7 @@ function NetworkCard() {
           : now === 'manual'
             ? 'Changes stay on this device until you press Sync now on the Account page. Google Drive backups follow their own schedule.'
             : on
-              ? 'Changes are sent within seconds, and changes from your other devices are fetched every minute while ExFin is open.'
+              ? 'Changes are sent within seconds, and changes from your other devices are fetched every minute while you use ExFin.'
               : 'You use ExFin without an account, so your data is only on this device.'}
       </p>
       {on && s.waiting > 0 && <p role="status">{count(s.waiting, 'change')} not sent yet.</p>}

@@ -1,5 +1,6 @@
 /**
- * Keeps this device in step with the account: after each change, on return to the app, and every minute.
+ * Keeps this device in step with the account: after each change, on return to the app, and every minute while it is in
+ * use. A window that is only left open asks less often.
  * @module
  */
 import { useSyncExternalStore } from 'react';
@@ -174,21 +175,47 @@ async function fetchFile(k: string) {
   }
 }
 lookElsewhere(fetchFile);
+const USES = ['pointerdown', 'keydown', 'wheel', 'touchmove'];
+/** Without a press or a key for this long, nobody is using the window. */
+const UNUSED = 3 * 60_000,
+  /** How often an unused window still asks for news. */
+  SELDOM = 5 * 60_000;
+/**
+ * Whether it is time to ask the server for news. Asked once a minute, while the window can be seen.
+ * @param used when someone last pressed something
+ * @param asked when the server was last asked
+ */
+export const timeToAsk = (now: number, used: number, asked: number) =>
+  now - used < UNUSED || now - asked > SELDOM - 5000; // timers are never exact
+
 /**
  * Starts syncing by itself, as far as the person wants that on this device.
  * @returns a function that stops it
  */
 export function startSync() {
-  let soon: ReturnType<typeof setTimeout>;
-  const now = () => void (network() === 'manual' ? stand().catch(() => {}) : syncNow()),
+  let soon: ReturnType<typeof setTimeout>,
+    used = Date.now(),
+    asked = 0;
+  const now = () => {
+      asked = Date.now();
+      void (network() === 'manual' ? stand().catch(() => {}) : syncNow());
+    },
     visible = () => document.visibilityState === 'visible' && now(),
+    // Back at a window that was left open: what is new should be there at once.
+    use = () => {
+      const t = Date.now(),
+        away = t - used >= UNUSED;
+      used = t;
+      if (away && t - asked > 60_000) visible();
+    },
     stop = subscribe(() => {
       clearTimeout(soon);
       soon = setTimeout(async () => {
         if ((await syncInfo().catch(() => null)) && (await pendingCount())) now();
       }, 1200);
     }),
-    every = setInterval(visible, 60_000);
+    every = setInterval(() => timeToAsk(Date.now(), used, asked) && visible(), 60_000);
+  for (const e of USES) addEventListener(e, use, { passive: true });
   addEventListener('online', now);
   // A notification that came while ExFin is on screen: show the change instead.
   navigator.serviceWorker?.addEventListener('message', visible);
@@ -198,6 +225,7 @@ export function startSync() {
     stop();
     clearTimeout(soon);
     clearInterval(every);
+    for (const e of USES) removeEventListener(e, use);
     removeEventListener('online', now);
     navigator.serviceWorker?.removeEventListener('message', visible);
     document.removeEventListener('visibilitychange', visible);

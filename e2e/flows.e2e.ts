@@ -259,7 +259,7 @@ const photo = (page: Page) =>
 const look = (page: Page, base64: string) =>
   page.evaluate(async b => {
     const img = new Image();
-    img.src = `data:image/jpeg;base64,${b}`;
+    img.src = `data:image/${b.startsWith('UklGR') ? 'webp' : 'jpeg'};base64,${b}`;
     await img.decode();
     const c = document.createElement('canvas');
     [c.width, c.height] = [img.width, img.height];
@@ -320,7 +320,9 @@ test('receipt: a photo is cropped, turned and made smaller', async ({ page }) =>
   await crop.getByRole('button', { name: 'Use this' }).click();
   await expect(crop).toBeHidden();
   await expect(d.getByRole('img', { name: 'Receipt' })).toBeVisible();
-  await expect(d.getByText(/^IMG 1\.jpg, \d+ KB$/)).toBeVisible();
+  // Safari's engine can't make WebP.
+  const end = test.info().project.name === 'iphone-webkit' ? 'jpg' : 'webp';
+  await expect(d.getByText(new RegExp(`^IMG 1\\.${end}, \\d+ KB$`))).toBeVisible();
   await saveTx(page);
 
   await open(page, 'transactions');
@@ -328,7 +330,7 @@ test('receipt: a photo is cropped, turned and made smaller', async ({ page }) =>
   await dlg(page).getByRole('button', { name: 'Show receipt' }).click();
   await expect(dlg(page).getByRole('img', { name: 'Receipt' })).toBeVisible();
   const f = await download(page, dlg(page).getByRole('button', { name: 'Download receipt' }));
-  expect(f.name).toBe('IMG 1.jpg');
+  expect(f.name).toBe(`IMG 1.${end}`);
   const p = await look(page, readFileSync(f.path).toString('base64'));
   // Turned: what was as wide as part of the left half is now the height. Only red is left.
   expect(p.w).toBe(1500);

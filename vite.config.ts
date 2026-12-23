@@ -13,7 +13,9 @@ const NOT_CACHED = ['_headers', '_routes.json', '404.html', '.DS_Store'];
  *  ignoreVary matters: hosts that send "Vary: Origin" would otherwise miss the cache for module scripts.
  *  While a release spreads over the host's servers, one may still send the page of the version before. Keeping that
  *  would make the update do nothing, so it is tried again, and otherwise left for the next visit.
- *  Files in assets/ have a name made from their contents, so those that the page has just loaded are not loaded again.
+ *  Files in assets/ have a name made from their contents. One that the version before had too is taken from its cache,
+ *  and one that the page has just loaded comes from the browser's. The server is asked about the icons and other small
+ *  files, but sends only those that have changed ('no-cache'). The page itself is always loaded anew ('reload').
  *  Emits sw.js with the list of files this build needs, so the installed app opens offline. */
 const serviceWorker = () => ({
   name: 'exfin-sw',
@@ -43,7 +45,10 @@ self.addEventListener('install', e => e.waitUntil((async () => {
   for (let left = 4; ; left--) {
     try {
       const c = await caches.open(CACHE);
-      await c.addAll(FILES.map(f => new Request(f, f.startsWith('assets/') ? {} : { cache: 'reload' })));
+      await Promise.all(FILES.map(async f => {
+        const asset = f.startsWith('assets/'), had = asset && await caches.match(f, { ignoreVary: true });
+        return had ? c.put(f, had) : c.add(new Request(f, asset ? {} : { cache: f === './' ? 'reload' : 'no-cache' }));
+      }));
       if ((await (await c.match('./')).text()).includes(FIRST)) return;
       throw new Error('The page is of another version.');
     } catch (e) {
@@ -96,6 +101,15 @@ export default defineConfig({
     __RELEASES__: JSON.stringify(releases(readFileSync('CHANGELOG.md', 'utf8'))),
   },
   base: './',
+  build: {
+    rolldownOptions: {
+      output: {
+        // React and Dexie change a few times a year, ExFin often. In a file of their own, they are not loaded again
+        // with every new version.
+        codeSplitting: { groups: [{ name: 'libraries', test: /node_modules/ }] },
+      },
+    },
+  },
   plugins: [react(), serviceWorker()],
   server: { port: 5199, strictPort: true },
   preview: {

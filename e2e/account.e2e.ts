@@ -107,6 +107,34 @@ test('login: two devices stay in step', async ({ page, browser }) => {
   await expect(other.getByText(/Up to date/)).toBeVisible();
   await other.context().close();
 });
+test('login: a window that is only left open asks for news less often', async ({ page }) => {
+  await firstDevice(page, someone());
+  await page.clock.install();
+  await page.reload();
+  await expect(page.getByText(/^Up to date/)).toBeVisible();
+  let asked = 0;
+  page.on('request', r => void (r.url().endsWith('/api/sync') && asked++));
+  const pass = async (minutes: number) => {
+    asked = 0;
+    for (let i = 0; i < minutes; i++) {
+      await page.clock.runFor(60_000);
+      await page.waitForTimeout(60); // the answer comes in real time
+    }
+    return asked;
+  };
+  await page.mouse.click(600, 5);
+  expect(await pass(2)).toBe(2); // in use
+  await pass(10);
+  const idle = await pass(30);
+  console.log(test.info().project.name, `${idle} requests in 30 minutes`);
+  expect(idle).toBeGreaterThanOrEqual(5);
+  expect(idle).toBeLessThanOrEqual(7);
+  // Someone is back: it asks at once.
+  await page.clock.runFor(61_000);
+  asked = 0;
+  await page.mouse.click(600, 5);
+  await expect.poll(() => asked).toBe(1);
+});
 test('login: works after the app is installed for offline use, and with app lock', async ({ page }) => {
   await start(page, 'GBP', SITE);
   await page.evaluate(() => navigator.serviceWorker.ready);

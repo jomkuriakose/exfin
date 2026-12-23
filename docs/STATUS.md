@@ -78,6 +78,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | Feature | Status |
 |---|---|
 | Works offline, installs on phones and computers, updates without losing data | Live |
+| Smaller updates, smaller photos of receipts, fewer requests from an unused window | Built, not published yet |
 | Choice to sync by itself, only when asked, or never | Live |
 | Basic or Everything; 16 designs; 348 colour combinations; light and dark | Live |
 | Search box in the menu for pages and their options | Live |

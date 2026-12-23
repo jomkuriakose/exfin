@@ -73,7 +73,7 @@ File names are inside `src/`.
 **Transactions** (`pages/transactions.tsx`, `ui/TxForm.tsx`)
 - Eight types: expense, income, refund, transfer, investment (buy, sell, dividend), shared bill, loan and settlement.
 - Tags, a split of one amount over several tags, a note, a link, a receipt, and a status: cleared, pending or reconciled.
-- Receipts: take a photo or choose one, or a PDF. Crop and turn a photo before it is saved. ExFin makes it smaller (at most 2,000 pixels, JPEG) and leaves out what the camera adds, such as the place and time. A receipt can be shown inside the form.
+- Receipts: take a photo or choose one, or a PDF. Crop and turn a photo before it is saved. ExFin makes it smaller (at most 2,000 pixels; WebP, or JPEG in Safari, which can't make WebP) and leaves out what the camera adds, such as the place and time. A receipt can be shown inside the form.
 - Transfers between currencies suggest the amount that arrives, from your exchange rate.
 - Tags are suggested from your rules, or from the last transaction with the same description.
 - Search by description, note, tag, person, account, group or amount. Filter by type, account, person, dates, status, tag, or untagged.
@@ -415,7 +415,7 @@ sequenceDiagram
   B->>B: Decrypt, check, keep the later change
 ```
 
-- Changes are sent about a second after you make them. Each device looks for new ones when it opens, when it comes back to the front or online, and every minute while it is in front.
+- Changes are sent about a second after you make them. Each device looks for new ones when it opens, when it comes back to the front or online, and every minute while someone uses it. A window that is only left open asks every 5 minutes, and at once when someone is back.
 - The server accepts a change only if it was based on the latest version. Otherwise the device gets that version back and decides.
 - If two devices change the same record, the later change wins. The times are inside the encrypted records, so the server cannot see or use them.
 - A record that is altered, swapped, rolled back or invented by the server is refused, and the device puts its own version back. A brand-new device cannot tell whether the server gives it an old copy.
@@ -550,7 +550,7 @@ This happens by itself the first time the new version opens. ExFin encrypts a co
 
 ### Offline use and updates
 
-The app comes in two files. `index` has what the first screen needs, and `screens` (`src/screens.ts`) has everything else. `ui/screens.ts` starts loading the second as soon as ExFin opens, all at once, so changing screens never waits and an update can't take away a screen that an open page still needs. Import a page or form only from `screens.ts` or another screen: one import of it in `App.tsx`, other than a type, moves it back into the first file.
+The app comes in three files. `libraries` has React and Dexie, which rarely change: a new version of ExFin takes this file over from the version before, so an update loads about half as much (`vite.config.ts`). `index` has what the first screen needs, and `screens` (`src/screens.ts`) has everything else. `ui/screens.ts` starts loading the second as soon as ExFin opens, all at once, so changing screens never waits and an update can't take away a screen that an open page still needs. Import a page or form only from `screens.ts` or another screen: one import of it in `App.tsx`, other than a type, moves it back into the first file.
 
 The build creates `sw.js`, which saves every app file on first visit. ExFin then opens without a connection. A new version waits until the person taps **Update**. ExFin looks for one when it opens and each time it comes back to the front. An iPhone can switch to a new version by itself before ExFin's page has started. So ExFin also compares the file it is running with the one saved for next time, and shows **Update** if they differ.
 

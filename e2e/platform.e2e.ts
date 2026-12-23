@@ -495,6 +495,14 @@ test('offers a new version and switches to it without losing data @alone', async
   await addAccount(page, 'Bank', '42');
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.waitForTimeout(500);
+  // A mark on the libraries that this version has. The new version should take them over, not load them again.
+  await page.evaluate(async () => {
+    const [name] = (await caches.keys()).filter(k => k.startsWith('exfin-')),
+      c = await caches.open(name),
+      lib = (await c.keys()).find(r => r.url.includes('/libraries-'))!,
+      had = (await c.match(lib))!;
+    await c.put(lib, new Response(await had.blob(), { headers: { 'Content-Type': 'text/javascript', Kept: 'yes' } }));
+  });
   try {
     writeFileSync(file, real.replace(/exfin-/, `exfin-${test.info().project.name}-${Date.now()}-`));
     await page.evaluate(async () => {
@@ -504,6 +512,14 @@ test('offers a new version and switches to it without losing data @alone', async
     await expect(page.getByText('A new version of ExFin is ready.')).toHaveCount(0);
     await open(page, 'accounts');
     await expect(page.locator('main')).toContainText('£42.00');
+    const kept = await page.evaluate(async () => {
+      const lib = document.querySelector<HTMLLinkElement>('link[href*="libraries-"]')!.href;
+      return [
+        (await caches.match(lib))!.headers.get('Kept'),
+        (await caches.keys()).filter(k => k.startsWith('exfin-')).length,
+      ];
+    });
+    expect(kept).toEqual(['yes', 1]); // and the earlier version's copy is gone
   } finally {
     writeFileSync(file, real);
   }

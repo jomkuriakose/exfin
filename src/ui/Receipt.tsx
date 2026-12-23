@@ -48,9 +48,13 @@ function draw(on: HTMLCanvasElement, img: ImageBitmap, turns: number, c: Crop, l
 async function save(img: ImageBitmap, turns: number, c: Crop, name: string): Promise<File> {
   const canvas = document.createElement('canvas');
   draw(canvas, img, turns, c, LONGEST);
-  const blob = await new Promise<Blob | null>(done => canvas.toBlob(done, 'image/jpeg', 0.8));
+  const as = (type: string, quality: number) => new Promise<Blob | null>(done => canvas.toBlob(done, type, quality));
+  // WebP is a good quarter smaller, and small print stays as readable. Safari can show it but not make it: it gives a PNG.
+  let blob = await as('image/webp', 0.75);
+  if (blob?.type !== 'image/webp') blob = await as('image/jpeg', 0.7);
   if (!blob) throw new Error('This photo could not be saved. Try a smaller one.');
-  return new File([blob], `${name.replace(/\.\w+$/, '') || 'receipt'}.jpg`, { type: 'image/jpeg' });
+  const end = blob.type === 'image/webp' ? 'webp' : 'jpg';
+  return new File([blob], `${name.replace(/\.\w+$/, '') || 'receipt'}.${end}`, { type: blob.type });
 }
 
 /** Shows a new photo with a frame around the part to keep. */
