@@ -80,12 +80,12 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | Works offline, installs on phones and computers, updates without losing data | Live |
 | Choice to sync by itself, only when asked, or never | Live |
 | Basic or Everything; 16 designs; 348 colour combinations; light and dark | Live |
-| Search box in the menu for pages and their options | Built, not published yet |
+| Search box in the menu for pages and their options | Live |
 | Button back to the top, Find with Ctrl and K, Help, About, "Your data" | Live |
 | Admin page: accounts, use, closing the server, limits on requests | Live |
 | Questions from an AI app (MCP), on your own computer | Built. Not tried inside a real AI app |
 | Hosting without Cloudflare, also with Docker | Built. The server is tested; Docker itself was not run |
-| Buy Me a Coffee link | Built, and hidden until there is a page for it |
+| Buy Me a Coffee link | Live on the About page since 23 December. Whether its page on Buy Me a Coffee can be seen still has to be checked |
 
 ## Offline and online
 
@@ -131,7 +131,7 @@ These work in tests, with stand-ins or simulators:
 **4. Needs a decision by the owner**
 
 - Receipts in R2: a payment method at Cloudflare. 10 GB a month are free
-- Buy Me a Coffee: make a page there, then store its name
+- Buy Me a Coffee: check that the link on the About page opens your own page
 
 **Left out:** Kubernetes, because Cloudflare already does that job. Bank connections, live share prices and live exchange rates need paid services. Sign-in by SMS costs money for every message.
 
