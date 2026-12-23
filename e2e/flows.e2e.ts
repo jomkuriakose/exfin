@@ -962,6 +962,11 @@ test('transactions as a calendar: colours, a day, and adding to it', async ({ pa
   await page.reload();
   await expect(main.locator('.heat')).toHaveCount(1);
   await expect(by).toHaveValue('count');
+  await open(page, 'home');
+  await open(page, 'transactions?view=calendar');
+  await expect(main.locator('.heat')).toHaveCount(1);
+  await expect(main.getByLabel('Only untagged')).toHaveCount(0); // the filters stay closed
+  await open(page, 'home');
   await open(page, 'transactions?q=Sofa');
   await expect(page.locator('.tx')).toHaveCount(1);
   await expect(main.locator('.heat')).toHaveCount(0);

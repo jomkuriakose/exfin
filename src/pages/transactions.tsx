@@ -48,7 +48,7 @@ export function Transactions() {
   const [view, setView] = useState<'list' | 'calendar'>(
     query.get('view') === 'calendar' || (!query.size && last === 'calendar') ? 'calendar' : 'list',
   );
-  const [filters, setFilters] = useState(query.size > 0),
+  const [filters, setFilters] = useState([...query.keys()].some(k => k !== 'view')),
     [sel, setSel] = useState<Set<ID> | null>(null),
     [bulkTags, setBulkTags] = useState<ID[]>([]),
     [confirm, setConfirm] = useState(false);
