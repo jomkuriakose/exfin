@@ -18,7 +18,7 @@ The features asked for on 22 December 2026, in the order they are being built. E
 | 12 | Help page on the site: how to use ExFin and how it is built | Done |
 | 13 | Faster first load: the first screen no longer waits for all the others | Done |
 | 14 | Phone notifications when a friend changes a shared bill | Done. A tap on a notification, real phones and Apple's service were not tested |
-| 15 | A logo that follows the theme, all 348 colour combinations of the book, and 15 more designs | Built, not published yet |
+| 15 | A logo that follows the theme, all 348 colour combinations of the book, and 15 more designs | Done. Not tried on real phones |
 | 16 | Questions about your money from an AI app (MCP): reads backups on your own computer | Built and tested with the official MCP client. Not tried in Claude or another AI app yet |
 
 ## Left out, and why

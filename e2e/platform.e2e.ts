@@ -223,6 +223,7 @@ test('colours: any combination of the book, found by name or number', async ({ p
 });
 for (let part = 0; part < 8; part++)
   test(`designs: each can be chosen and read, part ${part + 1} of 8`, async ({ page }) => {
+    test.setTimeout(90_000); // two designs, each on many pages: slow in Safari's engine on GitHub
     await start(page);
     await restore(page, sample(40));
     for (const design of DESIGNS.filter((_, i) => i % 8 === part)) {
