@@ -83,13 +83,13 @@ it('a full copy of the server, and everything ever sent to it, tells nothing', a
     'Zanzibar',
     '987654',
     'transactions',
-    'INR',
     'me@example.com',
-    'g1"',
     'Checking',
     ...words.split(' ').filter(w => w.length > 6),
   ])
     expect(plain, s).not.toContain(s);
+  // Too short to look for inside encrypted text, where any three letters turn up by chance.
+  for (const r of [/\bINR\b/, /\bg1"/]) expect(plain).not.toMatch(r);
   // What is for this device only is not sent at all.
   expect(count('records')).toBe(1 + 2 + 1 + 1 + 1);
 });
