@@ -6,13 +6,15 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 
 ## Not released yet
 
+**Changed** (built, but switched off on the published site until R2 file storage is turned on; receipts stay encrypted in the database until then)
+- Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
+
+## 23 December 2026: smaller and quieter
+
 **Changed**
 - Updates load about half as much: 149 KB instead of 277 KB. What did not change is taken over from the version before.
 - Photos of receipts take a quarter to a third less room (a fifth on an iPhone), and are as easy to read.
 - A window that is only left open asks the server for news every 5 minutes instead of every minute. It asks at once when you are back.
-
-**Changed** (built, but switched off on the published site until R2 file storage is turned on; receipts stay encrypted in the database until then)
-- Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
 ## 23 December 2026: search in the menu
 
