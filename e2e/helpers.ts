@@ -458,3 +458,16 @@ export async function noDrive(p: Page) {
   await expect(p.getByText('Google access was not granted.')).toBeVisible();
   await open(p, 'account');
 }
+/** Enters a day: typed where that works, otherwise chosen in ExFin's calendar, as on a phone. */
+export async function setDate(page: Page, box: Locator, day: string) {
+  if (await box.isEditable()) return box.fill(day);
+  await box.click();
+  const cal = page.getByRole('dialog', { name: 'Choose a day' }),
+    [y, m, d] = day.split('-').map(Number),
+    now = new Date((await box.inputValue()) || Date.now());
+  let months = (y - now.getUTCFullYear()) * 12 + m - 1 - now.getUTCMonth();
+  for (; months < 0; months++) await cal.getByRole('button', { name: 'Previous month' }).click();
+  for (; months > 0; months--) await cal.getByRole('button', { name: 'Next month' }).click();
+  await cal.getByText(String(d), { exact: true }).click();
+  await expect(box).toHaveValue(day);
+}

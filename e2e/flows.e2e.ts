@@ -12,6 +12,7 @@ import {
   restore,
   sample,
   saveTx,
+  setDate,
   start,
   test,
 } from './helpers';
@@ -348,6 +349,80 @@ test('receipt: deciding against it leaves the form as it was', async ({ page }) 
   await same();
   await saveTx(page);
 });
+test('tag split: room for every box, follows the total, lines can go', async ({ page }) => {
+  await start(page);
+  const d = await newTx(page);
+  await d.getByRole('button', { name: 'Split across several tags' }).click();
+  await d.getByLabel('Amount', { exact: true }).fill('50');
+  await expect(d.getByLabel('Tag 1 amount')).toHaveValue('50.00');
+  const box = async (l: string) => (await d.getByLabel(l, { exact: true }).boundingBox())!,
+    tag = await box('Tag 1'),
+    amount = await box('Tag 1 amount');
+  expect(tag.width).toBeGreaterThan(120);
+  expect(tag.x + tag.width).toBeLessThanOrEqual(amount.x);
+  for (const [i, name] of ['Food', 'Medicine'].entries()) {
+    await d.getByLabel(`Tag ${i + 1}`, { exact: true }).fill(name);
+    await d.getByLabel(`Tag ${i + 1}`, { exact: true }).press('Enter');
+    await expect(d.getByRole('button', { name: `Remove ${name}` })).toBeVisible();
+  }
+  await d.getByLabel('Tag 1 amount').fill('20');
+  await expect(d.getByLabel('Tag 2 amount')).toHaveValue('30.00');
+  await d.getByLabel('Amount', { exact: true }).fill('60');
+  await expect(d.getByLabel('Tag 2 amount')).toHaveValue('40.00');
+  await d.getByLabel('Tag 2 amount').fill('25');
+  await d.getByRole('button', { name: 'Add tag', exact: true }).click();
+  await expect(d.getByLabel('Tag 3 amount')).toHaveValue('15.00');
+  await d.getByRole('button', { name: 'Remove line 3' }).click();
+  await expect(d.getByText('£15.00 left')).toBeVisible();
+  await d.getByRole('button', { name: 'Remove line 1' }).click();
+  // One line is no split. Its tag is kept.
+  await expect(d.getByRole('button', { name: 'Split across several tags' })).toBeVisible();
+  await expect(d.getByRole('button', { name: 'Remove Medicine' })).toBeVisible();
+});
+test('calendar: takes ExFin’s colours, works with keys, and keeps the form open', async ({ page }) => {
+  await start(page);
+  await open(page, 'look');
+  await page.getByRole('radio', { name: 'Plum' }).click();
+  await open(page, 'home');
+  const d = await newTx(page),
+    date = d.getByLabel('Date'),
+    cal = page.getByRole('dialog', { name: 'Choose a day' });
+  await setDate(page, date, '2026-03-31');
+  const press = d.getByRole('button', { name: 'Calendar' });
+  await press.click();
+  const chosen = cal.locator('[aria-pressed=true]');
+  await expect(chosen).toHaveText('31');
+  await expect(chosen).toBeFocused();
+  // The chosen day has the colour of the main button.
+  const colour = (e: Element) => getComputedStyle(e).backgroundColor;
+  expect(await chosen.evaluate(colour)).toBe(await d.locator('button.primary').evaluate(colour));
+  await expect(cal).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('PageUp');
+  await expect(cal.locator('[tabindex="0"]')).toHaveText('28'); // no 31 February
+  await page.keyboard.press('ArrowRight');
+  await expect(cal.locator('[tabindex="0"]')).toHaveText('1');
+  await page.keyboard.press('Enter');
+  await expect(cal).toHaveCount(0);
+  await expect(date).toHaveValue('2026-03-01');
+  // Escape, the button and a press outside close only the calendar.
+  await press.click();
+  await expect(cal).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(cal).toHaveCount(0);
+  await press.click();
+  await expect(cal).toBeVisible();
+  await press.click();
+  await expect(cal).toHaveCount(0);
+  await press.click();
+  await d.getByRole('heading', { name: 'Add transaction' }).click();
+  await expect(cal).toHaveCount(0);
+  await expect(date).toHaveValue('2026-03-01');
+  await d.getByLabel('Repeat').selectOption('month');
+  await setDate(page, d.getByLabel('Until'), '2026-12-20');
+  await setDate(page, d.getByLabel('Until'), '2026-03-20');
+  await d.getByRole('button', { name: 'Calendar' }).last().click();
+  await expect(cal.getByRole('button', { name: 'Previous month' })).toBeDisabled(); // it can't end before it begins
+});
 test('tag split, repeat, receipt', async ({ page }) => {
   await start(page);
   await addAccount(page, 'Bank', '1000');
@@ -360,9 +435,16 @@ test('tag split, repeat, receipt', async ({ page }) => {
   await d.getByLabel('Tag 1 amount').fill('20');
   await d.getByLabel('Tag 2', { exact: true }).fill('Shopping');
   await d.getByLabel('Tag 2', { exact: true }).press('Enter');
+  // A line without an amount of its own gets the rest.
+  await expect(d.getByLabel('Tag 2 amount')).toHaveValue('10.00');
+  await d.getByLabel('Tag 2 amount').fill('15');
+  await expect(d.getByText('£5.00 too much')).toBeVisible();
   await d.getByRole('button', { name: 'Add transaction' }).click();
   await expect(d.getByRole('alert')).toContainText('must add up');
-  await d.getByLabel('Tag 2 amount').fill('10');
+  await d.getByLabel('Tag 2 amount').fill('');
+  await expect(d.getByLabel('Tag 2 amount')).toHaveValue('');
+  await d.getByLabel('Tag 2 amount').blur();
+  await expect(d.getByLabel('Tag 2 amount')).toHaveValue('10.00');
   await d.getByLabel('Repeat').selectOption('month');
   await d.getByRole('button', { name: 'More details' }).click();
   await d.getByLabel(CHOOSE).setInputFiles({ name: 'r.png', mimeType: 'image/png', buffer: Buffer.from('png') });
@@ -407,7 +489,7 @@ test('repeating: missed dates are added once, edit works', async ({ page }) => {
   const d = await newTx(page);
   await d.getByLabel('Amount').fill('5');
   await d.getByLabel('Description').fill('Gym');
-  await d.getByLabel('Date').fill(daysAgo(21));
+  await setDate(page, d.getByLabel('Date'), daysAgo(21));
   await d.getByLabel('Repeat').selectOption('week');
   await saveTx(page);
   await page.reload();

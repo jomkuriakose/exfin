@@ -2,6 +2,7 @@
  * Holdings, their value and how they are spread.
  * @module
  */
+import { DateBox } from '../ui/DateBox';
 import { useMemo, useState } from 'react';
 import { fmtDate, today } from '../lib/dates';
 import { drift, portfolio, valueOf } from '../lib/invest';
@@ -388,12 +389,7 @@ function HoldingForm({ h, onClose }: { h?: Holding; onClose: () => void }) {
             label="Bought on (optional)"
             hint="For the yearly return. Bought at different times? Use a day in between."
           >
-            <input
-              type="date"
-              max={today()}
-              value={f.bought ?? ''}
-              onChange={e => set({ ...f, bought: e.target.value })}
-            />
+            <DateBox optional max={today()} value={f.bought ?? ''} onChange={v => set({ ...f, bought: v })} />
           </Field>
         </div>
         {!h && !d.holdings.some(x => x.accountId === f.accountId) && (

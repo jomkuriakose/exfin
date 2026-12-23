@@ -2,6 +2,7 @@
  * All transactions, with search and filters.
  * @module
  */
+import { DateBox } from '../ui/DateBox';
 import { useMemo, useState } from 'react';
 import { type ID } from '../lib/types';
 import { fmt } from '../lib/money';
@@ -137,10 +138,10 @@ export function Transactions() {
               </select>
             </Field>
             <Field label="From">
-              <input type="date" value={from} onChange={e => setFrom(e.target.value)} />
+              <DateBox optional value={from} onChange={setFrom} />
             </Field>
             <Field label="To">
-              <input type="date" value={to} onChange={e => setTo(e.target.value)} />
+              <DateBox optional value={to} onChange={setTo} />
             </Field>
             <Field label="Status">
               <select value={status} onChange={e => setStatus(e.target.value)}>

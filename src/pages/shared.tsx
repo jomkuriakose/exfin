@@ -2,6 +2,7 @@
  * Shared bills, people and groups.
  * @module
  */
+import { DateBox } from '../ui/DateBox';
 import { useMemo, useState } from 'react';
 import { ME, type Group, type ID, type Person, type Trip } from '../lib/types';
 import { fmtDate, today } from '../lib/dates';
@@ -599,14 +600,10 @@ function GroupForm({ g, trip, onClose }: { g?: Group; trip?: boolean; onClose: (
           <>
             <div className="grid2">
               <Field label="From (optional)">
-                <input
-                  type="date"
-                  value={t.from ?? ''}
-                  onChange={e => setT({ ...t, from: e.target.value || undefined })}
-                />
+                <DateBox optional value={t.from ?? ''} onChange={v => setT({ ...t, from: v || undefined })} />
               </Field>
               <Field label="To (optional)" error={wrong ? 'It ends before it begins.' : undefined}>
-                <input type="date" value={t.to ?? ''} onChange={e => setT({ ...t, to: e.target.value || undefined })} />
+                <DateBox optional value={t.to ?? ''} onChange={v => setT({ ...t, to: v || undefined })} />
               </Field>
             </div>
             <Field label="Budget for all of you (optional)">

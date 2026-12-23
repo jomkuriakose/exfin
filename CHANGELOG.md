@@ -14,6 +14,11 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 **Changed**
 - The logo in the app and in the browser's tab takes your colours, and in dark its coin and slice change places. The icon on a home screen stays green.
 - Light or dark, and colours, moved from Settings to a page of their own, Appearance.
+- Dates open ExFin's own calendar, in your colours and design. In Chrome on a computer you can still type a date.
+- Splitting an amount across tags: a line without an amount gets what is left, and a line can be removed.
+
+**Fixed**
+- Split across several tags: the box for the tag was squeezed to almost nothing, and its list was cut off.
 
 Built, but switched off on the published site until R2 file storage is turned on. Receipts stay encrypted in the database until then.
 

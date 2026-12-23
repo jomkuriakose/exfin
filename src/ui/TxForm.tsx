@@ -5,6 +5,7 @@
 import { useId, useState } from 'react';
 import { canGst, goodGstin, RATES, taxIn, type Gst } from '../lib/gst';
 import { showsType } from '../lib/features';
+import { DateBox } from './DateBox';
 import { ReceiptField } from './Receipt';
 import { ME, type Freq, type ID, type Recurring, type Shared, type Tx, type TxStatus, type TxType } from '../lib/types';
 import { convert, CURRENCIES, fmt, rescale } from '../lib/money';
@@ -76,6 +77,18 @@ const splitOf = (s: Shared): SplitState => ({
   paid: s.payers,
 });
 
+/** One line of an amount divided over tags. `typed`: its amount was entered, not filled in by ExFin. */
+type TagLine = { tagId: ID; amount?: number; typed?: boolean };
+/** The first line without an amount of its own gets what the others leave over. */
+const fillRest = (lines: TagLine[], total: number) => {
+  const rest = lines.findIndex(t => !t.typed),
+    used = lines.reduce((a, t) => a + (t.typed ? (t.amount ?? 0) : 0), 0);
+  return lines.map(({ tagId, amount, typed }, i) => ({
+    tagId,
+    amount: typed ? (amount ?? 0) : i === rest ? Math.max(0, total - used) : 0,
+  }));
+};
+
 /** The form for one transaction, or for a repeating one. */
 export function TxForm({
   tx,
@@ -104,7 +117,7 @@ export function TxForm({
   const [description, setDescription] = useState(src?.description ?? '');
   const [date, setDate] = useState(tx?.date ?? recurring?.startDate ?? preset.date ?? today());
   const [tags, setTags] = useState<ID[]>(src?.tags ?? []);
-  const [tagSplits, setTagSplits] = useState(src?.tagSplits);
+  const [tagLines, setTagLines] = useState<TagLine[] | undefined>(src?.tagSplits?.map(t => ({ ...t, typed: true })));
   const [status, setStatus] = useState<TxStatus>(src?.status ?? 'cleared');
   const [memo, setMemo] = useState(src?.memo ?? ''),
     [url, setUrl] = useState(src?.url ?? '');
@@ -156,10 +169,18 @@ export function TxForm({
   useCurrencyChange(cur, (a, b) => {
     setAmount(v => rescale(v, a, b));
     setSplit(s => rescaleSplit(s, a, b));
-    setTagSplits(t => t?.map(x => ({ ...x, amount: rescale(x.amount, a, b) })));
+    setTagLines(t => t?.map(x => ({ ...x, amount: rescale(x.amount, a, b) })));
   });
   useCurrencyChange(toAccount?.currency ?? cur, (a, b) => setToAmount(v => rescale(v, a, b)));
   const tagged = type !== 'transfer' && !iou;
+  const tagSplits = tagLines && fillRest(tagLines, total),
+    restLine = tagLines?.findIndex(t => !t.typed) ?? -1;
+  const setLine = (i: number, c: Partial<TagLine>) =>
+    setTagLines(l => l?.map((x, k) => (k === i ? { ...x, ...c } : x)));
+  const stopSplit = (l: TagLine[]) => {
+    setTags([...new Set(l.map(t => t.tagId))].filter(Boolean));
+    setTagLines(undefined);
+  };
   const splitLeft = tagSplits ? total - tagSplits.reduce((a, t) => a + t.amount, 0) : 0;
 
   const errors = {
@@ -414,7 +435,7 @@ export function TxForm({
             )
           )}
           <Field label={recurring ? 'First date' : 'Date'} error={e('date')}>
-            <input type="date" value={date} onChange={x => setDate(x.target.value)} />
+            <DateBox value={date} onChange={setDate} />
           </Field>
           {cross && (
             <Field label={`Arrives as (${toAccount.currency})`}>
@@ -480,34 +501,45 @@ export function TxForm({
             <div className="field">
               <span>Split across tags</span>
               {tagSplits.map((t, i) => (
-                <div className="row" key={i}>
-                  <div className="grow">
-                    <TagPicker
-                      single
-                      label={`Tag ${i + 1}`}
-                      value={t.tagId ? [t.tagId] : []}
-                      onChange={v => setTagSplits(tagSplits.map((x, k) => (k === i ? { ...x, tagId: v[0] ?? '' } : x)))}
-                    />
-                  </div>
+                <div className="tagline" key={i}>
+                  <TagPicker
+                    single
+                    label={`Tag ${i + 1}`}
+                    value={t.tagId ? [t.tagId] : []}
+                    onChange={v => setLine(i, { tagId: v[0] ?? '' })}
+                  />
                   <Amount
                     aria-label={`Tag ${i + 1} amount`}
                     cur={cur}
-                    value={t.amount}
-                    onChange={v => setTagSplits(tagSplits.map((x, k) => (k === i ? { ...x, amount: v ?? 0 } : x)))}
+                    value={tagLines![i].typed ? tagLines![i].amount : i === restLine ? t.amount : undefined}
+                    placeholder="0"
+                    onChange={v => setLine(i, { amount: v, typed: true })}
+                    onBlur={() => tagLines![i].amount === undefined && setLine(i, { typed: false })}
                   />
+                  <button
+                    type="button"
+                    className="icon"
+                    aria-label={`Remove line ${i + 1}`}
+                    onClick={() => {
+                      const l = tagLines!.filter((_, k) => k !== i);
+                      if (l.length > 1) setTagLines(l);
+                      else stopSplit(l);
+                    }}
+                  >
+                    <Icon n="x" size={16} />
+                  </button>
                 </div>
               ))}
-              <div className="row">
-                <button
-                  type="button"
-                  onClick={() => setTagSplits([...tagSplits, { tagId: '', amount: Math.max(0, splitLeft) }])}
-                >
+              <div className="row wrap">
+                <button type="button" onClick={() => setTagLines([...tagLines!, { tagId: '' }])}>
                   Add tag
                 </button>
-                <button type="button" onClick={() => setTagSplits(undefined)}>
+                <button type="button" onClick={() => stopSplit(tagLines!)}>
                   Don’t split
                 </button>
-                {splitLeft !== 0 && <small>{fmt(splitLeft, cur)} left</small>}
+                {splitLeft !== 0 && (
+                  <small>{splitLeft > 0 ? `${fmt(splitLeft, cur)} left` : `${fmt(-splitLeft, cur)} too much`}</small>
+                )}
               </div>
               {e('tags') && (
                 <small className="err" role="alert">
@@ -522,10 +554,7 @@ export function TxForm({
                 type="button"
                 className="link"
                 onClick={() =>
-                  setTagSplits([
-                    { tagId: tags[0] ?? '', amount: total },
-                    { tagId: tags[1] ?? '', amount: 0 },
-                  ])
+                  setTagLines(Array.from({ length: Math.max(2, tags.length) }, (_, i) => ({ tagId: tags[i] ?? '' })))
                 }
               >
                 Split across several tags
@@ -546,7 +575,7 @@ export function TxForm({
             </Field>
             {freq && (
               <Field label="Until (optional)">
-                <input type="date" min={date} value={until} onChange={x => setUntil(x.target.value)} />
+                <DateBox optional min={date} value={until} onChange={setUntil} />
               </Field>
             )}
           </div>
@@ -793,12 +822,7 @@ export function BulkForm({ onClose }: { onClose: () => void }) {
               <option value="e">Expense</option>
               <option value="i">Income</option>
             </select>
-            <input
-              type="date"
-              aria-label={`Date ${i + 1}`}
-              value={r.date}
-              onChange={e => set(i, { date: e.target.value })}
-            />
+            <DateBox aria-label={`Date ${i + 1}`} value={r.date} onChange={v => set(i, { date: v })} />
             <TagPicker value={r.tags} onChange={tags => set(i, { tags })} label={`Tags ${i + 1}`} />
           </div>
         ))}
