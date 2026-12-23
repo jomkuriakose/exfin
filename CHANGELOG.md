@@ -6,17 +6,19 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 
 ## Not released yet
 
+Built, but switched off on the published site until R2 file storage is turned on. Receipts stay encrypted in the database until then.
+
+**Changed**
+- Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
+
+## 23 December 2026: activities and Help
+
 **Added**
 - Help, in the menu and on the first screen: how to do things, what ExFin can’t do, and how it is built, with a search.
 
 **Changed**
 - Trips are now called activities, because they can be anything you do together: a trip, a birthday, a course. Trips you already have stay as they are.
 - On phones, the list of transactions is called History instead of Activity.
-
-Built, but switched off on the published site until R2 file storage is turned on. Receipts stay encrypted in the database until then.
-
-**Changed**
-- Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
 ## 23 December 2026: version 1.1.0
 
