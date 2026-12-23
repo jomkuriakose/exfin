@@ -594,7 +594,7 @@ Open http://localhost:5199. To try the real build, including offline use, run `n
 npm run check
 ```
 
-This runs formatting, type checks and the 247 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
+This runs formatting, type checks and the 248 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
 
 On 23 December 2026 all 231 unit tests and 413 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
@@ -686,6 +686,12 @@ To use the admin page, store your Google address the same way. For more than one
    ```
 
 To tell people who runs the server, store a name and a way to reach you as `OPERATOR` in the same way. **Everyone can read it.**
+
+For reminders while ExFin is closed, publish the clock too, once. Put your own address in `wake/wrangler.toml` first. It is a separate small Worker on the free plan, and without it reminders appear when ExFin is opened.
+
+   ```bash
+   npx wrangler@4.173.1 deploy --config wake/wrangler.toml
+   ```
 
 ## Connect Google Drive
 

@@ -6,7 +6,7 @@ There are two sets:
 
 | Set | Folder | Tests | Time | What it does |
 |---|---|---|---|---|
-| **Unit tests** | `tests/` | 231 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
+| **Unit tests** | `tests/` | 248 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
 | **Browser tests** | `e2e/` | 413, plus 11 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
 
 ## Run them
@@ -107,7 +107,7 @@ npx playwright test account sharing --grep-invert @alone
 | `node.test.ts` | 6 | The server for hosting ExFin without Cloudflare |
 | `mcp.test.ts` | 11 | Questions from an AI app: right figures, what is never given out, old and new versions of MCP, wrong words, damaged files |
 | `photo.test.ts` | 4 | Receipt photos |
-| `looks.test.ts` | 8 | The book of colours, readable text in all 348 combinations, and the designs |
+| `looks.test.ts` | 9 | The book of colours, readable text in all 348 combinations, also on the calendar's colours, and the designs |
 
 Helpers: `helpers.ts` (sample records), `vault.ts` (a fresh encrypted database), `server.ts` (the real server code, a stand-in for Google, and as many devices as a test needs).
 

@@ -54,6 +54,7 @@ export async function turnOnNews() {
 /** The browser stops at once. The server finds out by itself the next time it sends one. */
 export async function stopNews() {
   await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription().then(s => s?.unsubscribe());
+  if ('caches' in globalThis) await caches.delete('wake');
 }
 /** Turns them off. */
 export async function turnOffNews() {
