@@ -703,6 +703,139 @@ test('FIRE: begins with the retirement plan, and both keep the same ages', async
   await open(page, 'fire');
   await expect(page.getByLabel('Stop working at age', { exact: true })).toHaveValue('61');
 });
+test('repeating costs: any interval, per month, year or another cycle', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Bank', '1000');
+  const add = async (name: string, amount: string, pick: (d: ReturnType<typeof dlg>) => Promise<unknown>) => {
+    const d = await newTx(page);
+    await d.getByLabel('Amount').fill(amount);
+    await d.getByLabel('Description').fill(name);
+    await pick(d);
+    await saveTx(page);
+  };
+  await add('Streaming', '10', d => d.getByLabel('Repeat').selectOption('month'));
+  await add('Insurance', '60', d => d.getByLabel('Repeat').selectOption({ label: 'Every 6 months' }));
+  await add('Contact lenses', '36.50', async d => {
+    await d.getByLabel('Repeat').selectOption('own');
+    await d.getByLabel('How many').fill('100');
+    await expect(d.getByText('A whole number from 1 to 99.')).toBeVisible();
+    await d.getByLabel('How many').fill('73');
+  });
+  await open(page, 'recurring');
+  const card = page.locator('.card', { hasText: 'What repeating payments cost' });
+  // 10 + 60/6 + 36.50 five times a year
+  await expect(card.locator('.hero')).toHaveText('£35.21');
+  await expect(card).toContainText('£422.50 a year');
+  await expect(card).toContainText('£106.50 paid');
+  await expect(card).toContainText('£36.50 every 73 days');
+  await card.getByLabel('Per').selectOption('year');
+  await expect(card.locator('.hero')).toHaveText('£422.50');
+  await card.getByLabel('Per').selectOption({ label: '3 months' });
+  await expect(card.locator('.hero')).toHaveText('£105.63');
+  if (process.env.SHOTS)
+    await page.screenshot({ path: `${process.env.SHOTS}/${test.info().project.name}-costs.png`, fullPage: true });
+  // The interval opens again as it was typed.
+  const row = page.locator('.card', { hasText: 'All repeating' }).getByRole('listitem').filter({ hasText: 'Contact' });
+  await expect(row).toContainText('Every 73 days, next');
+  await row.getByRole('button', { name: 'Edit' }).click();
+  await expect(dlg(page).getByLabel('How many')).toHaveValue('73');
+  await dlg(page).getByLabel('Days, weeks, months or years').selectOption('week');
+  await dlg(page).getByLabel('How many').fill('2');
+  await dlg(page).getByRole('button', { name: 'Save changes' }).click();
+  await expect(row).toContainText('Every 2 weeks, next');
+});
+test('targets: what to save and invest each month or year', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Bank', '1000');
+  await addAccount(page, 'Broker', '', { type: 'Investment' });
+  let d = await newTx(page);
+  await d.getByRole('button', { name: 'Income' }).click();
+  await d.getByLabel('Amount').fill('500');
+  await saveTx(page);
+  d = await newTx(page);
+  await d.getByLabel('Amount').fill('100');
+  await saveTx(page);
+  await open(page, 'budgets');
+  const add = async (fill: () => Promise<unknown>) => {
+    await page.getByRole('button', { name: 'Add target' }).click();
+    d = dlg(page);
+    await fill();
+    await d.getByRole('button', { name: 'Add target' }).click();
+    await expect(d).toBeHidden();
+  };
+  await add(() => d.getByLabel('Amount').fill('1000'));
+  const saving = page.locator('.card', { hasText: 'Saving targets' });
+  await expect(saving).toContainText('£400.00 saved');
+  await expect(saving).toContainText('£600.00 to go');
+  // The bar fills the card.
+
+  expect((await saving.locator('.meter').boundingBox())!.width).toBeGreaterThan(
+    (await saving.boundingBox())!.width - 80,
+  );
+  await add(async () => {
+    await d.getByRole('button', { name: 'Invest', exact: true }).click();
+    await expect(d.getByLabel('What counts')).toContainText('Money put into Broker');
+    await d.getByLabel('Amount').fill('1200');
+    await d.getByLabel(/^Every/).selectOption('year');
+  });
+  const invest = page.locator('.card', { hasText: 'Investment targets' });
+  await expect(invest).toContainText('£0.00 invested');
+  await expect(invest).toContainText('£1,200.00 to go');
+  // The same target twice is refused.
+  await page.getByRole('button', { name: 'Add target' }).click();
+  await dlg(page).getByLabel('Amount').fill('5');
+  await expect(dlg(page).getByText('There is already a target like this.')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Discard' }).click();
+  await expect(dlg(page)).toHaveCount(0);
+  // Moving money to the broker is saved and invested.
+  d = await newTx(page, 'Transfer');
+  await d.getByLabel('Amount').fill('300');
+  await d.getByLabel(/^From/).selectOption({ label: 'Bank (GBP)' });
+  await d.getByLabel(/^To/).selectOption({ label: 'Broker (GBP)' });
+  await saveTx(page);
+  await open(page, 'budgets');
+  await expect(invest).toContainText('£300.00 invested');
+  await expect(saving).toContainText('£400.00 saved');
+  if (process.env.SHOTS)
+    await page.screenshot({ path: `${process.env.SHOTS}/${test.info().project.name}-targets.png`, fullPage: true });
+  await saving.getByRole('button').click();
+  await dlg(page).getByLabel('Amount').fill('350');
+  await dlg(page).getByRole('button', { name: 'Save target' }).click();
+  await expect(saving).toContainText('Reached');
+  await open(page, 'home');
+  await expect(page.locator('main')).toContainText('£900.00 to go this year');
+  // FIRE can set the monthly one.
+  await open(page, 'fire');
+  await page.getByLabel('Year of birth', { exact: true }).fill(String(new Date().getFullYear() - 30));
+  await page.getByLabel('Pay each month, after tax').fill('5000');
+  await page.getByLabel('Spending each month now').fill('3000');
+  await page.getByRole('button', { name: 'Update my monthly saving target' }).click();
+  await expect(page.getByText('Target saved. Budgets shows')).toBeVisible();
+  await open(page, 'budgets');
+  await expect(saving.getByRole('button')).toHaveCount(1);
+  await expect(saving).not.toContainText('Reached£');
+  await expect(saving).toContainText('to go');
+});
+test('a button leads back to the top of a long page', async ({ page }) => {
+  await start(page);
+  await restore(page, sample());
+  await open(page, 'transactions');
+  const up = page.getByRole('button', { name: 'Back to top' });
+  await expect(up).toHaveCount(0);
+  await page.evaluate(() => scrollTo(0, innerHeight * 2));
+  await expect(up).toBeInViewport({ ratio: 1 });
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${test.info().project.name}-top.png` });
+  await up.click();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  await expect(up).toHaveCount(0);
+  // The keyboard goes on from the top too.
+  expect(await page.evaluate(() => document.activeElement?.id)).toBe('main');
+  await page.evaluate(() => scrollTo(0, innerHeight * 2));
+  await expect(up).toBeVisible();
+  await open(page, 'home'); // another page starts at its top
+  await expect(up).toHaveCount(0);
+});
 test('filters, search and bulk delete', async ({ page }) => {
   await start(page);
   await restore(page, sample());

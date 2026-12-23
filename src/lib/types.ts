@@ -126,18 +126,25 @@ export interface Tag {
 }
 /** The length of a budget. */
 export type Period = 'week' | 'month' | 'year';
-/** A limit on spending, or a goal for income. */
+/** What a budget is about: a limit on spending, or a target for income, for what is kept or for what is invested. */
+export type BudgetKind = 'expense' | 'income' | 'saving' | 'invest';
+/** A limit or a target for each period. */
 export interface Budget {
   id: ID;
-  kind: 'expense' | 'income';
+  kind: BudgetKind;
+  /** Spending and income only. Without it, all. */
   tagId?: ID;
+  /** Saving and investing only: counts the money put into this account. Without it, all. */
+  accountId?: ID;
   period: Period;
   amount: number;
   rollover: boolean;
   startDate: string;
 }
-/** How often something repeats. */
-export type Freq = 'day' | 'week' | '2week' | 'month' | '3month' | 'year';
+/** What a repeat interval is counted in. */
+export type FreqUnit = 'day' | 'week' | 'month' | 'year';
+/** How often something repeats: a unit, or 2 to 99 of them such as `6month`. */
+export type Freq = FreqUnit | `${number}${FreqUnit}`;
 /** A repeating transaction. `doneThrough` is the last day that was added or skipped. */
 export interface Recurring {
   id: ID;

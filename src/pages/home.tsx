@@ -7,7 +7,7 @@ import type { TxType } from '../lib/types';
 import { showsAll } from '../lib/features';
 import { fmt } from '../lib/money';
 import { balances, inRange, missingRates, netWorth, personBalances, sumLines, tagPath, toBase } from '../lib/ledger';
-import { alerts, breakdown, budgetStatus, nextDate, worthHistory } from '../lib/planning';
+import { alerts, breakdown, budgetName, budgetStatus, isTarget, nextDate, worthHistory } from '../lib/planning';
 import { addDays, fmtDate, periodRange, today } from '../lib/dates';
 import { Card, Empty, go, Icon, Money, Page, useData } from '../ui/common';
 import { Bars, LineChart, Meter } from '../ui/charts';
@@ -201,7 +201,7 @@ export function Home() {
             <Empty text="No spending recorded this month." />
           )}
         </Card>
-        {d.budgets.length > 0 && (
+        {d.budgets.some(b => b.kind !== 'income') && (
           <Card
             title="Budgets"
             aside={
@@ -211,18 +211,28 @@ export function Home() {
             }
           >
             {d.budgets
-              .filter(b => b.kind === 'expense')
-              .slice(0, 5)
+              .filter(b => b.kind !== 'income')
+              .sort((a, b) => Number(isTarget(b)) - Number(isTarget(a))) // the few targets first
+              .slice(0, 6)
               .map(b => {
                 const st = budgetStatus(b, d),
-                  name = b.tagId ? tagPath(d.tags, b.tagId) : 'All spending';
+                  name = budgetName(b, d),
+                  goal = isTarget(b);
                 return (
                   <div key={b.id} className="budget-mini">
                     <div className="row">
                       <span className="grow">{name}</span>
-                      <small>{st.left >= 0 ? `${fmt(st.left, cur)} left` : `${fmt(-st.left, cur)} over`}</small>
+                      <small>
+                        {goal
+                          ? st.left <= 0
+                            ? 'Reached'
+                            : `${fmt(st.left, cur)} to go this ${b.period}`
+                          : st.left >= 0
+                            ? `${fmt(st.left, cur)} left`
+                            : `${fmt(-st.left, cur)} over`}
+                      </small>
                     </div>
-                    <Meter pct={st.pct} label={`${name}: ${fmt(st.used, cur)} of ${fmt(st.limit, cur)}`} />
+                    <Meter goal={goal} pct={st.pct} label={`${name}: ${fmt(st.used, cur)} of ${fmt(st.limit, cur)}`} />
                   </div>
                 );
               })}

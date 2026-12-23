@@ -3,14 +3,16 @@
  * @module
  */
 import type { Budget, Data, Holding, ID, Plan, Recurring, Tx } from './types';
-import { addDays, daysBetween, iso, occurrences, parse, periodRange, today, type Range } from './dates';
+import { addDays, daysBetween, iso, longestGap, occurrences, parse, periodRange, today, type Range } from './dates';
 import {
   accountDelta,
   balances,
   inRange,
+  invested,
   isLiquid,
   lines,
   netWorth,
+  saved,
   subtree,
   sumLines,
   tagPath,
@@ -34,29 +36,87 @@ export interface BudgetStatus {
   left: number;
   pct: number;
 }
+/** Whether this is a target for saving or investing, not a budget. */
+export const isTarget = (b: Budget) => b.kind === 'saving' || b.kind === 'invest';
+/** What a budget or target is for, such as "Food / Lunch" or "All saving". */
+export function budgetName(b: Budget, d: Data): string {
+  if (b.tagId) return tagPath(d.tags, b.tagId);
+  if (b.accountId) return d.accounts.find(a => a.id === b.accountId)?.name ?? 'Deleted account';
+  return { expense: 'All spending', income: 'All income', saving: 'All saving', invest: 'All investments' }[b.kind];
+}
+/** The spending, income, saving or investing that a budget counts in a period. */
+export function budgetUsed(b: Budget, d: Data, r: Range): number {
+  if (b.kind === 'saving') return saved(d, r, b.accountId);
+  if (b.kind === 'invest') return invested(d, r, b.accountId);
+  return sumLines(
+    d.transactions.filter(t => inRange(t, r)),
+    b.kind,
+    d.settings,
+    budgetMatcher(b, d),
+  );
+}
 /** How a budget stands in the period that holds `date`. */
 export function budgetStatus(b: Budget, d: Data, date = today()): BudgetStatus {
-  const match = budgetMatcher(b, d),
-    s = d.settings;
-  const usedIn = (r: Range) =>
-    sumLines(
-      d.transactions.filter(t => inRange(t, r)),
-      b.kind,
-      s,
-      match,
-    );
-  const range = periodRange(b.period, date, s);
+  const s = d.settings,
+    range = periodRange(b.period, date, s);
   let carry = 0;
   if (b.rollover) {
     let r = periodRange(b.period, b.startDate, s);
     for (let i = 0; r.from < range.from && i < 600; i++) {
-      carry += b.amount - usedIn(r);
+      carry += b.amount - budgetUsed(b, d, r);
       r = periodRange(b.period, addDays(r.to, 1), s);
     }
   }
-  const used = usedIn(range),
-    limit = b.amount + carry;
-  return { range, used, carry, limit, left: limit - used, pct: limit > 0 ? used / limit : used > 0 ? Infinity : 0 };
+  const used = budgetUsed(b, d, range),
+    limit = b.amount + carry,
+    pct = limit > 0 ? used / limit : isTarget(b) ? 1 : used > 0 ? Infinity : 0;
+  return { range, used, carry, limit, left: limit - used, pct };
+}
+/** How the way to a target looks. */
+export interface Pace {
+  /** Still to go, and how much of it each remaining month of a yearly target, this one included. Not in the last month. */
+  left: number;
+  aMonth?: number;
+  /** Days left in the period, today included. 0 when it is over. */
+  days: number;
+  /** In how many of the last full periods, 6 at most, the target was reached. Without what was carried over. */
+  reached: number;
+  of: number;
+}
+/** The way to a saving or investing target. */
+export function pace(b: Budget, d: Data, date = today(), now = today()): Pace {
+  const st = budgetStatus(b, d, date),
+    left = Math.max(0, st.left),
+    days = now > st.range.to ? 0 : daysBetween(now < st.range.from ? st.range.from : now, st.range.to) + 1,
+    months = 12 - (now.slice(0, 4) === st.range.from.slice(0, 4) ? Number(now.slice(5, 7)) - 1 : 0),
+    first = d.transactions.reduce((a, t) => (t.date < a ? t.date : a), '9999');
+  let reached = 0,
+    of = 0;
+  for (let k = 1; k <= 6; k++) {
+    const r = periodRange(b.period, date, d.settings, -k);
+    if (r.to < first || r.to >= now) continue;
+    of++;
+    if (budgetUsed(b, d, r) >= b.amount) reached++;
+  }
+  return {
+    left,
+    aMonth: b.period === 'year' && days && left && months > 1 ? Math.ceil(left / months) : undefined,
+    days,
+    reached,
+    of,
+  };
+}
+/** What the targets ask to put aside in a month. What is invested or put into an account was also kept, so it counts once. */
+export function toSetAside(d: Data): number {
+  const sum = (list: Budget[]) => list.reduce((a, b) => a + monthly(b), 0),
+    parts = (kind: Budget['kind']) => {
+      const all = d.budgets.filter(b => b.kind === kind),
+        one = all.filter(b => b.accountId);
+      return [sum(all.filter(b => !b.accountId)), sum(one)];
+    },
+    [keep, into] = parts('saving'),
+    [invest, some] = parts('invest');
+  return Math.max(keep, into + Math.max(invest, some));
 }
 /** Budgets not already covered by a wider budget, so totals do not count the same money twice. */
 export function topBudgets(d: Data, kind: 'expense' | 'income') {
@@ -100,7 +160,8 @@ export const dueDates = (r: Recurring, to = today()) =>
 /** The next day a repeating transaction is due. Undefined when it has ended. */
 export const nextDate = (r: Recurring) => {
   const from = r.doneThrough ? addDays(r.doneThrough, 1) : r.startDate;
-  return occurrences(r, from, addDays(from, 800))[0];
+  const at = from > r.startDate ? from : r.startDate;
+  return occurrences(r, from, addDays(at, longestGap(r.freq) + 1))[0];
 };
 /** The transaction for one due day. Its ID follows from the day, so it can't be added twice. */
 export const recurringTx = (r: Recurring, date: string): Tx => ({

@@ -173,6 +173,8 @@ test('friends: invite, accept, both edit, conflict, delete and bring back', asyn
   // Deleted by one, brought back by the other.
   await ann.getByRole('button', { name: /Taxi/ }).click();
   await dlg(ann).getByRole('button', { name: 'Delete' }).click();
+  await expect(dlg(ann)).toBeHidden();
+  await ann.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
   await sync(ann);
   await sync(bob);
   await open(bob, 'shared');

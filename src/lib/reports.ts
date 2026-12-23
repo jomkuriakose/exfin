@@ -2,10 +2,10 @@
  * More about where the money goes: how much is kept, how long it would last, what comes back every month.
  * @module
  */
-import { addDays, daysBetween, today } from './dates';
-import { balances, isLiquid, sumLines, toBase } from './ledger';
-import { monthlyTrend } from './planning';
-import type { Data, Freq, Tx } from './types';
+import { addDays, addMonths, daysBetween, periodRange, perYear, today, type PeriodPrefs, type Range } from './dates';
+import { balances, inRange, isLiquid, sumLines, toBase } from './ledger';
+import { dueDates, monthlyTrend, nextDate, recurringTx } from './planning';
+import type { Data, Freq, Recurring, Tx } from './types';
 
 /** Average income and spending of a month, from the last full months in which there was anything. */
 export function usualMonth(d: Data, now = today()): { income: number; expense: number; months: number } {
@@ -104,4 +104,49 @@ export function topPlaces(txs: Tx[], d: Data, n = 6): { name: string; amount: nu
     .filter(x => x.amount > 0)
     .sort((a, b) => b.amount - a.amount)
     .slice(0, n);
+}
+
+/* ---------- Costs that repeat ---------- */
+/** The cycles to add costs up for. Each is also a {@link Freq}. */
+export const CYCLES = ['week', '2week', 'month', '3month', '6month', 'year'] as const;
+/** One of {@link CYCLES}. */
+export type Cycle = (typeof CYCLES)[number];
+/** A yearly amount as an amount for one cycle, on average. */
+export const perCycle = (yearly: number, c: Cycle) => Math.round(yearly / perYear(c));
+/** One repeating cost. */
+export interface Repeating {
+  r: Recurring;
+  /** My own part of it each time, in the main currency. */
+  once: number;
+  /** The same for a cycle, on average. */
+  amount: number;
+}
+/** The days a cycle has around a day: this week, this month, this quarter, this half or this year. */
+export function cycleRange(c: Cycle, date: string, p: PeriodPrefs): Range {
+  if (c === 'week' || c === 'month' || c === 'year') return periodRange(c, date, p);
+  if (c === '2week')
+    return { from: periodRange('week', date, p).from, to: addDays(periodRange('week', date, p).to, 7) };
+  const n = c === '3month' ? 3 : 6,
+    m = Number(date.slice(5, 7)) - 1,
+    from = `${date.slice(0, 5)}${String(m - (m % n) + 1).padStart(2, '0')}-01`;
+  return { from, to: addDays(addMonths(from, n), -1) };
+}
+/**
+ * What repeating payments cost, spread evenly over a cycle, and how much of it is paid in the current one. Payments
+ * that have ended are left out. Of shared bills only my own part counts.
+ */
+export function repeatingCosts(d: Data, cycle: Cycle, now = today()) {
+  const range = cycleRange(cycle, now, d.settings),
+    cost = (t: Tx) => sumLines([t], 'expense', d.settings),
+    items: Repeating[] = [];
+  let due = 0;
+  for (const r of d.recurring) {
+    const once = cost(recurringTx(r, r.startDate));
+    if (once <= 0) continue;
+    due += once * dueDates(r, range.to).filter(x => x >= range.from).length;
+    if (nextDate(r)) items.push({ r, once, amount: perCycle(once * perYear(r.freq), cycle) });
+  }
+  const paid = d.transactions.filter(t => t.recurringId && inRange(t, range)).reduce((a, t) => a + cost(t), 0);
+  items.sort((a, b) => b.amount - a.amount);
+  return { range, items, total: items.reduce((a, x) => a + x.amount, 0), paid, due };
 }

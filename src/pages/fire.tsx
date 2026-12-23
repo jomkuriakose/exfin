@@ -12,7 +12,8 @@ import { valueOf } from '../lib/invest';
 import { Amount, Card, count, fail, Field, Icon, Page, Seg, toast, useData } from '../ui/common';
 import { LineChart, Meter } from '../ui/charts';
 import { Num } from '../ui/SplitEditor';
-import { update } from '../data/store';
+import { put, uid, update } from '../data/store';
+import { today } from '../lib/dates';
 
 const NAMES: Record<Asset, string> = { shares: 'Shares', bonds: 'Bonds and deposits', gold: 'Gold', cash: 'Cash' };
 const ABOUT: Record<Asset, string> = {
@@ -39,6 +40,13 @@ export function FirePage() {
   const later = useDeferredValue(p),
     full = useMemo(() => complete(later, year), [later]),
     r = useMemo(() => full && fire(full, full.savings ?? have, year), [full, have]);
+  // The same target the Budgets page would make.
+  const target = d.budgets.find(b => b.kind === 'saving' && b.period === 'month' && !b.accountId),
+    aim = (amount: number) =>
+      put('budgets', {
+        ...(target ?? { id: uid(), kind: 'saving', period: 'month', rollover: false, startDate: today() }),
+        amount,
+      }).then(() => toast('Target saved. Budgets shows how far you are each month.'), fail);
   const m = (v: number) => about(v, cur),
     ready = !!complete(p, year);
   return (
@@ -67,6 +75,11 @@ export function FirePage() {
                     ? 'What you have is enough already, if you leave it to grow.'
                     : `${full.pay > 0 ? `That is ${Math.round((r.monthly / full.pay) * 100)}% of your pay. ` : ''}Raise it whenever your pay goes up.`}
                 </p>
+                {r.monthly > 0 && (
+                  <button onClick={() => void aim(r.monthly)}>
+                    {target ? 'Update my monthly saving target' : 'Make it my monthly saving target'}
+                  </button>
+                )}
                 {r.monthly > Math.max(0, r.free) && (
                   <div className="note">
                     <p role="status">
@@ -95,7 +108,8 @@ export function FirePage() {
           <Card title="Enough to stop">
             <p className="hero">{m(r.enough)}</p>
             <Meter
-              pct={r.enough > 0 ? Math.max(0, Math.min(0.89, r.start / r.enough)) : 0.89}
+              goal
+              pct={r.enough > 0 ? r.start / r.enough : 1}
               label={`${Math.floor(r.enough > 0 ? Math.max(0, r.start / r.enough) * 100 : 100)}% saved`}
             />
             <small>

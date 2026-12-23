@@ -22,8 +22,8 @@ import {
   tagPath,
 } from '../src/lib/ledger';
 import { digits } from '../src/lib/money';
-import { breakdown, budgetStatus, forecast, nextDate } from '../src/lib/planning';
-import { regularPayments, safety, topPlaces, usualMonth } from '../src/lib/reports';
+import { breakdown, budgetName, budgetStatus, forecast, nextDate } from '../src/lib/planning';
+import { regularPayments, repeatingCosts, safety, topPlaces, usualMonth } from '../src/lib/reports';
 import { ME, type Data, type ID, type Tx } from '../src/lib/types';
 import { Problem, type Opened } from './open';
 
@@ -228,7 +228,7 @@ export function budgets(d: Data, now = today()) {
     budgets: d.budgets.map(b => {
       const s = budgetStatus(b, d, now);
       return {
-        for: b.tagId ? tagPath(d.tags, b.tagId) : b.kind === 'income' ? 'All income' : 'All spending',
+        for: budgetName(b, d),
         kind: b.kind,
         period: b.period,
         from: s.range.from,
@@ -283,6 +283,10 @@ export function upcoming(d: Data, days = 30, now = today()) {
       every: r.freq,
       next: nextDate(r),
     })),
+    repeating_costs: {
+      a_month: money(repeatingCosts(d, 'month', now).total, cur),
+      a_year: money(repeatingCosts(d, 'year', now).total, cur),
+    },
     seem_to_repeat: regularPayments(d, now).map(r => ({
       what: r.name,
       every: r.every,
@@ -422,8 +426,12 @@ export function build(read: () => Promise<Opened>, version: string) {
     }),
     (d, q) => report(d, q),
   );
-  tool('budgets', 'Budgets', 'Every budget with what is used and left in the current period.', z.object({}), d =>
-    budgets(d),
+  tool(
+    'budgets',
+    'Budgets',
+    'Every budget, and every target for income, saving and investing, with what is used or reached and left in the current period.',
+    z.object({}),
+    d => budgets(d),
   );
   tool('shared_bills', 'Shared bills', 'Who owes whom, and the groups and activities.', z.object({}), d => shared(d));
   tool(

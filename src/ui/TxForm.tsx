@@ -9,7 +9,8 @@ import { DateBox } from './DateBox';
 import { ReceiptField } from './Receipt';
 import { ME, type Freq, type ID, type Recurring, type Shared, type Tx, type TxStatus, type TxType } from '../lib/types';
 import { convert, CURRENCIES, fmt, rescale } from '../lib/money';
-import { FREQ_LABEL, today } from '../lib/dates';
+import { today } from '../lib/dates';
+import { HowOften } from './HowOften';
 import { applyRules } from '../lib/rules';
 import { receipt } from '../data/actions';
 import { billOut, idOut } from '../lib/sharing';
@@ -563,16 +564,7 @@ export function TxForm({
           ))}
         {!tx && (
           <div className="grid2">
-            <Field label="Repeat">
-              <select value={freq} onChange={x => setFreq(x.target.value as Freq)}>
-                {!recurring && <option value="">Never</option>}
-                {Object.entries(FREQ_LABEL).map(([k, l]) => (
-                  <option key={k} value={k}>
-                    {l}
-                  </option>
-                ))}
-              </select>
-            </Field>
+            <HowOften value={freq} never={!recurring} onChange={setFreq} />
             {freq && (
               <Field label="Until (optional)">
                 <DateBox optional min={date} value={until} onChange={setUntil} />

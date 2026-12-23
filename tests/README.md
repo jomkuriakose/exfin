@@ -6,8 +6,8 @@ There are two sets:
 
 | Set | Folder | Tests | Time | What it does |
 |---|---|---|---|---|
-| **Unit tests** | `tests/` | 225 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
-| **Browser tests** | `e2e/` | 401, plus 11 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
+| **Unit tests** | `tests/` | 230 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
+| **Browser tests** | `e2e/` | 413, plus 11 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
 
 ## Run them
 
@@ -98,6 +98,7 @@ npx playwright test account sharing --grep-invert @alone
 | `review.test.ts` | 12 | Flaws found in the [security review](../docs/SECURITY-AND-STRUCTURE-REVIEW.md), by their number there |
 | `admin.test.ts` | 9 | Sign-in history, limits on requests, closing the server, pausing an account, and that the figures name nobody |
 | `planning.test.ts` | 16 | Insights, financial independence, investment returns and mix, GST |
+| `targets.test.ts` | 5 | Any repeat interval, what repeating payments cost, and targets for saving and investing, without counting money twice |
 | `help.test.ts` | 3 | Every button and page the Help page names exists; its links and search |
 | `push.test.ts` | 9 | Notifications: who gets one and who doesn't, that they say nothing, and that a stolen database can't send any |
 | `trip.test.ts` | 5 | Dates and budgets of activities, and the copies as PDF and web page |
@@ -129,8 +130,8 @@ Last full run: 23 December 2026, on version 1.1.0 with everything in the [change
 
 | Where | Passed | Skipped | Failed |
 |---|---|---|---|
-| Unit tests | 225 | 0 | 0 |
-| Chrome at desktop, Android and iPhone size, and Safari's engine | 401 | 11 | 0 |
+| Unit tests | 230 | 0 | 0 |
+| Chrome at desktop, Android and iPhone size, and Safari's engine | 413 | 11 | 0 |
 | Android 16 emulator, real Chrome 134 | 65 | 9 | 0 |
 | iPhone 17 simulator (iOS 27.3), real Safari | 70 | 5 | 0 |
 

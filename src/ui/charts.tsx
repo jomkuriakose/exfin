@@ -72,6 +72,8 @@ export function LineChart({
     y = (v: number) => T + ((b - v) * (height - T - B)) / (b - a);
   const path = (v: number[]) => v.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p).toFixed(1)}`).join('');
   const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor((w - L) / 76))));
+  // Near the right edge a label ends at its point and is not centred on it, so it needs more room.
+  const fits = (i: number, l: string) => i === 0 || x(i) <= w - 40 || x(i) - x(i - every) > l.length * 10 + 6;
   const at = (cx: number) =>
     setHi(Math.max(0, Math.min(n - 1, Math.round((cx - L) / ((w - L - R) / Math.max(1, n - 1))))));
   return (
@@ -103,7 +105,8 @@ export function LineChart({
           ))}
           {labels.map(
             (l, i) =>
-              i % every === 0 && (
+              i % every === 0 &&
+              fits(i, l) && (
                 <text key={i} x={x(i)} y={height - 6} textAnchor={i === 0 ? 'start' : x(i) > w - 40 ? 'end' : 'middle'}>
                   {l}
                 </text>
@@ -342,12 +345,12 @@ export function Bars({
   );
 }
 /**
- * A bar that fills up, such as for a budget.
+ * A bar that fills up, such as for a budget. With `goal`, full is good, so there are no warning colours.
  * @param pct 1 is full; more is over
  */
-export function Meter({ pct, label }: { pct: number; label: string }) {
+export function Meter({ pct, label, goal }: { pct: number; label: string; goal?: boolean }) {
   return (
-    <div className={`meter ${pct > 1 ? 'over' : pct >= 0.9 ? 'near' : ''}`} role="img" aria-label={label}>
+    <div className={`meter ${goal ? '' : pct > 1 ? 'over' : pct >= 0.9 ? 'near' : ''}`} role="img" aria-label={label}>
       <i style={{ width: `${Math.max(0, Math.min(1, pct)) * 100}%` }} />
     </div>
   );

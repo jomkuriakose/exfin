@@ -315,6 +315,18 @@ input.big {
 .grid3 {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
 }
+/* Labels, boxes and hints line up across a row, also when one label takes two lines. */
+.grid3 {
+  row-gap: 5px;
+}
+.grid3 > .field {
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  padding-bottom: 6px;
+}
+.grid3 > .field > span:first-child {
+  align-self: end;
+}
 .row {
   display: flex;
   gap: 10px;
@@ -660,6 +672,7 @@ main {
 }
 .budget {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 7px;
   width: 100%;
   text-align: left;
@@ -1063,6 +1076,19 @@ dialog.sheet form .actions {
 .banner span {
   flex: 1;
 }
+.totop {
+  position: fixed;
+  z-index: 9; /* under the phone's bottom bar */
+  right: calc(20px + env(safe-area-inset-right));
+  bottom: 24px;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--raise);
+  box-shadow: var(--shadow);
+}
 .toasts {
   position: fixed;
   z-index: 50;
@@ -1271,6 +1297,10 @@ label:has(> .sr) {
   }
   .toasts {
     bottom: calc(90px + env(safe-area-inset-bottom));
+  }
+  .totop {
+    right: 14px;
+    bottom: calc(82px + env(safe-area-inset-bottom));
   }
   .card {
     padding: 15px;
@@ -1837,4 +1867,10 @@ form.stack {
 }
 .topic .plain li + li {
   margin-top: 6px;
+}
+@media (max-width: 350px) {
+  .seg button {
+    padding-inline: 5px;
+    font-size: 0.84rem;
+  }
 }

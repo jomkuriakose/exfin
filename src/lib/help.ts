@@ -81,8 +81,9 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
         id: 'repeat',
         title: 'Rent, salary and other things that repeat',
         points: [
-          'Choose how often in the **Repeat** box when you add the transaction.',
+          'Choose how often in the **Repeat** box when you add the transaction. **Another interval…** takes any number of days, weeks, months or years.',
           'On **Repeating** you can see what is due, and **Skip**, **Edit** or **Stop** it.',
+          '**What repeating payments cost** adds them up for a week, a month, a year or another cycle.',
         ],
         to: ['recurring', 'Repeating'],
       },
@@ -92,6 +93,7 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
         points: [
           'Press **Add budget**, and choose a tag, an amount, and week, month or year.',
           'Home warns you at 90% and when a budget is over.',
+          'Press **Add target** to choose what to save or invest each week, month or year. ExFin shows how much is still to go.',
           'Paid on the 25th? Change **Month starts on day** in Settings.',
         ],
         to: ['budgets', 'Budgets'],

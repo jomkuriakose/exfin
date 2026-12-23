@@ -224,7 +224,7 @@ function RuleForm({ r, preset, onClose }: { r?: Rule; preset: string; onClose: (
                   </option>
                 ))}
               </select>
-              <div className="grow">
+              <div className="grow" style={{ minWidth: 200 }}>
                 {a.kind === 'addTags' ? (
                   <TagPicker
                     value={a.value.split(',').filter(Boolean)}

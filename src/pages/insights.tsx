@@ -8,7 +8,7 @@ import { fmt } from '../lib/money';
 import { balances, inRange, sumLines, tagPath, toBase } from '../lib/ledger';
 import { breakdown, comparable, cumulative, monthlyTrend, movers, worthHistory } from '../lib/planning';
 import { regularPayments, safety, topPlaces } from '../lib/reports';
-import { addDays, daysBetween, fmtDate, FREQ_LABEL, parse, periodLabel, periodRange, today } from '../lib/dates';
+import { addDays, daysBetween, fmtDate, freqLabel, parse, periodLabel, periodRange, today } from '../lib/dates';
 import { Card, Empty, go, Page, Seg, useData, useRoute, Stepper } from '../ui/common';
 import { Bars, ColumnChart, LineChart } from '../ui/charts';
 import { ACCOUNT_TYPES, monthName } from '../ui/TxList';
@@ -257,7 +257,7 @@ export function Insights() {
                   <span>
                     {x.name}
                     <small>
-                      {FREQ_LABEL[x.every].toLowerCase()}, last on {fmtDate(x.last)}
+                      {freqLabel(x.every).toLowerCase()}, last on {fmtDate(x.last)}
                     </small>
                   </span>
                   <span className="tx-amt">

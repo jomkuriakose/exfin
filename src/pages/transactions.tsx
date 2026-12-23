@@ -196,6 +196,7 @@ export function Transactions() {
       </p>
       {list.length ? (
         <Card>
+          <h2 className="sr">By day</h2>
           <TxList
             txs={list}
             selected={sel ?? undefined}

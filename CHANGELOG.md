@@ -6,6 +6,18 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 
 ## Not released yet
 
+**Added**
+- Repeating shows what your repeating payments cost, per week, 2 weeks, month, 3 or 6 months, or year, and how much of it is paid already.
+- A payment can repeat every 6 months, or after any number of days, weeks, months or years.
+- Targets on the Budgets page: what to save and what to invest each week, month or year, for everything or for one account. FIRE can set your monthly saving target.
+- A button that goes back to the top, once you have scrolled down a long page.
+
+**Fixed**
+- The bars on the Budgets page fill the whole card. They were squeezed into its middle.
+- On wide screens the last two dates under a chart no longer overlap.
+- Boxes on the FIRE and Retirement pages stand in line, also when a label takes two lines.
+- On small phones, the Tags box of a rule has room to type, and no choice of a transaction's type is cut off.
+
 Built, but switched off on the published site until R2 file storage is turned on. Receipts stay encrypted in the database until then.
 
 **Changed**

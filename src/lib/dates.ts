@@ -2,7 +2,7 @@
  * Calendar days and periods. A day is text such as 2026-12-22, so it never moves with the time zone.
  * @module
  */
-import type { Freq, Period } from './types';
+import type { Freq, FreqUnit, Period } from './types';
 const pad = (n: number) => String(n).padStart(2, '0');
 /** A date as text, year-month-day, in the device's own time zone. */
 export const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -74,31 +74,44 @@ export function periodLabel(period: Period, r: Range, p: PeriodPrefs) {
   if (period === 'month' && p.monthStart === 1) return fmtDate(r.from, { month: 'long', year: 'numeric' });
   return `${fmtDate(r.from)} – ${fmtDate(r.to)}`;
 }
-/** How each repeat interval is called on screen. */
-export const FREQ_LABEL: Record<Freq, string> = {
-  day: 'Every day',
-  week: 'Every week',
-  '2week': 'Every 2 weeks',
-  month: 'Every month',
-  '3month': 'Every 3 months',
-  year: 'Every year',
+/** The repeat intervals offered first. */
+export const COMMON_FREQ: readonly Freq[] = ['day', 'week', '2week', 'month', '3month', '6month', 'year'];
+/** Whether this is an interval ExFin understands. */
+export const isFreq = (v: unknown): v is Freq =>
+  typeof v === 'string' && /^([2-9]|[1-9]\d)?(day|week|month|year)$/.test(v);
+/** An interval as a number and a unit: `6month` is 6 months. */
+export function freqParts(f: Freq): { n: number; unit: FreqUnit } {
+  const [, n, unit] = /^(\d*)(\w+)$/.exec(f)!;
+  return { n: Number(n || 1), unit: unit as FreqUnit };
+}
+/** How a repeat interval is called on screen. */
+export function freqLabel(f: Freq): string {
+  const { n, unit } = freqParts(f);
+  return n === 1 ? `Every ${unit}` : `Every ${n} ${unit}s`;
+}
+/** How many times it comes in a year, on average. A year has 365 days or 52 weeks here. */
+export function perYear(f: Freq): number {
+  const { n, unit } = freqParts(f);
+  return { day: 365, week: 52, month: 12, year: 1 }[unit] / n;
+}
+/** The most days between two of them. */
+export function longestGap(f: Freq): number {
+  const { n, unit } = freqParts(f);
+  return n * { day: 1, week: 7, month: 31, year: 366 }[unit];
+}
+const step = (start: string, f: Freq, k: number) => {
+  const { n, unit } = freqParts(f);
+  return unit === 'day' || unit === 'week'
+    ? addDays(start, k * n * (unit === 'day' ? 1 : 7))
+    : addMonths(start, k * n * (unit === 'month' ? 1 : 12));
 };
-const step = (start: string, f: Freq, n: number) =>
-  f === 'day'
-    ? addDays(start, n)
-    : f === 'week'
-      ? addDays(start, 7 * n)
-      : f === '2week'
-        ? addDays(start, 14 * n)
-        : addMonths(start, n * (f === 'month' ? 1 : f === '3month' ? 3 : 12));
 /** Occurrences with from <= date <= to, always counted from the start date so month-ends do not drift. */
 export function occurrences(r: { startDate: string; freq: Freq; until?: string }, from: string, to: string): string[] {
   const out: string[] = [];
   const end = r.until && r.until < to ? r.until : to;
-  const per = { day: 1, week: 7, '2week': 14, month: 31, '3month': 92, year: 366 }[r.freq];
-  for (let n = Math.max(0, Math.floor(daysBetween(r.startDate, from) / per) - 1); ; n++) {
+  for (let n = Math.max(0, Math.floor(daysBetween(r.startDate, from) / longestGap(r.freq)) - 1); ; n++) {
     const d = step(r.startDate, r.freq, n);
-    if (d > end) return out;
+    if (!(d <= end)) return out;
     if (d >= from) out.push(d);
   }
 }

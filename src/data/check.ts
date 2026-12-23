@@ -4,12 +4,12 @@
  * @module
  */
 import { isColours } from '../lib/colours';
+import { isFreq } from '../lib/dates';
 import { DESIGNS } from '../lib/designs';
 import { goodTrip } from '../lib/sharing';
 const TX = ['expense', 'income', 'refund', 'transfer', 'investment', 'shared', 'loan', 'settlement'];
-const FREQ = ['day', 'week', '2week', 'month', '3month', 'year'],
-  PERIOD = ['week', 'month', 'year'],
-  KIND = ['expense', 'income'];
+const PERIOD = ['week', 'month', 'year'],
+  KIND = ['expense', 'income', 'saving', 'invest'];
 
 type Rec = Record<string, unknown>;
 const obj = (v: unknown): v is Rec => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -85,10 +85,11 @@ const RECORD: Record<string, (r: Rec) => boolean> = {
     PERIOD.includes(r.period as string) &&
     num(r.amount) &&
     realDate(r.startDate) &&
-    opt(r.tagId, str),
+    opt(r.tagId, str) &&
+    opt(r.accountId, str),
   recurring: r =>
     bill(r.template) &&
-    FREQ.includes(r.freq as string) &&
+    isFreq(r.freq) &&
     realDate(r.startDate) &&
     opt(r.until, realDate) &&
     opt(r.doneThrough, realDate),

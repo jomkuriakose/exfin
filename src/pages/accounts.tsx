@@ -183,6 +183,13 @@ function AccountDetail({ a, balance }: { a: Account; balance: number }) {
                   .filter(h => h.accountId === a.id)
                   .map(h => h.id),
               );
+              w.remove(
+                'budgets',
+                ...w
+                  .all('budgets')
+                  .filter(b => b.accountId === a.id)
+                  .map(b => b.id),
+              );
               w.remove('accounts', a.id);
             });
             go('accounts');

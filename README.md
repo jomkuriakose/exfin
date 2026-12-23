@@ -113,8 +113,8 @@ File names are inside `src/`.
 
 | Feature | What it does | Where |
 |---|---|---|
-| **Budgets** | Spending limits or income targets, per week, month or year, for one tag (with its sub-tags) or everything. Can carry over what is left or overspent. Shows how much income is not budgeted yet | `pages/budgets.tsx` |
-| **Repeating** | Daily, weekly, every 2 weeks, monthly, every 3 months, yearly, with an optional end. Added automatically, or with **Add** or **Skip**. Calendar view | `pages/recurring.tsx` |
+| **Budgets** | Spending limits or income targets, per week, month or year, for one tag (with its sub-tags) or everything. Can carry over what is left or overspent. Shows how much income is not budgeted yet. **Targets** for saving and investing, for everything or one account: what is still to go, how much a month a yearly target needs, and in how many of the last periods it was reached | `pages/budgets.tsx` |
+| **Repeating** | Daily, weekly, every 2 weeks, monthly, every 3 or 6 months, yearly, or any number of days, weeks, months or years, with an optional end. Added automatically, or with **Add** or **Skip**. Calendar view. What it all costs per week, 2 weeks, month, 3 or 6 months, or year, and how much of the current one is paid | `pages/recurring.tsx` |
 | **Forecast** | Expected balance for 30 days to 1 year, the lowest point, and which account will run low | `pages/forecast.tsx` |
 | **Insights** | By week, month or year: breakdown by tag with drill-down, comparison with the same point last period, biggest changes, 12-month trend, net worth, where assets are. Share of income kept, how long the money would last, top payees, payments that keep coming back | `pages/insights.tsx`, `lib/reports.ts`, `ui/charts.tsx` |
 | **Investments** | Holdings with quantity, price and cost; gain or loss; allocation. Yearly return, dividends, what a fall would cost, distance from a chosen mix. You type the prices, all at once if you like | `pages/investments.tsx`, `lib/invest.ts` |
@@ -376,6 +376,10 @@ flowchart TD
 - Splits always add up to the exact total; leftover pennies go to the largest remainders.
 - Debts within a group are combined: whoever owes most pays whoever is owed most, until everyone is even. Ties go by ID, so everyone sees the same plan.
 - With several tags on a transaction, budgets match any of them; reports use the first.
+- **Repeating costs** are spread evenly: a yearly bill of 120 is 10 a month. A year counts as 12 months, 52 weeks or 365 days. Of a shared bill, only your own part counts.
+- **Saved** is income less spending, so moving money between your accounts changes nothing. For one account it is what you put in, less what you take out.
+- **Invested** is what you move to investment accounts, less what you take out. For an investment account that never gets a transfer, what you buy less what you sell counts instead. So the same money isn't counted twice. Changes in price don't count.
+- What you invest is also saved. "Left to budget" takes off the larger of the two targets, not both.
 - A budget for a sub-tag is not counted again when its parent tag also has one.
 - The forecast starts from everyday accounts and cards. It adds future and repeating entries, what is left in each budget spread over its days, and savings interest. Repeating entries that a budget covers are not counted twice.
 - An account with holdings is worth what they are worth.
@@ -583,9 +587,9 @@ Open http://localhost:5199. To try the real build, including offline use, run `n
 npm run check
 ```
 
-This runs formatting, type checks and the 225 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
+This runs formatting, type checks and the 230 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
 
-On 23 December 2026 all 225 unit tests and 401 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 23 December 2026 all 230 unit tests and 413 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 
@@ -744,7 +748,7 @@ For newer answers, make a new backup in the same folder. The program finds it by
 | `overview` | Accounts and balances, net worth, this month, all tags |
 | `search_transactions` | Transactions by words, dates, tag, account, person or amount, with totals |
 | `spending_report` | Spending or income by tag, month or place |
-| `budgets` | What is used and left |
+| `budgets` | What is used and left, also for saving and investing targets |
 | `shared_bills` | Who owes whom, groups and activities |
 | `upcoming` | Expected payments, low balances, subscriptions |
 | `investments` | Holdings, yearly return, retirement plan |

@@ -13,6 +13,7 @@ import { backupToFolder, folderBackupDue, FolderNotAllowed } from './backup/fold
 import { count, DataCtx, fail, Field, go, Icon, Logo, Page, Splash, toast, Toasts, useRoute, IOS } from './ui/common';
 import { ActCtx } from './ui/act';
 import { useScreens } from './ui/screens';
+import { ToTop } from './ui/ToTop';
 import type { TxPreset } from './ui/TxForm';
 import { startSync, syncNow, useSync } from './sync/engine';
 import { network, setNetwork } from './data/network';
@@ -191,6 +192,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
         ) : (
           <Welcome />
         )}
+        <ToTop />
         <Toasts />
       </>
     );
@@ -419,6 +421,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
           <S.Finder pages={menu} current={design} onAdd={type => act.add({ type })} onClose={() => setFind(false)} />
         )}
         {S && bulk && <S.BulkForm onClose={() => setBulk(false)} />}
+        <ToTop />
         <Toasts />
       </ActCtx.Provider>
     </DataCtx.Provider>

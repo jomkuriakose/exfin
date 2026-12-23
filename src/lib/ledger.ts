@@ -215,3 +215,43 @@ export function missingRates(d: Data): string[] {
 /** Accounts to pay from: used in the forecast, unlike a house or a loan. */
 export const isLiquid = (a: Account) =>
   !a.archived && ['checking', 'savings', 'cash', 'wallet', 'credit'].includes(a.type);
+/** Money put into one account less what was taken out, in the main currency. */
+const putInto = (d: Data, a: Account, txs: Tx[]) =>
+  toBase(
+    txs.reduce((n, t) => n + accountDelta(t, a.id), 0),
+    a.currency,
+    d.settings,
+  );
+/** What was kept: income less spending. For one account: what was put in less what was taken out. */
+export function saved(d: Data, r: Range, accountId?: ID): number {
+  const txs = d.transactions.filter(t => inRange(t, r)),
+    a = d.accounts.find(x => x.id === accountId);
+  if (accountId) return a ? putInto(d, a, txs) : 0;
+  return sumLines(txs, 'income', d.settings) - sumLines(txs, 'expense', d.settings);
+}
+/**
+ * Money put into investments, less what was taken out again.
+ *
+ * It must not count twice when someone first moves money to an investment account and then buys with it. So for an
+ * investment account that gets transfers, those count. For one that never does, and for everyday accounts, what was
+ * bought less what was sold counts.
+ */
+export function invested(d: Data, r: Range, accountId?: ID): number {
+  const kind = new Map(d.accounts.map(a => [a.id, a])),
+    isInv = (id?: ID) => !!id && kind.get(id)?.type === 'investment',
+    crosses = (t: Tx) => t.type === 'transfer' && isInv(t.accountId) !== isInv(t.toAccountId),
+    fed = new Set(d.transactions.filter(t => crosses(t) && isInv(t.toAccountId)).map(t => t.toAccountId));
+  let sum = 0;
+  for (const t of d.transactions) {
+    if (!inRange(t, r)) continue;
+    const base = toBase(t.amount, t.currency, d.settings);
+    if (crosses(t)) {
+      if (accountId && t.accountId !== accountId && t.toAccountId !== accountId) continue;
+      sum += isInv(t.toAccountId) ? base : -base;
+    } else if (t.type === 'investment' && t.action !== 'dividend' && !fed.has(t.accountId)) {
+      if (accountId && t.accountId !== accountId) continue;
+      sum += t.action === 'sell' ? -base : base;
+    }
+  }
+  return sum;
+}

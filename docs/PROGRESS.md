@@ -25,6 +25,9 @@ The features asked for on 22 December 2026, in the order they are being built. E
 | 19 | Automatic backups to a folder on the device | Done. Tested with a stand-in for the browser's own window for choosing a folder. Not tried with a real folder, or one of Dropbox, OneDrive or iCloud |
 | 20 | Backup through the phone's Share button | Done. Tested with a stand-in for the phone's share sheet, not on a real phone |
 | 21 | FIRE page: what to save each month, and how to spread it | Done |
+| 22 | What repeating payments cost, for any cycle, and any repeat interval | Built, not published yet |
+| 23 | Saving and investment targets | Built, not published yet |
+| 24 | A button back to the top of a long page | Built, not published yet |
 
 ## Left out, and why
 

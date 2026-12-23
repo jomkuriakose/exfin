@@ -4,10 +4,27 @@
  */
 import { useMemo, useState } from 'react';
 import { type Recurring } from '../lib/types';
+import { toBase } from '../lib/ledger';
 import { fmt } from '../lib/money';
 import { dueDates, nextDate } from '../lib/planning';
-import { addDays, addMonths, fmtDate, FREQ_LABEL, iso, occurrences, parse, today } from '../lib/dates';
-import { Card, Confirm, Empty, fail, go, Money, Page, Sheet, toast, useData, Stepper } from '../ui/common';
+import { CYCLES, perCycle, regularPayments, repeatingCosts, type Cycle } from '../lib/reports';
+import { Meter } from '../ui/charts';
+import { addDays, addMonths, fmtDate, freqLabel, iso, occurrences, parse, today } from '../lib/dates';
+import {
+  Card,
+  Confirm,
+  count,
+  Empty,
+  fail,
+  Field,
+  go,
+  Money,
+  Page,
+  Sheet,
+  toast,
+  useData,
+  Stepper,
+} from '../ui/common';
 import { TxForm, TYPE_LABEL } from '../ui/TxForm';
 import { remove } from '../data/store';
 import { postOccurrence } from '../data/actions';
@@ -122,6 +139,7 @@ export function RecurringPage() {
           })}
         </div>
       </Card>
+      <Costs />
       {d.recurring.length ? (
         <Card title="All repeating transactions">
           <ul className="rows roomy">
@@ -133,7 +151,7 @@ export function RecurringPage() {
                     <span>
                       {r.template.description || TYPE_LABEL[r.template.type]}
                       <small>
-                        {FREQ_LABEL[r.freq]}, {n ? `next ${fmtDate(n)}` : 'finished'}
+                        {freqLabel(r.freq)}, {n ? `next ${fmtDate(n)}` : 'finished'}
                         {r.autoAdd ? ', added automatically' : ''}
                       </small>
                     </span>
@@ -194,5 +212,86 @@ export function RecurringPage() {
         </Sheet>
       )}
     </Page>
+  );
+}
+const CYCLE_NAME: Record<Cycle, string> = {
+  week: 'Week',
+  '2week': '2 weeks',
+  month: 'Month',
+  '3month': '3 months',
+  '6month': '6 months',
+  year: 'Year',
+};
+/** What repeating payments add up to, for the cycle the person chooses. */
+function Costs() {
+  const d = useData(),
+    cur = d.settings.baseCurrency,
+    [cycle, setCycle] = useState<Cycle>('month'),
+    c = useMemo(() => repeatingCosts(d, cycle), [d, cycle]),
+    year = useMemo(() => repeatingCosts(d, 'year').total, [d]),
+    found = useMemo(() => regularPayments(d), [d]),
+    all = c.paid + c.due,
+    foundCost = perCycle(
+      found.reduce((a, x) => a + toBase(x.yearly, x.cur, d.settings), 0),
+      cycle,
+    ),
+    name = CYCLE_NAME[cycle].toLowerCase();
+  if (!c.items.length && !all && !found.length) return null;
+  return (
+    <Card title="What repeating payments cost">
+      <Field label="Per">
+        <select value={cycle} onChange={e => setCycle(e.target.value as Cycle)}>
+          {CYCLES.map(k => (
+            <option key={k} value={k}>
+              {CYCLE_NAME[k]}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <p className="hero">{fmt(c.total, cur)}</p>
+      <p className="muted">
+        on average per {name}
+        {cycle !== 'year' && c.total > 0 && `, which is ${fmt(year, cur)} a year`}
+      </p>
+      {all > 0 && (
+        <>
+          <Meter
+            goal
+            pct={c.paid / all}
+            label={`${fmt(c.paid, cur)} of ${fmt(all, cur)} paid from ${fmtDate(c.range.from)} to ${fmtDate(c.range.to)}`}
+          />
+          <small>
+            {fmtDate(c.range.from)} to {fmtDate(c.range.to)}: {fmt(c.paid, cur)} paid, {fmt(c.due, cur)} still to come
+          </small>
+        </>
+      )}
+      {c.items.length > 0 && (
+        <ul className="rows">
+          {c.items.map(x => (
+            <li key={x.r.id}>
+              <div>
+                <span>
+                  {x.r.template.description || TYPE_LABEL[x.r.template.type]}
+                  <small>
+                    {fmt(x.once, cur)} {freqLabel(x.r.freq).toLowerCase()}
+                    {x.r.template.type === 'shared' && ', your part'}
+                  </small>
+                </span>
+                <b className="num">{fmt(x.amount, cur)}</b>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {found.length > 0 && (
+        <p>
+          {count(found.length, 'more payment')} {found.length === 1 ? 'seems' : 'seem'} to repeat, about{' '}
+          {fmt(foundCost, cur)} per {name}. Not counted above.{' '}
+          <button className="link" onClick={() => go('insights')}>
+            See them in Insights
+          </button>
+        </p>
+      )}
+    </Card>
   );
 }
