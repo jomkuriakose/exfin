@@ -1,6 +1,6 @@
 # Progress
 
-The features asked for on 22 December 2026, in the order they are being built. Each one is tested, documented and committed before the next one starts.
+The features asked for on 22 December 2026, in the order they were built. Everything ExFin has, and what comes next: [Status](STATUS.md). Each one is tested, documented and committed before the next one starts.
 
 | # | Feature | State |
 |---|---|---|
@@ -30,7 +30,7 @@ The features asked for on 22 December 2026, in the order they are being built. E
 | 24 | A button back to the top of a long page | Done |
 | 25 | Transactions as a calendar, with a heat map of nine things | Done |
 | 26 | Notifications page with every change to transactions, and what is new after an update | Done |
-| 27 | Reminders of payments, budgets and targets, also while ExFin is closed | Done while ExFin is open. While it is closed they also need the small Worker (`wake/`), which is not set up yet |
+| 27 | Reminders of payments, budgets and targets, also while ExFin is closed | Done while ExFin is open. While it is closed they also need the small Worker (`wake/`), which is uploaded but has no clock yet |
 
 ## Left out, and why
 

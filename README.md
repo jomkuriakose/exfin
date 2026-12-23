@@ -22,6 +22,7 @@ A finance and shared-expense tracker that runs in the browser and installs on An
 
 | Document | What is in it |
 |---|---|
+| [Status](docs/STATUS.md) | **Every feature, how far it was tried, and the next steps** |
 | [Changes](CHANGELOG.md) | What changed, newest first |
 | Code documentation: run `npm run docs`, then open `docs/code/index.html` | Every file, function and record type, made from the comments in the code |
 | [Progress](docs/PROGRESS.md) | Features being added now, and what was left out |
@@ -161,7 +162,7 @@ The other calculations are in `lib/planning.ts`. None of this is financial or ta
 - Charts have text labels, and line and column charts can be read as a table. Colours follow the device's light or dark setting.
 - If a page crashes, you can still save a backup.
 
-Not included: bank connections, email or push alerts, live share prices and live exchange rates. Each needs a paid data service or a larger server.
+Not included: bank connections, alerts by email, live share prices and live exchange rates. Each needs a paid data service or a larger server.
 
 ## Design
 
@@ -596,7 +597,7 @@ npm run check
 
 This runs formatting, type checks and the 248 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
 
-On 23 December 2026 all 248 unit tests and 421 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 23 December 2026 all 248 unit tests and 425 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 
@@ -851,14 +852,9 @@ Full list, with priorities: [review](docs/SECURITY-AND-STRUCTURE-REVIEW.md).
 
 ## What's next
 
-1. ~~Groundwork: git, one data layer, one file per screen.~~ Done.
-2. ~~Encryption on the device and of every backup.~~ Done.
-3. ~~Google login, and sync between your own devices.~~ Built and tested on this computer. Set up on the published site, where a first real Google sign-in worked. Syncing two devices there has not been tried.
-4. ~~Bills shared with friends, who can edit them too.~~ Built and tested on this computer, with stand-ins for Google.
-5. ~~Run the checks by themselves on GitHub on every push.~~ Set up in `.github/workflows/tests.yml`.
-6. Before inviting people: an outside security review, and a lawyer's look at the privacy notice. New keys when someone is removed or a device is lost are done.
+Everything on the first plan is built: encryption, Google login, sync, bills shared with friends, and tests that run by themselves. What is waiting, what was not tried for real, and what could come next: [Status](docs/STATUS.md).
 
-Design, costs and decisions: [plan](docs/PLAN-LOGIN-AND-SHARING.md).
+Design, costs and decisions of login and sharing: [plan](docs/PLAN-LOGIN-AND-SHARING.md).
 
 ## Host it yourself
 
