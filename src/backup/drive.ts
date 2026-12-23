@@ -3,10 +3,11 @@
  * @module
  */
 import type { BackupFrequency, DriveLink } from '../lib/types';
-import { change, erase, local, records, type Snapshot } from '../data/store';
+import { change, erase, getData, local, records, type Snapshot } from '../data/store';
 import { Offline, api, ServerError, whoAmI } from '../sync/api';
 import { CHOSE_OFFLINE, network } from '../data/network';
 import { currentSync, syncNow } from '../sync/engine';
+import { stopNews } from '../sync/push';
 import { encodeNow, isProtected } from './file';
 import { revoke } from './google';
 
@@ -311,6 +312,7 @@ const held = async () => link()?.refresh ?? fresh(await local.get<Token>('token'
 export async function eraseDevice() {
   // The other devices of the account go on using the same access.
   const key = (await local.get('user')) ? null : await held();
+  if (getData().device.news) await stopNews().catch(() => {});
   await erase();
   void revoke(key); // the data is already gone, so don't wait for the connection
 }

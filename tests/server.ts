@@ -1,6 +1,6 @@
 /** The real server code on a local database, a stand-in for Google, and as many separate devices as a test needs. */
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import Dexie from 'dexie';
 import { IDBFactory } from 'fake-indexeddb';
 import { expect, vi } from 'vitest';
@@ -10,8 +10,7 @@ import type { FileStore } from '../server/common';
 export const ORIGIN = 'https://exfin.test';
 export function makeServer() {
   const sql = new DatabaseSync(':memory:');
-  for (const f of ['0001_accounts', '0002_sharing', '0003_new_keys', '0004_totals', '0005_admin'])
-    sql.exec(readFileSync(`migrations/${f}.sql`, 'utf8'));
+  for (const f of readdirSync('migrations').sort()) sql.exec(readFileSync(`migrations/${f}`, 'utf8'));
   const prepare = (q: string, args: any[] = []): Statement & { now(): any[] } => ({
     bind: (...a) => prepare(q, a),
     now: () => sql.prepare(q).all(...args),
@@ -58,6 +57,9 @@ export function makeServer() {
     env,
     files,
     sent: [] as string[],
+    /** What went to the services that deliver notifications, and what they answer. */
+    pushed: [] as { to: string; init: RequestInit }[],
+    pushAnswer: 201,
     google: { sub: 'g1', email: 'me@example.com', claims: {} as object },
   };
 }
@@ -96,6 +98,10 @@ export class Browser {
   online = true;
   constructor(readonly server: Server) {}
   async fetch(url: string, init: RequestInit = {}) {
+    if (url.startsWith('https://fcm.googleapis.com/')) {
+      this.server.pushed.push({ to: url, init });
+      return new Response(null, { status: this.server.pushAnswer });
+    }
     if (!this.online) throw new TypeError('Failed to fetch');
     const method = init.method ?? 'GET',
       headers = new Headers(init.headers);

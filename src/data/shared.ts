@@ -353,6 +353,8 @@ export interface Out {
   gone?: boolean;
   h: Version[];
   names: Mirror['names'];
+  /** Not only sent again because the server lost it. */
+  news: boolean;
 }
 /** Everything the server has to be told about sharing. */
 export interface Plan {
@@ -376,6 +378,7 @@ export function outgoing(w: Writer): Plan {
     // Nothing new: what is there says the same already.
     if (here && !here.redo && !!here.gone === !!gone && same(here.c, c)) return false;
     plan.push.push({
+      news: !here || !!here.gone !== !!gone || !same(here.c, c),
       s,
       t,
       x: id,

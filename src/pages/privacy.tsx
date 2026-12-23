@@ -109,6 +109,10 @@ export function PrivacyPage() {
           <li>When each device signed in and was last used. Sign-ins are forgotten after 180 days.</li>
           <li>How many records and receipts you have and their rough size, but not what is in them.</li>
           <li>Which other accounts you share bills with, but not who they are.</li>
+          <li>
+            If you turn on notifications: an address for each device, from the company that made its browser. That
+            company learns when ExFin has news for the device, and nothing else.
+          </li>
         </ul>
         <p>
           It does not keep your name, email address, amounts, accounts, or anything you type. There is no advertising,

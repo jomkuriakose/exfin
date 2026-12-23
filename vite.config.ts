@@ -6,7 +6,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 
 /** Host settings, not app files. Hosts do not serve _headers, and one missing file would stop the whole offline install. */
 const NOT_CACHED = ['_headers', '_routes.json', '404.html', '.DS_Store'];
-/** ignoreVary matters: hosts that send "Vary: Origin" would otherwise miss the cache for module scripts.
+/** Browsers insist that every message from the server shows a notification, so one is shown and closed again if ExFin is open.
+ *  ignoreVary matters: hosts that send "Vary: Origin" would otherwise miss the cache for module scripts.
  *  Files in assets/ have a name made from their contents, so those that the page has just loaded are not loaded again.
  *  Emits sw.js with the list of files this build needs, so the installed app opens offline. */
 const serviceWorker = () => ({
@@ -38,6 +39,17 @@ self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith('/api/')) return;
   e.respondWith(caches.open(CACHE).then(async c => (await c.match(e.request.mode === 'navigate' ? './' : e.request, { ignoreSearch: true, ignoreVary: true })) || fetch(e.request)));
+});
+self.addEventListener('push', e => e.waitUntil((async () => {
+  const open = (await self.clients.matchAll({ type: 'window' })).filter(c => c.visibilityState === 'visible');
+  await self.registration.showNotification('ExFin', { body: 'There is something new in the bills you share.', tag: 'news', icon: './icon-192.png', silent: open.length > 0 });
+  if (!open.length) return;
+  open.forEach(c => c.postMessage('news'));
+  (await self.registration.getNotifications({ tag: 'news' })).forEach(n => n.close());
+})()));
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(cs => (cs[0] ? cs[0].focus() : self.clients.openWindow('./#/shared'))));
 });`,
     });
   },

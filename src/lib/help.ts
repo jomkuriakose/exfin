@@ -150,6 +150,16 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
         ],
         to: ['shared', 'Shared'],
       },
+      {
+        id: 'notifications',
+        title: 'Notifications on your phone',
+        points: [
+          'On **Account**, press **Turn on notifications**, on each device that should have them. You then hear when a friend adds or changes a bill you share, also while ExFin is closed.',
+          'On an iPhone or iPad this needs the installed app: in Safari, tap Share, then Add to Home Screen.',
+          'You get one, and no more until you have opened ExFin. It never says who or how much.',
+        ],
+        to: ['account', 'Account'],
+      },
     ],
   },
   {
@@ -269,7 +279,7 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
         title: 'What ExFin can’t do',
         points: [
           'It is not connected to banks, and does not fetch share prices or exchange rates.',
-          'It sends no messages to your phone. Alerts are on Home, when you open it.',
+          'Notifications are only about bills you share. Reminders for budgets and payments are on Home, when you open it.',
           'Nobody can recover your data if you lose both your devices and your 12 words.',
           'Encryption does not help if someone can use your unlocked device, or if the website itself is changed by an attacker.',
           'No outside expert has checked its security yet.',

@@ -6,6 +6,7 @@
  * @module
  */
 import { coded, newKeys, PAGE, Refused, whole, type Database, type Statement } from './common';
+import { seen } from './push';
 
 const WEEK = 7 * 864e5,
   MAX_INVITES = 20,
@@ -19,6 +20,8 @@ const WEEK = 7 * 864e5,
 
 /** The person making the request. */
 export interface Who {
+  /** The signed-in device. */
+  id: string;
   user: string;
   /** Keyed hash of the address Google confirmed at sign-in. */
   email: string | null;
@@ -76,7 +79,10 @@ export const emptySpaces = (db: Database) =>
   db.prepare('DELETE FROM spaces WHERE id NOT IN (SELECT space FROM members)');
 
 type Body = Record<string, unknown>;
-/** Null when the request is not about sharing. */
+/**
+ * Null when the request is not about sharing.
+ * @param news called with a space in which a person, and not only the app, changed something
+ */
 export async function sharing(
   at: string,
   q: URLSearchParams,
@@ -84,6 +90,7 @@ export async function sharing(
   me: Who,
   db: Database,
   hashEmail: (address: string) => Promise<string>,
+  news: (space: string) => void,
 ): Promise<object | null> {
   const now = Date.now();
   if (at === 'POST /pubs') {
@@ -318,6 +325,7 @@ export async function sharing(
       db.prepare('SELECT k, r FROM shared WHERE space = ?1 AND r = (SELECT rev FROM spaces WHERE id = ?1)').bind(s),
     ]);
     const done = out[2].results as { k: string; r: number }[];
+    if (b.news === true && done.length) news(s);
     return { r: done[0]?.r ?? 0, accepted: done.map(d => d.k) };
   }
   if (at === 'POST /shared') {
@@ -358,6 +366,7 @@ export async function sharing(
              WHERE m.user = ?1 ORDER BY x.space, x.r, x.k LIMIT ?3`,
           )
           .bind(me.user, JSON.stringify(from), PAGE + 1),
+        seen(db, me.id),
       ])
     ).map(x => x.results as any[]);
     return {

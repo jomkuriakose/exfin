@@ -334,6 +334,7 @@ async function carryOut(plan: Plan, { behind }: News): Promise<boolean> {
       s: first.s,
       e: epochOf(space),
       push: rows,
+      news: batch.some(o => o.news),
     }).catch(gone);
     if (r)
       await change(

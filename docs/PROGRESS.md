@@ -17,6 +17,7 @@ The features asked for on 22 December 2026, in the order they are being built. E
 | 11 | Tests run by themselves on GitHub on every push | Done. All five jobs passed on GitHub on 23 December, after two faults in the tests were fixed |
 | 12 | Help page on the site: how to use ExFin and how it is built | Done |
 | 13 | Faster first load: the first screen no longer waits for all the others | Done |
+| 14 | Phone notifications when a friend changes a shared bill | Built, not published yet |
 
 ## Left out, and why
 
@@ -28,5 +29,6 @@ The features asked for on 22 December 2026, in the order they are being built. E
 | Buy me a coffee | Needs an account of yours there |
 | Licence | Yours to choose |
 | Kubernetes | Cloudflare already does this job |
-| MCP server, phone notifications | Free, and possible later |
+| Phone reminders for budgets and payments | Need a program that runs on a timer. Cloudflare has one for free, as a second small service beside ExFin. The server can’t read due dates, so each device would have to tell it when to wake up |
+| MCP server | Free, and possible later |
 | Peer-to-peer | Both people would have to be online together, and the server already can't read the data |

@@ -133,12 +133,39 @@ test('friends: invite, accept, both edit, conflict, delete and bring back', asyn
   await shot(ann, 'history');
   await dlg(ann).getByRole('button', { name: 'Close' }).click();
 
+  // Ann wants to be told. The browser's own part is replaced: real ones need Google's or Apple's service.
+  const address = `http://localhost:5196/push/${id}`;
+  await ann.evaluate(to => {
+    let sub: object | null = null;
+    const w = window as any;
+    Object.defineProperty(w, 'Notification', {
+      value: { permission: 'granted', requestPermission: async () => 'granted' },
+      configurable: true,
+    });
+    w.PushManager ??= class {};
+    Object.defineProperty(ServiceWorkerRegistration.prototype, 'pushManager', {
+      value: {
+        getSubscription: async () => sub,
+        subscribe: async () => (sub = { endpoint: to, options: {}, unsubscribe: async () => !(sub = null) }),
+      },
+      configurable: true,
+    });
+  }, address);
+  await open(ann, 'account');
+  await ann.getByRole('button', { name: 'Turn on notifications' }).click();
+  await expect(ann.getByText('On for this device.')).toBeVisible();
+  await look(ann);
+  await shot(ann, 'news');
+  const arrived = async () => (await fetch(address)).json();
+  expect(await arrived()).toEqual([]);
+
   // Bob adds one of his own.
   await bob.getByRole('button', { name: 'Split a bill' }).click();
   await dlg(bob).getByLabel('Amount').first().fill('10');
   await dlg(bob).getByLabel('Description').fill('Taxi');
   await saveTx(bob);
   await sync(bob);
+  await expect.poll(arrived).toEqual([{ size: 0, signed: true }]); // told, but not what
   await sync(ann);
   await person(ann, 'Bob');
   await expect(ann.getByRole('button', { name: /Taxi/ })).toBeVisible();

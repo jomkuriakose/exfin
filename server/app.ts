@@ -6,6 +6,7 @@
 import { coded, newKeys, PAGE, Refused, whole, type Database, type FileStore, type Statement } from './common';
 import { admin, serverState } from './admin';
 import { limit } from './limit';
+import { push, tell } from './push';
 import { emptySpaces, sharing } from './sharing';
 export type { Database, Statement };
 
@@ -135,9 +136,10 @@ const lockOf = (v: unknown): string => {
  * Answers every request to /api.
  * @param req the request
  * @param env storage and settings
+ * @param later keeps the server awake for work after the answer. Without it, the answer waits for that work.
  * @returns the answer, always JSON or a redirect
  */
-export async function handle(req: Request, env: Env): Promise<Response> {
+export async function handle(req: Request, env: Env, later?: (work: Promise<unknown>) => void): Promise<Response> {
   const url = new URL(req.url),
     path = url.pathname.replace(/^\/api/, ''),
     at = `${req.method} ${path}`;
@@ -274,7 +276,7 @@ export async function handle(req: Request, env: Env): Promise<Response> {
       // First: if this is cut off, the device can still ask again.
       await removeFiles(env.FILES, `${me.user}/`);
       await db.batch(
-        ['files', 'records', 'logins', 'sessions']
+        ['files', 'records', 'logins', 'push', 'sessions']
           .map(t => db.prepare(`DELETE FROM ${t} WHERE user = ?`).bind(me.user))
           .concat(
             db.prepare('DELETE FROM invites WHERE user = ?').bind(me.user),
@@ -327,6 +329,9 @@ export async function handle(req: Request, env: Env): Promise<Response> {
       if (r) return json(r);
     }
     if (at === 'POST /sync') return json(await sync(db, me, await body(req)));
+    const news = await push(at, () => body(req), me, db, env, url);
+    if (news) return json(news);
+    const changed: string[] = [];
     const shared = await sharing(
       at,
       url.searchParams,
@@ -334,8 +339,14 @@ export async function handle(req: Request, env: Env): Promise<Response> {
       me,
       db,
       a => emailHash(env, a),
+      space => changed.push(space),
     );
-    if (shared) return json(shared);
+    if (shared) {
+      const work = Promise.all(changed.map(s => tell(db, env, url, s, me.user))).catch(() => {});
+      if (later) later(work);
+      else await work;
+      return json(shared);
+    }
     if (path === '/file') return await file(req, url, db, env.FILES, me.user);
     throw new Refused(404, 'Not found.');
   } catch (e) {

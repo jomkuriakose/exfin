@@ -14,7 +14,8 @@ const fresh = process.argv.includes('--fresh'),
   wrangler = ['--yes', 'wrangler@4.173.1'];
 if (fresh) for (const s of [store, `${store}-node`]) rmSync(s, { recursive: true, force: true });
 
-const people = new Map();
+const people = new Map(),
+  pushed = new Map();
 createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost:5196'),
     q = url.searchParams;
@@ -51,6 +52,18 @@ createServer(async (req, res) => {
       ...who,
     };
     res.end(JSON.stringify({ id_token: `x.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.x` }));
+  } else if (url.pathname.startsWith('/push/')) {
+    // A stand-in for the service that delivers notifications. GET says what arrived.
+    const id = url.pathname.slice(6);
+    if (req.method === 'POST') {
+      let size = 0;
+      for await (const c of req) size += c.length;
+      pushed.set(id, [
+        ...(pushed.get(id) ?? []),
+        { size, signed: /^vapid t=.+, k=.+/.test(req.headers.authorization ?? '') },
+      ]);
+      res.writeHead(201).end();
+    } else res.end(JSON.stringify(pushed.get(id) ?? []));
   } else res.writeHead(404).end();
 }).listen(5196, 'localhost');
 

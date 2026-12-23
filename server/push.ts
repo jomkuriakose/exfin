@@ -1,0 +1,177 @@
+/**
+ * Wakes a device when a friend has changed a shared bill (Web Push, RFC 8030 and 8292).
+ *
+ * The message is empty: the server could not say what changed even if it wanted to, and the company that delivers it
+ * (Google, Apple, Mozilla or Microsoft, whoever made the browser) learns only that ExFin has news for that device.
+ * A device gets one, and no other until ExFin has been open there again.
+ * @module
+ */
+import { Refused, type Database } from './common';
+
+/** What this part needs of the server's settings. */
+interface Secrets {
+  AUTH_SECRET?: string;
+  GOOGLE_STANDIN?: string;
+}
+/** Requests one change can cause. Cloudflare's free plan allows 50 for each request to the server. */
+const MOST = 40;
+const THREE_DAYS = 3 * 86_400;
+/** The delivery services of the browsers. The server sends to no other address, whatever a device claims. */
+const SERVICES =
+  /^(fcm\.googleapis\.com|([\w-]+\.)+(push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com))$/;
+
+const utf8 = new TextEncoder();
+const code = (u: Uint8Array) =>
+  btoa(String.fromCharCode(...u))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+const decode = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+
+/** A keyed hash, for one purpose only. */
+async function keyed(env: Secrets, s: string) {
+  const k = await crypto.subtle.importKey(
+    'raw',
+    utf8.encode(env.AUTH_SECRET!),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  return new Uint8Array(await crypto.subtle.sign('HMAC', k, utf8.encode(s)));
+}
+/** A stolen database without the server's secret then says nothing about anyone's devices, and can't send to them. */
+const ownKey = async (env: Secrets) =>
+  crypto.subtle.importKey('raw', await keyed(env, 'push/key'), 'AES-GCM', false, ['encrypt', 'decrypt']);
+async function lock(env: Secrets, s: string) {
+  const iv = crypto.getRandomValues(new Uint8Array(12)),
+    v = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await ownKey(env), utf8.encode(s));
+  return `${code(iv)}.${code(new Uint8Array(v))}`;
+}
+async function unlock(env: Secrets, s: string) {
+  const [iv, v] = s.split('.').map(decode);
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, await ownKey(env), v));
+}
+
+const CURVE = { name: 'ECDSA', namedCurve: 'P-256' };
+/** The pair that proves to a delivery service who is sending. Made the first time someone turns notifications on. */
+async function pair(db: Database, env: Secrets): Promise<{ open: string; box: string }> {
+  const get = () => db.prepare("SELECT v FROM state WHERE k = 'push'").first<{ v: string }>();
+  let row = await get();
+  if (!row) {
+    const k = (await crypto.subtle.generateKey(CURVE, true, ['sign', 'verify'])) as CryptoKeyPair,
+      open = code(new Uint8Array((await crypto.subtle.exportKey('raw', k.publicKey)) as ArrayBuffer)),
+      box = await lock(env, JSON.stringify(await crypto.subtle.exportKey('jwk', k.privateKey)));
+    // Two at the same moment: the first one counts, for both.
+    await db
+      .prepare("INSERT INTO state (k, v) VALUES ('push', ?) ON CONFLICT DO NOTHING")
+      .bind(JSON.stringify({ open, box }))
+      .run();
+    row = await get();
+  }
+  return JSON.parse(row!.v);
+}
+/** The address, if it is one of a delivery service. */
+function service(env: Secrets, here: URL, v: unknown): URL {
+  let u: URL;
+  try {
+    u = new URL(v as string);
+  } catch {
+    throw new Refused(400, 'Not understood.');
+  }
+  const standIn = !!env.GOOGLE_STANDIN && here.hostname === 'localhost' && u.origin === env.GOOGLE_STANDIN;
+  if (u.href.length > 1000 || !(standIn || (u.protocol === 'https:' && !u.port && SERVICES.test(u.hostname))))
+    throw new Refused(400, 'ExFin can’t send notifications to this browser.');
+  return u;
+}
+
+/**
+ * A device turning notifications on or off.
+ * @returns the answer, or null if the request is about something else
+ */
+export async function push(
+  at: string,
+  body: () => Promise<Record<string, unknown>>,
+  me: { user: string; id: string },
+  db: Database,
+  env: Secrets,
+  here: URL,
+): Promise<object | null> {
+  if (at === 'GET /push') return { key: (await pair(db, env)).open };
+  if (at === 'PUT /push') {
+    const to = service(env, here, (await body()).to).href,
+      hash = code(await keyed(env, `push/${to}`));
+    await db.batch([
+      // The same browser, signed in as someone else before.
+      db.prepare('DELETE FROM push WHERE hash = ? AND session <> ?').bind(hash, me.id),
+      db
+        .prepare(
+          `INSERT INTO push (session, user, hash, box) SELECT id, user, ?2, ?3 FROM sessions WHERE id = ?1
+           ON CONFLICT (session) DO UPDATE SET hash = excluded.hash, box = excluded.box, told = 0
+           WHERE push.hash <> excluded.hash`,
+        )
+        .bind(me.id, hash, await lock(env, to)),
+    ]);
+    return {};
+  }
+  if (at === 'DELETE /push') {
+    await db.prepare('DELETE FROM push WHERE session = ?').bind(me.id).run();
+    return {};
+  }
+  return null;
+}
+/** ExFin is open on this device, so the next change may be told again. */
+export const seen = (db: Database, session: string) =>
+  db.prepare('UPDATE push SET told = 0 WHERE session = ? AND told = 1').bind(session);
+
+/**
+ * Tells the others in a space that something changed. Meant to run after the answer has gone out.
+ * @param me who made the change, and is not told
+ */
+export async function tell(db: Database, env: Secrets, here: URL, space: string, me: string): Promise<void> {
+  // Marked first, in one step, so that two changes at the same moment don't send two.
+  const { results } = await db
+    .prepare(
+      `UPDATE push SET told = 1 WHERE session IN (
+         SELECT p.session FROM members m JOIN push p ON p.user = m.user
+         WHERE m.space = ?1 AND m.user <> ?2 AND p.told = 0 LIMIT ${MOST})
+       RETURNING session, box`,
+    )
+    .bind(space, me)
+    .all<{ session: string; box: string }>();
+  if (!results.length) return;
+  const { open, box } = await pair(db, env),
+    k = await crypto.subtle.importKey('jwk', JSON.parse(await unlock(env, box)), CURVE, false, ['sign']),
+    signed = async (to: URL) => {
+      const part = (o: object) => code(utf8.encode(JSON.stringify(o))),
+        text = `${part({ typ: 'JWT', alg: 'ES256' })}.${part({
+          aud: to.origin,
+          exp: Math.floor(Date.now() / 1000) + 12 * 3600,
+          sub: here.origin,
+        })}`,
+        mark = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, k, utf8.encode(text));
+      return `vapid t=${text}.${code(new Uint8Array(mark))}, k=${open}`;
+    };
+  await Promise.all(
+    results.map(async r => {
+      const status = await (async () => {
+        const to = service(env, here, await unlock(env, r.box)),
+          res = await fetch(to.href, {
+            method: 'POST',
+            headers: { Authorization: await signed(to), TTL: String(THREE_DAYS), Urgency: 'normal', Topic: 'exfin' },
+            redirect: 'manual',
+          });
+        return res.status;
+      })().catch(() => 0);
+      if (status >= 200 && status < 300) return;
+      // 404 and 410: the person took the permission back, or removed the app.
+      await db
+        .prepare(
+          status === 404 || status === 410
+            ? 'DELETE FROM push WHERE session = ?'
+            : 'UPDATE push SET told = 0 WHERE session = ?',
+        )
+        .bind(r.session)
+        .run();
+    }),
+  );
+}

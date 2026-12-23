@@ -360,6 +360,43 @@ test.describe('while the other screens are still loading', () => {
     await expect(page.locator('main')).toContainText('£42.00');
   });
 });
+test('a notification says the same few words, and none stays while ExFin is on screen', async ({ page, context }) => {
+  test.skip(test.info().project.name === 'iphone-webkit', 'Only Chrome lets a test deliver one.');
+  await context.grantPermissions(['notifications']);
+  await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => 1));
+  const c = await context.newCDPSession(page),
+    found = new Promise<string>(done =>
+      c.on(
+        'ServiceWorker.workerRegistrationUpdated',
+        e => e.registrations[0] && done(e.registrations[0].registrationId),
+      ),
+    );
+  await c.send('ServiceWorker.enable');
+  const send = async () =>
+      c.send('ServiceWorker.deliverPushMessage', {
+        origin: 'http://localhost:5198',
+        registrationId: await found,
+        data: '',
+      }),
+    shown = () =>
+      page.evaluate(async () =>
+        (await (await navigator.serviceWorker.ready).getNotifications()).map(n => `${n.title}: ${n.body}`),
+      );
+  await page.evaluate(() => {
+    navigator.serviceWorker.addEventListener('message', e => (document.title = e.data));
+  });
+  await send();
+  await expect(page).toHaveTitle('news');
+  await expect.poll(shown).toEqual([]);
+  // ExFin is closed: the notification stays, and a second one takes its place.
+  await page.goto('about:blank');
+  await send();
+  await send();
+  await page.waitForTimeout(800);
+  await page.goto('/');
+  expect(await shown()).toEqual(['ExFin: There is something new in the bills you share.']);
+});
 test('help: opens before setting up, finds topics, and leads to the pages', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('link', { name: 'How it works' }).click();

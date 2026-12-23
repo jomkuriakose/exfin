@@ -96,6 +96,10 @@ File names are inside `src/`.
 - The last 10 earlier versions, who changed a bill last, deleted bills brought back for 30 days, and a warning when you both changed the amounts.
 - Stop sharing or leave a group at any time. See [Sharing bills with friends](#sharing-bills-with-friends).
 
+**Notifications** (`sync/push.ts`, `server/push.ts`)
+- Hear when a friend adds or changes a bill you share, also while ExFin is closed. Turned on under Account, on each device.
+- They say only that there is something new. A device gets one, and no more until ExFin has been open there.
+
 ### Planning
 
 | Feature | What it does | Where |
@@ -222,6 +226,7 @@ src/
     account.ts        Creating, joining and leaving an account
     share.ts          Invitations, exchanging bills with friends, new keys when someone leaves
     newkey.ts         A new account key after losing a device
+    push.ts           Notifications on this device
   lib/                Calculations only
     types.ts          Shape of every record
     ledger.ts         Balances, debts, net worth
@@ -243,6 +248,7 @@ server/               The server
   admin.ts            The admin page: figures, maintenance, pausing an account
   limit.ts            Holds back too many requests
   sharing.ts          Invitations, connections and shared bills
+  push.ts             Wakes a friend's devices when a shared bill changed
   common.ts           Parts both use
   node.ts start.ts    The same server without Cloudflare, for hosting ExFin yourself
 functions/api/        Connects server/ to Cloudflare Pages
@@ -422,6 +428,15 @@ This cannot erase the lost device. What is on it is protected only by app lock a
 - **When someone leaves or is removed:** the first of the others to sync makes a new key for those who remain. The server then refuses anything locked with the old one.
 - **Friends' data is not trusted:** every field is checked before it is used, and only fields ExFin knows are kept.
 
+### Notifications
+
+1. The browser gives the device an address at the company that made it (Google, Apple, Mozilla or Microsoft). `sync/push.ts` sends that address to the server, and again at each start, because browsers change it now and then.
+2. A friend's device sends a change and says whether it is news. Bills that are only sent again, for example after the server lost them, are not.
+3. After answering, the server sends an empty message to the devices of the others in that space (`tell` in `server/push.ts`). It is signed with a key pair the server makes the first time someone needs it.
+4. The service worker (`vite.config.ts`) shows a fixed sentence. If ExFin is on screen, it fetches the change instead.
+
+The addresses and the private half of the pair are encrypted with a key made from `AUTH_SECRET`, so a stolen database can't be used to find or wake anyone's devices. The server sends only to the known services of browsers, whatever address a device claims to have. Reminders at a certain time are not possible this way: nothing on the server runs on a timer, and it can't read due dates.
+
 ### The server
 
 One function answers everything under `/api`. The app itself is plain files. ExFin's code logs only which kind of request failed, never what was in it.
@@ -431,7 +446,8 @@ One function answers everything under `/api`. The app itself is plain files. ExF
 | `users` | Scrambled Google ID, the account key locked with the words, a hash that proves a device has the key, and how many records there are |
 | `sessions` | Signed-in devices: hash of the cookie, encrypted device name, scrambled email address, when last used |
 | `logins` | Sign-in history of the last 180 days: encrypted device name, when, whether the device had the key, how it ended |
-| `state` | Maintenance message, and whether new accounts are allowed |
+| `state` | Maintenance message, whether new accounts are allowed, and the pair of keys that signs notifications |
+| `push` | Devices that want notifications: their encrypted address, and whether they had one since ExFin was last open there |
 | `records` | Encrypted records |
 | `files` | Which parts of each receipt there are, and their size. The encrypted receipts themselves are in R2 file storage (bucket `exfin-files`, never public), or here if the server has none |
 | `invites` | Open invitations: scrambled address of the friend, encrypted contents, end date |
@@ -451,6 +467,7 @@ Someone holding a copy can count records, see their rough size, when devices wer
 | `GET`, `POST`, `DELETE /invites`; `POST /invites/accept`; `DELETE /links` | Connecting with a friend, and stopping |
 | `POST /spaces`; `POST`, `DELETE /spaces/members`; `POST /spaces/key`; `POST /pubs` | Who shares what, and their keys |
 | `POST /spaces/push`, `POST /shared` | Send and fetch shared bills |
+| `GET`, `PUT`, `DELETE /push` | Turn notifications on and off for a device |
 
 **Checks on every request**
 - Sign-in uses Google's authorization code flow with PKCE, a state and a nonce. It asks only for your ID and email.
@@ -545,9 +562,9 @@ Open http://localhost:5199. To try the real build, including offline use, run `n
 npm run check
 ```
 
-This runs formatting, type checks and the 190 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
+This runs formatting, type checks and the 199 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
 
-On 23 December 2026 all 190 unit tests and 301 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 23 December 2026 all 199 unit tests and 308 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 

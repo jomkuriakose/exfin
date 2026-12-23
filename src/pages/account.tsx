@@ -23,6 +23,7 @@ import {
 import { signIn as connectDrive } from '../backup/drive';
 import { syncNow, useSync } from '../sync/engine';
 import { changeAccountKey } from '../sync/newkey';
+import { able, tryNews, turnOffNews, turnOnNews } from '../sync/push';
 import { Card, Confirm, count, fail, Field, go, Page, Sheet, toast, useRoute } from '../ui/common';
 import { startOver } from '../ui/history';
 import { WordsSheet } from '../ui/Words';
@@ -145,6 +146,60 @@ const HOW = {
   key: 'signed out when the key was changed',
   again: 'signed in again later',
 };
+/** Notifications on this device. */
+function News() {
+  const on = !!useStore().device.news,
+    [can, setCan] = useState(able),
+    [busy, setBusy] = useState(false);
+  const run = (f: () => Promise<unknown>) => {
+    setBusy(true);
+    void f()
+      .catch(fail)
+      .finally(() => {
+        setBusy(false);
+        setCan(able());
+      });
+  };
+  return (
+    <Card title="Notifications">
+      <p>
+        {can === 'install'
+          ? 'On iPhone and iPad, only the installed app can show notifications. In Safari, tap Share, then Add to Home Screen, and turn them on there.'
+          : can === 'no'
+            ? 'This browser can’t show notifications.'
+            : can === 'blocked'
+              ? 'Notifications from ExFin are blocked in this browser or phone. Allow them in its settings, then come back.'
+              : on
+                ? 'On for this device. You hear when a friend adds or changes a bill you share, also while ExFin is closed.'
+                : 'Hear when a friend adds or changes a bill you share, also while ExFin is closed.'}
+      </p>
+      {can === 'yes' && (
+        <>
+          <div className="row wrap">
+            {on ? (
+              <>
+                <button disabled={busy} onClick={() => run(tryNews)}>
+                  Show an example
+                </button>
+                <button disabled={busy} onClick={() => run(turnOffNews)}>
+                  Turn off notifications
+                </button>
+              </>
+            ) : (
+              <button disabled={busy} onClick={() => run(turnOnNews)}>
+                {busy ? 'Turning on…' : 'Turn on notifications'}
+              </button>
+            )}
+          </div>
+          <small>
+            They never say who or how much. The company that made your browser delivers them, and learns only that ExFin
+            has news for this device.
+          </small>
+        </>
+      )}
+    </Card>
+  );
+}
 /** Who signed in to the account, and when. */
 function LoginHistory() {
   const [list, setList] = useState<Login[] | null>(null),
@@ -545,6 +600,7 @@ function SignedIn() {
           </div>
         </Card>
       )}
+      <News />
       {list && <LoginHistory />}
       {me?.admin && (
         <Card title="This server">

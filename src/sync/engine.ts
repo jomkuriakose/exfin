@@ -22,6 +22,7 @@ import { network } from '../data/network';
 import { wordsLock } from '../data/vault';
 import { api, Offline, ServerError } from './api';
 import { finishNewKey } from './newkey';
+import { renewNews } from './push';
 import { shareBills } from './share';
 
 /** How syncing stands, for the screens. */
@@ -55,7 +56,8 @@ export const useSync = () =>
 const PART = 900_000; // characters of base64: one database row holds two million bytes at most
 type Answer = Reply & { more: boolean; lock: SealedLock };
 
-let running: Promise<void> | null = null,
+let renewed = false, // the server knows where to send notifications for this device
+  running: Promise<void> | null = null,
   again = false;
 /** Syncs, and returns when it is done. During a sync, it asks for one more round. */
 export function syncNow(): Promise<void> {
@@ -78,8 +80,13 @@ async function once() {
   try {
     await alone(exchange);
     set({ is: 'done', at: (await syncInfo())?.at, waiting: 0 });
+    if (!renewed) {
+      renewed = true;
+      void renewNews().catch(() => {});
+    }
   } catch (e) {
     const out = e instanceof ServerError && (e.status === 401 || e.status === 403);
+    if (out) renewed = false;
     if (out)
       await change(w => {
         w.remove('device', 'account');
@@ -183,6 +190,8 @@ export function startSync() {
     }),
     every = setInterval(visible, 60_000);
   addEventListener('online', now);
+  // A notification that came while ExFin is on screen: show the change instead.
+  navigator.serviceWorker?.addEventListener('message', visible);
   document.addEventListener('visibilitychange', visible);
   now();
   return () => {
@@ -190,6 +199,7 @@ export function startSync() {
     clearTimeout(soon);
     clearInterval(every);
     removeEventListener('online', now);
+    navigator.serviceWorker?.removeEventListener('message', visible);
     document.removeEventListener('visibilitychange', visible);
   };
 }

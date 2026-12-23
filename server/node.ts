@@ -228,6 +228,7 @@ export async function serve(o: Options): Promise<Running> {
         const a = await handle(
             new Request(url, { method: req.method, headers, body: body && new Uint8Array(body) }),
             env,
+            () => {}, // it goes on by itself: this process stays awake
           ),
           out: Record<string, string | string[]> = Object.fromEntries(a.headers);
         if (a.headers.getSetCookie().length) out['set-cookie'] = a.headers.getSetCookie();

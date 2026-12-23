@@ -6,6 +6,9 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 
 ## Not released yet
 
+**Added**
+- Notifications: hear when a friend adds or changes a bill you share, also while ExFin is closed. Turn them on under Account, on each device. They never say who or how much. On an iPhone they need the installed app.
+
 **Fixed**
 - Deciding against a receipt photo no longer pushes the form out of place, with its title and Close button out of reach.
 
