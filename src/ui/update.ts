@@ -77,10 +77,12 @@ export function useUpdate(): Update {
     ready: !!update,
     apply: () => {
       if (!update) return;
-      if (update === 'running') return location.reload();
+      // The one that waits now, as a still newer version may have taken its place. If none waits, it has started already,
+      // for example because Update was pressed in another tab. Then the browser has nothing more to say, and this page only has to open again.
+      const waiting = reg.current?.waiting;
+      if (!waiting) return location.reload();
       navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
-      // The one that waits now: a still newer version may have taken its place.
-      (reg.current?.waiting ?? update).postMessage('update');
+      waiting.postMessage('update');
       setTimeout(() => location.reload(), 5000); // in case the browser never says that it switched
     },
     check: able

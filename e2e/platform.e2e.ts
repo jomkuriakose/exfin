@@ -438,6 +438,36 @@ test('offers a new version and switches to it without losing data @alone', async
     writeFileSync(file, real);
   }
 });
+test('Update works in a second tab after the first one updated @alone', async ({ page, context }) => {
+  const { readFileSync, writeFileSync } = await import('node:fs'),
+    file = 'dist/sw.js',
+    real = readFileSync(file, 'utf8'),
+    offer = 'A new version of ExFin is ready.';
+  await start(page);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  const second = await context.newPage();
+  await second.goto(page.url());
+  await expect(second.getByRole('heading', { name: 'Welcome to ExFin' })).toBeVisible();
+  await second.waitForTimeout(500);
+  try {
+    writeFileSync(file, real.replace(/exfin-/, `exfin-${test.info().project.name}-${Date.now()}-`));
+    await page.evaluate(async () => {
+      await (await navigator.serviceWorker.getRegistration())!.update();
+    });
+    await expect(second.getByText(offer)).toBeVisible();
+    await page.getByRole('button', { name: 'Update' }).click();
+    await expect(page.getByText(offer)).toHaveCount(0);
+    await page.waitForTimeout(500);
+    // The version has started already, so nothing waits any more. The button must open it all the same, and at once.
+    const opened = second.waitForEvent('domcontentloaded', { timeout: 3000 });
+    await second.getByRole('button', { name: 'Update' }).click();
+    await opened;
+    await expect(second.getByRole('heading', { name: 'Welcome to ExFin' })).toBeVisible();
+    await expect(second.getByText(offer)).toHaveCount(0);
+  } finally {
+    writeFileSync(file, real);
+  }
+});
 test('an update that arrives with the page of the version before waits for the right one @alone', async ({ page }) => {
   const { readFileSync, writeFileSync } = await import('node:fs'),
     files = ['dist/sw.js', 'dist/index.html'],

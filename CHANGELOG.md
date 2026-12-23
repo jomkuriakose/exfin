@@ -7,6 +7,7 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 ## Not released yet
 
 **Fixed**
+- With ExFin open in two tabs or windows, pressing Update in one left a button in the other that did nothing. It now opens the new version there too.
 - Update sometimes did nothing: the notice went away and the version before stayed. It happened to a device that looked for an update in the moments while a release was still spreading, and got the old page with it. ExFin now checks that both belong together before it offers the update.
 
 Built, but switched off on the published site until R2 file storage is turned on. Receipts stay encrypted in the database until then.
