@@ -375,6 +375,38 @@ test.describe('Google Drive', () => {
     await page.getByRole('button', { name: 'Disconnect' }).click();
     await expect(page.getByRole('button', { name: 'Connect Google Drive' })).toBeVisible();
   });
+  test('Google Drive: a late answer does not hide the newest backup', async ({ page }) => {
+    const files = await fakeGoogle(page);
+    await start(page);
+    await getWords(page);
+    await connect(page);
+    await expect.poll(() => files.length).toBe(1);
+    const del = page.getByRole('button', { name: /^Delete the backup of/ });
+    await expect(del).toHaveCount(1);
+    // The next answer to "which backups are there" takes long, and says what was true when it was asked.
+    let late = false,
+      came = false;
+    await page.route(
+      u => u.pathname === '/drive/v3/files',
+      async r => {
+        if (late || r.request().method() !== 'GET') return r.fallback();
+        late = true;
+        const body = JSON.stringify({ files: files.map(f => ({ ...f, body: undefined })) });
+        await expect.poll(() => files.length).toBe(2);
+        await page.waitForTimeout(1200);
+        await r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body });
+        came = true;
+      },
+    );
+    await open(page, 'home');
+    await open(page, 'backup');
+    await expect.poll(() => late).toBe(true);
+    await page.getByRole('button', { name: 'Back up now' }).click();
+    await expect(del).toHaveCount(2);
+    await expect.poll(() => came).toBe(true);
+    await page.waitForTimeout(300);
+    await expect(del).toHaveCount(2);
+  });
   test('Google Drive: one backup can be deleted, also the last one', async ({ page }) => {
     const files = await fakeGoogle(page);
     await start(page);

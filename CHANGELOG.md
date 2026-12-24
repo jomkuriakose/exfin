@@ -18,6 +18,7 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 - On Android, the strip at the very bottom of the installed app stayed green, whatever design you had chosen. It is now light or dark, as your phone is. Android changes this by itself some time after the update, which can take a few days.
 - On a phone, a button no longer stays lit after a tap, and boxes and buttons reached with a keyboard or a screen reader no longer hide under the bar at the bottom.
 - On a phone, all choices in the bars on Forecast and Notifications fit on the screen. On Forecast, “1 year” was hidden on an iPhone.
+- On a slow connection, the list of backups in Google Drive could leave out the newest one until the page was opened again. The backup itself was there.
 - A link to a topic in Help shows the topic from its title on, also when it is taller than the screen.
 - The Tax page opens faster with many transactions.
 

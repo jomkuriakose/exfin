@@ -2,7 +2,7 @@
  * Backup to Google Drive or a file, and restoring.
  * @module
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { stamp } from '../lib/dates';
 import type { BackupFrequency } from '../lib/types';
 import * as drive from '../backup/drive';
@@ -105,10 +105,18 @@ export function BackupPage() {
       await backupToFolder(true);
       toast('Backed up to your folder.');
     });
+  // Two of these can be on their way at once. Only what the last one brings counts: an earlier one may arrive later,
+  // and would leave out the newest backup.
+  const asked = useRef(0);
   const refresh = async () => {
-    const all = await drive.list();
+    const mine = ++asked.current,
+      all = await drive.list().catch(e => {
+        if (mine === asked.current) throw e;
+      });
+    if (!all || mine !== asked.current) return;
     setFiles(all);
-    setPlain(await drive.unprotected(all));
+    const open = await drive.unprotected(all);
+    if (mine === asked.current) setPlain(open);
   };
   useEffect(() => {
     if (hasToken) refresh().catch(() => setFiles(null));

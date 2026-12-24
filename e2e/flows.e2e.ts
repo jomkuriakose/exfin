@@ -596,6 +596,7 @@ test('activity: a whole group joins at once', async ({ page }) => {
   };
   let d = await make('group', 'Flatmates', ['Ana', 'Bo']);
   await d.getByRole('button', { name: 'Add group' }).click();
+  await expect(page.getByRole('heading', { name: 'Flatmates', level: 1 })).toBeVisible(); // it opens by itself
   await open(page, 'shared');
   d = await make('activity', 'Goa', ['Ana']);
   const box = d.getByLabel('Add a person or a whole group');

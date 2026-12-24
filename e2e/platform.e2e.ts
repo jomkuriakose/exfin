@@ -736,7 +736,10 @@ test('a notification says the same few words, and is closed only while someone i
   page,
   context,
 }) => {
-  test.skip(test.info().project.name === 'iphone-webkit', 'Only Chrome lets a test deliver one.');
+  test.skip(
+    ['iphone-webkit', 'android-device'].includes(test.info().project.name),
+    'Only Chrome on a computer does it.',
+  );
   await context.grantPermissions(['notifications']);
   await page.goto('/');
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => 1));
