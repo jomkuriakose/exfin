@@ -2,16 +2,17 @@
  * The switch for notifications on this device.
  * @module
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../data/store';
-import { able, tryNews, turnOffNews, turnOnNews } from '../sync/push';
+import { able, renewNews, tryNews, turnOffNews, turnOnNews, watchAble } from '../sync/push';
 import { Card, fail } from './common';
 
 /** Turns notifications on and off, for someone who is signed in. */
 export function News() {
   const on = !!useStore().device.news,
     [can, setCan] = useState(able),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    wanted = useRef(false); // pressed, but the browser did not allow it yet
   const run = (f: () => Promise<unknown>) => {
     setBusy(true);
     void f()
@@ -20,6 +21,26 @@ export function News() {
         setBusy(false);
         setCan(able());
       });
+  };
+  const now = useRef({ on, busy });
+  now.current = { on, busy };
+  useEffect(() => {
+    let was = able();
+    return watchAble(() => {
+      const is = able(),
+        allowed = is === 'yes' && Notification.permission === 'granted',
+        { on, busy } = now.current;
+      setCan(is);
+      // Allowed in the browser's settings after all: finish what was asked for, or repair what the browser had stopped.
+      if (allowed && !busy && !on && wanted.current) run(turnOn);
+      else if (allowed && !busy && on && was === 'blocked') run(renewNews);
+      was = is;
+    });
+  }, []);
+  const turnOn = async () => {
+    wanted.current = true;
+    await turnOnNews();
+    wanted.current = false;
   };
   return (
     <Card title="While ExFin is closed">
@@ -47,7 +68,7 @@ export function News() {
                 </button>
               </>
             ) : (
-              <button disabled={busy} onClick={() => run(turnOnNews)}>
+              <button disabled={busy} onClick={() => run(turnOn)}>
                 {busy ? 'Turning on…' : 'Turn on notifications'}
               </button>
             )}
@@ -56,6 +77,19 @@ export function News() {
             They never say who or how much. The company that made your browser delivers them, and learns only that ExFin
             has news for this device.
           </small>
+          {on && /Mac/.test(navigator.userAgent) && navigator.maxTouchPoints < 2 && (
+            <details>
+              <summary>Nothing appears on your Mac?</summary>
+              <ul className="plain">
+                <li>
+                  Press <b>Show an example</b>. If you see nothing, open System Settings, Notifications, choose your
+                  browser (or ExFin, if you installed it) and allow them.
+                </li>
+                <li>Check that Focus, such as Do Not Disturb, is off.</li>
+                <li>Chrome, Brave and Edge get notifications only while they are running.</li>
+              </ul>
+            </details>
+          )}
         </>
       )}
     </Card>

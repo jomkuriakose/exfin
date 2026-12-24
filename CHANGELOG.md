@@ -10,6 +10,15 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
 **Changed**
+- While you are using ExFin, a short message on the page says that something is new in the bills you share.
+
+**Fixed**
+- The switch for notifications follows what you allow in the browser at once, without a refresh.
+- On a computer, a notification was hidden when the ExFin window was only in sight behind your work, and a second one made no banner while the first was still in the list. Both now show.
+
+## 24 December 2026: fingerprint on Android, faster shared bills
+
+**Changed**
 - Splitting a bill by amounts or percent: type what one person owes, and the rest is shared by those you have not typed anything for. What you typed stays as it is.
 - Changes to shared bills arrive faster while you are on Shared or Notifications.
 

@@ -472,7 +472,7 @@ This cannot erase the lost device. What is on it is protected only by app lock a
 1. The browser gives the device an address at the company that made it (Google, Apple, Mozilla or Microsoft). `sync/push.ts` sends that address to the server, and again at each start, because browsers change it now and then.
 2. A friend's device sends a change and says whether it is news. Bills that are only sent again, for example after the server lost them, are not.
 3. After answering, the server sends an empty message to the devices of the others in that space (`tell` in `server/push.ts`). It is signed with a key pair the server makes the first time someone needs it.
-4. The service worker (`vite.config.ts`) shows a fixed sentence. If ExFin is on screen, it fetches the change instead.
+4. The service worker (`vite.config.ts`) shows a fixed sentence. If the window is in sight, it fetches the change too. Only while someone is using it is the notification left out, and ExFin says it on the page.
 
 The addresses and the private half of the pair are encrypted with a key made from `AUTH_SECRET`, so a stolen database can't be used to find or wake anyone's devices. The server sends only to the known services of browsers, whatever address a device claims to have.
 
@@ -606,7 +606,7 @@ npm run check
 
 This runs formatting, type checks and the 259 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
 
-On 24 December 2026 all 264 unit tests and 470 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 24 December 2026 all 264 unit tests and 474 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 

@@ -146,6 +146,16 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
     };
   }, []);
   useEffect(startSync, []);
+  // While someone is using ExFin, the notification itself is not shown, so say it here.
+  useEffect(() => {
+    const say = (e: MessageEvent) => {
+      if (!document.hasFocus()) return;
+      if (e.data === 'news') toast('There is something new in the bills you share.');
+      if (e.data === 'reminder') toast('You have a reminder. See Notifications.');
+    };
+    navigator.serviceWorker?.addEventListener('message', say);
+    return () => navigator.serviceWorker?.removeEventListener('message', say);
+  }, []);
   // An invitation link: keep what it holds, and take it out of the address and the browser's history.
   useEffect(() => {
     const secret = page === 'join' && id && secretIn(id);

@@ -66,13 +66,13 @@ self.addEventListener('fetch', e => {
   e.respondWith(caches.open(CACHE).then(async c => (await c.match(e.request.mode === 'navigate' ? './' : e.request, { ignoreSearch: true, ignoreVary: true })) || fetch(e.request)));
 });
 self.addEventListener('push', e => e.waitUntil((async () => {
-  const open = (await self.clients.matchAll({ type: 'window' })).filter(c => c.visibilityState === 'visible');
+  const open = (await self.clients.matchAll({ type: 'window' })).filter(c => c.visibilityState === 'visible'), inUse = open.some(c => c.focused);
   const c = await caches.open('wake'), now = Date.now(), at = (await (await c.match('./at'))?.json()) ?? [], due = at.some(t => t <= now);
   if (due) await c.put('./at', new Response(JSON.stringify(at.filter(t => t > now))));
   const tag = due ? 'reminder' : 'news', body = due ? 'You have a reminder. Open ExFin to see it.' : 'There is something new in the bills you share.';
-  await self.registration.showNotification('ExFin', { body, tag, icon: './icon-192.png', silent: open.length > 0 });
-  if (!open.length) return;
-  open.forEach(c => c.postMessage('news'));
+  await self.registration.showNotification('ExFin', { body, tag, icon: './icon-192.png', silent: inUse, renotify: !inUse });
+  open.forEach(c => c.postMessage(tag));
+  if (!inUse) return;
   (await self.registration.getNotifications({ tag })).forEach(n => n.close());
 })()));
 self.addEventListener('notificationclick', e => {

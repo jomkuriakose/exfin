@@ -540,3 +540,49 @@ test('admin: figures without names, closing the server, pausing an account @alon
   await expect(page.getByText(/Up to date/)).toBeVisible();
   await boss.context().close();
 });
+
+test('login: the notification switch follows the browser’s permission without a refresh', async ({ page }) => {
+  // The browser's own part is replaced: a test can't press its question, and real ones need Google's or Apple's service.
+  await page.addInitScript(() => {
+    const w = window as any,
+      status = new EventTarget();
+    let sub: object | null = null;
+    w.now = 'denied';
+    w.allow = (p: string) => ((w.now = p), status.dispatchEvent(new Event('change')));
+    Object.defineProperty(w, 'Notification', {
+      value: {
+        get permission() {
+          return w.now;
+        },
+        // Put away in the address bar: no answer ever comes.
+        requestPermission: () => new Promise(() => {}),
+      },
+    });
+    Object.defineProperty(navigator, 'permissions', { value: { query: async () => status } });
+    w.PushManager ??= class {};
+    Object.defineProperty(ServiceWorkerRegistration.prototype, 'pushManager', {
+      value: {
+        getSubscription: async () => sub,
+        subscribe: async () =>
+          (sub = {
+            endpoint: 'http://localhost:5196/push/switch',
+            options: {},
+            unsubscribe: async () => !(sub = null),
+          }),
+      },
+    });
+  });
+  await firstDevice(page, someone());
+  const allow = (p: string) => page.evaluate(p => (window as any).allow(p), p);
+  await expect(page.getByText('Notifications from ExFin are blocked')).toBeVisible();
+  await allow('default');
+  await page.getByRole('button', { name: 'Turn on notifications' }).click();
+  await expect(page.getByRole('button', { name: 'Turning on…' })).toBeVisible();
+  await allow('granted');
+  await expect(page.getByText('On for this device.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Turn off notifications' })).toBeEnabled();
+  await allow('denied');
+  await expect(page.getByText('Notifications from ExFin are blocked')).toBeVisible();
+  await allow('granted');
+  await expect(page.getByText('On for this device.')).toBeVisible();
+});

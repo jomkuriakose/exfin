@@ -187,10 +187,11 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
       },
       {
         id: 'notifications',
-        title: 'Notifications on your phone',
+        title: 'Notifications on your phone or computer',
         points: [
           'On **Account**, press **Turn on notifications**, on each device that should have them. You then hear when a friend adds or changes a bill you share, and when a reminder is due, also while ExFin is closed.',
           'On an iPhone or iPad this needs the installed app: in Safari, tap Share, then Add to Home Screen.',
+          'On a Mac, also allow your browser under System Settings, Notifications. Chrome, Brave and Edge get notifications only while they are running.',
           'About friends you get one, and no more until you have opened ExFin. None of them ever says who, what or how much.',
         ],
         to: ['account', 'Account'],

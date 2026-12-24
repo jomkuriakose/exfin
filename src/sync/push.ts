@@ -39,10 +39,45 @@ async function register() {
   const s = await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want });
   await api('PUT', '/push', { to: s.endpoint });
 }
+/**
+ * Follows the permission, which can also change in the browser's own settings while ExFin is open.
+ * @returns a function that stops it
+ */
+export function watchAble(f: () => void) {
+  let status: PermissionStatus | undefined,
+    stopped = false;
+  void navigator.permissions?.query({ name: 'notifications' }).then(
+    s => {
+      if (stopped) return;
+      status = s;
+      s.addEventListener('change', f);
+    },
+    () => {},
+  );
+  // Not every browser says so by itself. Someone who comes back from the settings gives the window the focus.
+  addEventListener('focus', f);
+  document.addEventListener('visibilitychange', f);
+  return () => {
+    stopped = true;
+    status?.removeEventListener('change', f);
+    removeEventListener('focus', f);
+    document.removeEventListener('visibilitychange', f);
+  };
+}
+/** Asks the browser's question. Some put it away in the address bar and give no answer when it is allowed there. */
+function ask(): Promise<NotificationPermission> {
+  return new Promise((done, failed) => {
+    const stop = watchAble(() => {
+      if (Notification.permission === 'default') return;
+      stop();
+      done(Notification.permission);
+    });
+    Notification.requestPermission().then(p => (stop(), done(p)), failed);
+  });
+}
 /** Asks for permission and turns them on. Call it straight from a press: browsers refuse the question otherwise. */
 export async function turnOnNews() {
-  if ((await Notification.requestPermission()) !== 'granted')
-    throw new Error('Your browser did not allow notifications, so they stay off.');
+  if ((await ask()) !== 'granted') throw new Error('Your browser did not allow notifications, so they stay off.');
   await register().catch(e => {
     // The browser's own words for this are of no use to anyone.
     if (e instanceof DOMException) throw new Error('This browser could not turn on notifications. Try again later.');

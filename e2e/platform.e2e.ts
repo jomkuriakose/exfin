@@ -706,7 +706,7 @@ test.describe('while the other screens are still loading', () => {
     await expect(page.locator('main')).toContainText('£42.00');
   });
 });
-test('a notification says the same few words, and is closed only while ExFin is on screen', async ({
+test('a notification says the same few words, and is closed only while someone is using ExFin', async ({
   page,
   context,
 }) => {
@@ -735,8 +735,11 @@ test('a notification says the same few words, and is closed only while ExFin is 
     self.did = [];
     self.registration.showNotification = async function (title: string, o: any) {
       await show.call(this, title, o);
-      self.did.push(`${title}: ${o.body} (${o.tag}${o.silent ? ', silent' : ''})`);
+      self.did.push(`${title}: ${o.body} (${o.tag}${o.silent ? ', silent' : ''}${o.renotify ? ', again' : ''})`);
     };
+    // Whether the window has the focus is up to the computer too, so say it here.
+    self.inUse = true;
+    Object.defineProperty(self.WindowClient.prototype, 'focused', { get: () => self.inUse });
     self.Notification.prototype.close = function () {
       self.did.push('closed');
       return close.call(this);
@@ -750,6 +753,13 @@ test('a notification says the same few words, and is closed only while ExFin is 
   await send();
   await expect(page).toHaveTitle('news');
   await expect.poll(did).toEqual([`${says} (news, silent)`, 'closed']);
+  // On a computer the window can be in sight while someone works in another: it fetches the change, and this stays.
+  await worker.evaluate(() => void ((globalThis as any).inUse = false));
+  await page.evaluate(() => (document.title = 'x'));
+  await send();
+  await expect(page).toHaveTitle('news');
+  await expect.poll(async () => (await did()).slice(2)).toEqual([`${says} (news, again)`]);
+  await worker.evaluate(() => void (globalThis as any).did.pop());
   // ExFin is not on screen: they stay. The second takes the place of the first, because it has the same tag.
   await page.goto('about:blank');
   await expect
@@ -757,7 +767,7 @@ test('a notification says the same few words, and is closed only while ExFin is 
     .toBe(0);
   await send();
   await send();
-  await expect.poll(async () => (await did()).slice(2)).toEqual([`${says} (news)`, `${says} (news)`]);
+  await expect.poll(async () => (await did()).slice(2)).toEqual([`${says} (news, again)`, `${says} (news, again)`]);
   await page.waitForTimeout(300);
   expect((await did()).length).toBe(4);
   // A time this device asked to be woken at has passed: a reminder, once. The one of tomorrow stays.
@@ -772,10 +782,10 @@ test('a notification says the same few words, and is closed only while ExFin is 
   await send();
   await expect
     .poll(async () => (await did()).slice(4))
-    .toEqual(['ExFin: You have a reminder. Open ExFin to see it. (reminder)']);
+    .toEqual(['ExFin: You have a reminder. Open ExFin to see it. (reminder, again)']);
   expect(await times()).toEqual([tomorrow]);
   await send();
-  await expect.poll(async () => (await did()).slice(5)).toEqual([`${says} (news)`]);
+  await expect.poll(async () => (await did()).slice(5)).toEqual([`${says} (news, again)`]);
 });
 test('help: opens before setting up, finds topics, and leads to the pages', async ({ page }) => {
   await page.goto('/');
