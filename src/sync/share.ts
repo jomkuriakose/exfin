@@ -25,7 +25,7 @@ import {
   type Plan,
 } from '../data/shared';
 import { noteFriends } from '../data/note';
-import { change, getData, local, records, uid } from '../data/store';
+import { change, getData, local, records, uid, type Writer } from '../data/store';
 import { mirrorId, type Mirror, type Space } from '../lib/sharing';
 import type { ID } from '../lib/types';
 import { api, ServerError } from './api';
@@ -221,6 +221,7 @@ async function fetchNews(): Promise<News> {
 
   return change(w => {
     const start = w.ops.size;
+    if (joined.length) expectBills(w, 5); // their bills come next
     for (const j of joined) connect(w, w.get('links', j.id)!, j.user, j.name, pubs.get(j.id));
     for (const l of w.all('links')) {
       const there = r.links.some(x => x.id === l.id),
@@ -364,6 +365,12 @@ const gone = (e: unknown): undefined => {
 };
 
 /* ---------- Invitations ---------- */
+/**
+ * For a while, this device looks for news every few seconds. When an invitation is accepted, the two devices take
+ * turns: one has to see it and send its bills before the other can fetch them.
+ */
+const expectBills = (w: Writer, minutes: number) =>
+  w.put('device', { id: 'expecting', value: Date.now() + minutes * 60_000 });
 const own = async () => {
   const user = await local.get<ID>('user');
   if (!user || !(await local.get('account'))) throw new Error('Sign in on the Account page first.');
@@ -391,6 +398,7 @@ export async function invite(person: ID, email: string, myName: string): Promise
   const { until } = await api<{ until: number }>('POST', '/invites', { id, box, email: email.trim() });
   await change(w => {
     w.put('links', { id, person, key, secret, email: email.trim(), until });
+    expectBills(w, 15);
     w.update('settings', 'main', { name: myName });
   });
   return inviteLink(secret);
@@ -437,6 +445,7 @@ export async function acceptInvite(i: Invitation, person: ID | undefined, myName
   }
   await change(w => {
     connect(w, link, i.user, i.name);
+    expectBills(w, 15);
     w.remove('device', 'invite');
   }, 'sync');
 }

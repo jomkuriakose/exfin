@@ -9,11 +9,19 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 **Changed** (built, but switched off on the published site until R2 file storage is turned on; receipts stay encrypted in the database until then)
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
+**Changed**
+- Splitting a bill by amounts or percent: type what one person owes, and the rest is shared by those you have not typed anything for. What you typed stays as it is.
+- Changes to shared bills arrive faster while you are on Shared or Notifications.
+
+**Fixed**
+- After a friend accepted an invitation, the bills could take minutes to appear unless you refreshed the page. They now come by themselves, usually within half a minute, when both have ExFin open.
+
+## 24 December 2026: commas in amounts, net worth by month
+
 **Added**
 - Commas appear by themselves while you type an amount. ExFin writes 1,00,00,000 unless you choose 10,000,000 under **Settings**, **Currency**, **Commas in amounts**. The choice holds for every amount on screen, whatever the language of the device.
 
 **Changed**
-- Splitting a bill by amounts or percent: type what one person owes, and the rest is shared by those you have not typed anything for. What you typed stays as it is.
 - Savings is already chosen when you add an account.
 
 **Fixed**

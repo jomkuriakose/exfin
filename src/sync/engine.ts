@@ -1,6 +1,6 @@
 /**
  * Keeps this device in step with the account: after each change, on return to the app, and every minute while it is in
- * use. A window that is only left open asks less often.
+ * use. More often while a friend's bills are on screen or on their way, less often in a window that is only left open.
  * @module
  */
 import { useSyncExternalStore } from 'react';
@@ -18,7 +18,7 @@ import {
   type Reply,
   type SealedLock,
 } from '../data/outbox';
-import { backedUp, change, local, lookElsewhere, subscribe, tableOf } from '../data/store';
+import { backedUp, change, getData, local, lookElsewhere, subscribe, tableOf } from '../data/store';
 import { network } from '../data/network';
 import { wordsLock } from '../data/vault';
 import { api, Offline, ServerError } from './api';
@@ -179,14 +179,30 @@ const USES = ['pointerdown', 'keydown', 'wheel', 'touchmove'];
 /** Without a press or a key for this long, nobody is using the window. */
 const UNUSED = 3 * 60_000,
   /** How often an unused window still asks for news. */
-  SELDOM = 5 * 60_000;
+  SELDOM = 5 * 60_000,
+  /** How often one in use asks. shared: something of a friend's is on screen. expected: a friend is about to send. */
+  EVERY = { usual: 60_000, shared: 15_000, expected: 10_000 },
+  TICK = 5000;
+/** How much of a hurry there is. */
+export type Pace = keyof typeof EVERY;
 /**
- * Whether it is time to ask the server for news. Asked once a minute, while the window can be seen.
+ * Whether it is time to ask the server for news. Looked at every few seconds, while the window can be seen.
  * @param used when someone last pressed something
  * @param asked when the server was last asked
  */
-export const timeToAsk = (now: number, used: number, asked: number) =>
-  now - used < UNUSED || now - asked > SELDOM - 5000; // timers are never exact
+export const timeToAsk = (now: number, used: number, asked: number, pace: Pace = 'usual') =>
+  now - asked > (pace === 'expected' || now - used < UNUSED ? EVERY[pace] : SELDOM) - TICK / 2; // timers are never exact
+/** Asks more often only where someone would notice: each question counts towards the server's free plan. */
+function paceNow(): Pace {
+  const d = getData(),
+    now = Date.now();
+  // Not while something is wrong, so that a server in trouble gets no extra work.
+  if (state.is !== 'done' || !d.links.length) return 'usual';
+  if (d.device.expecting > now) return 'expected';
+  return /^#\/(shared|notices)/.test(location.hash) || d.links.some(l => l.secret && l.until! > now)
+    ? 'shared'
+    : 'usual';
+}
 
 /**
  * Starts syncing by itself, as far as the person wants that on this device.
@@ -214,7 +230,7 @@ export function startSync() {
         if ((await syncInfo().catch(() => null)) && (await pendingCount())) now();
       }, 1200);
     }),
-    every = setInterval(() => timeToAsk(Date.now(), used, asked) && visible(), 60_000);
+    every = setInterval(() => timeToAsk(Date.now(), used, asked, paceNow()) && visible(), TICK);
   for (const e of USES) addEventListener(e, use, { passive: true });
   addEventListener('online', now);
   // A notification that came while ExFin is on screen: show the change instead.

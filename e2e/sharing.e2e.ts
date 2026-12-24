@@ -355,3 +355,49 @@ test('friends: wrong account, wrong link, and pasting a link', async ({ page: an
   await expect(ann.getByRole('button', { name: 'Invite Bob' })).toBeVisible();
   await eve.context().close();
 });
+
+test('friends: after accepting, the bills appear on both sides without a press or a refresh', async ({
+  page: ann,
+  browser,
+  viewport,
+}) => {
+  test.setTimeout(120_000);
+  const id = crypto.randomUUID().slice(0, 8),
+    bob = await another(browser, { viewport });
+  await ann.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { value: async (x: { text: string }) => void (document.title = x.text) });
+  });
+  await start(ann, 'GBP', SITE);
+  await open(ann, 'shared');
+  await ann.locator('main').getByRole('button', { name: 'Add person' }).click();
+  await dlg(ann).getByLabel('Name').fill('Bob');
+  await dlg(ann).getByRole('button', { name: 'Add person' }).click();
+  await person(ann, 'Bob');
+  await ann.getByRole('button', { name: 'Split a bill' }).click();
+  await dlg(ann).getByLabel('Amount').first().fill('40');
+  await dlg(ann).getByLabel('Description').fill('Old dinner');
+  await saveTx(ann);
+  await signUp(ann, `ann-${id}@example.com`);
+  await start(bob, 'GBP', SITE);
+  await signUp(bob, `bob-${id}@example.com`);
+
+  await person(ann, 'Bob');
+  await ann.getByRole('button', { name: 'Invite Bob' }).click();
+  await dlg(ann).getByLabel('Their email').fill(`bob-${id}@example.com`);
+  await dlg(ann).getByLabel('Your name').fill('Ann');
+  await dlg(ann).getByRole('button', { name: 'Make invitation' }).click();
+  await ann.getByRole('button', { name: 'Send the link' }).click();
+  await bob.goto(/http\S+/.exec(await ann.title())![0]);
+  await bob.getByLabel('Your name').fill('Bob');
+  await bob.getByRole('button', { name: 'Accept' }).click();
+  await expect(bob.getByText('You now share bills with Ann')).toBeVisible();
+  // From here on nobody touches Ann's window, and Bob only looks.
+  await expect(bob.getByRole('button', { name: /^Ann/ })).toContainText('£20.00', { timeout: 40_000 });
+  await person(bob, 'Ann');
+  await bob.getByRole('button', { name: 'Split a bill' }).click();
+  await dlg(bob).getByLabel('Amount').first().fill('10');
+  await dlg(bob).getByLabel('Description').fill('Taxi');
+  await saveTx(bob);
+  await expect(ann.getByRole('button', { name: /Taxi/ })).toBeVisible({ timeout: 25_000 });
+  await bob.context().close();
+});

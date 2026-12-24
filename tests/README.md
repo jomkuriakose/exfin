@@ -7,7 +7,7 @@ There are two sets:
 | Set | Folder | Tests | Time | What it does |
 |---|---|---|---|---|
 | **Unit tests** | `tests/` | 248 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
-| **Browser tests** | `e2e/` | 465, plus 11 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
+| **Browser tests** | `e2e/` | 469, plus 11 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
 
 ## Run them
 
@@ -133,7 +133,7 @@ Last full run: 24 December 2026, on version 1.1.0 with everything in the [change
 
 | Where | Passed | Skipped | Failed |
 |---|---|---|---|
-| Unit tests | 263 | 0 | 0 |
+| Unit tests | 264 | 0 | 0 |
 | Chrome at desktop, Android and iPhone size, and Safari's engine | 457 | 11 | 0 |
 | Android 16 emulator, real Chrome 134 | 65 | 9 | 0 |
 | iPhone 17 simulator (iOS 27.3), real Safari | 70 | 5 | 0 |

@@ -46,6 +46,12 @@ export function Connection({ p }: { p: Person }) {
             {p.name} sees the bills you are both in, and everything in groups you share, and can edit or delete them.
             Your accounts, tags, notes and receipts stay private.
           </p>
+          {!d.spaces.some(s => s.users.includes(p.user!)) && (
+            <p role="status">
+              No shared bills yet. If {p.name} has some with you, they appear here by themselves once {p.name} has ExFin
+              open.
+            </p>
+          )}
           <div className="row">
             <button onClick={() => setStop(true)}>Stop sharing</button>
           </div>
@@ -266,7 +272,7 @@ function Accept({ i, onDrop }: { i: Invitation; onDrop: () => void }) {
           try {
             await acceptInvite(i, who || undefined, name.trim());
             await syncNow();
-            toast(`You now share bills with ${i.name}.`);
+            toast(`You now share bills with ${i.name}. Theirs appear by themselves once ${i.name} has ExFin open.`);
             go('shared');
           } catch (x) {
             fail(x);

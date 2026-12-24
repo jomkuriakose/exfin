@@ -1,3 +1,4 @@
+import { timeToAsk, type Pace } from '../src/sync/engine';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { newSecret, toWords } from '../src/crypto/words';
 import { receipt } from '../src/data/actions';
@@ -660,4 +661,17 @@ it('Drive: erasing one device leaves the others connected; reporting one lost en
   await a.reload();
   await a.sync();
   expect(a.app.drive.ended(a.data)).toBe(true);
+});
+
+it('asks for news more often while a friend is expected, and seldom when nobody uses the window', () => {
+  const s = 1000,
+    now = 1e9,
+    every = (idle: number, pace?: Pace) => {
+      let t = 5;
+      while (!timeToAsk(now, now - idle * s, now - t * s, pace)) t += 5;
+      return t;
+    };
+  expect([every(0), every(0, 'shared'), every(0, 'expected')]).toEqual([60, 15, 10]);
+  // Left open: only an expected friend still counts.
+  expect([every(600), every(600, 'shared'), every(600, 'expected')]).toEqual([300, 300, 10]);
 });

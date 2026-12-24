@@ -422,7 +422,7 @@ sequenceDiagram
   B->>B: Decrypt, check, keep the later change
 ```
 
-- Changes are sent about a second after you make them. Each device looks for new ones when it opens, when it comes back to the front or online, and every minute while someone uses it. A window that is only left open asks every 5 minutes, and at once when someone is back.
+- Changes are sent about a second after you make them. Each device looks for new ones when it opens, when it comes back to the front or online, and every minute while someone uses it. On **Shared** and **Notifications**, and while an invitation is open, it is every 15 seconds. For 15 minutes after an invitation is made or accepted, every 10 (`timeToAsk`). A window that is only left open asks every 5 minutes, and at once when someone is back.
 - The server accepts a change only if it was based on the latest version. Otherwise the device gets that version back and decides.
 - If two devices change the same record, the later change wins. The times are inside the encrypted records, so the server cannot see or use them.
 - A record that is altered, swapped, rolled back or invented by the server is refused, and the device puts its own version back. A brand-new device cannot tell whether the server gives it an old copy.
@@ -606,7 +606,7 @@ npm run check
 
 This runs formatting, type checks and the 259 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
 
-On 24 December 2026 all 263 unit tests and 465 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 24 December 2026 all 264 unit tests and 469 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 
