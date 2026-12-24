@@ -72,7 +72,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 |---|---|
 | Everything encrypted on the device; the server can't read it | Live. No outside expert has checked it |
 | 12 recovery words, app lock, fingerprint or face | Live |
-| Lock button at the top of each page, for all open tabs | Built, not published yet |
+| Lock button at the top of each page, for all open tabs | Live |
 | Google sign-in, sync between devices, sign-in history, signing out a lost device | Live. The app is in Google's testing mode, so only people you list there can sign in |
 | Backup to Google Drive | Live, partly tried: a real backup worked, restoring one from the real Drive was not tried |
 | Backup to a file | Live |
@@ -90,7 +90,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | Search box in the menu for pages and their options | Live |
 | Button back to the top, Find with Ctrl and K, Help, About, "Your data" | Live |
 | Admin page: accounts, use, closing the server, limits on requests | Live |
-| Admin page: removing a paused account | Built, not published yet |
+| Admin page: removing a paused account | Live |
 | Questions from an AI app (MCP), on your own computer | Built. Not tried inside a real AI app |
 | Hosting without Cloudflare, also with Docker | Built. The server is tested; Docker itself was not run |
 | A public page that shows ExFin to others, in its own repository (`exfin-site`) | Live at https://exfinapp.pages.dev |
