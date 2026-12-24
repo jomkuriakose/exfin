@@ -43,6 +43,13 @@ export const test = base.extend<{ watch: void }, { phone: Phone | null }>({
       await c.send('Storage.clearDataForOrigin', { origin: `http://localhost:${port}`, storageTypes: 'all' });
     await context.clearCookies();
     await use(page);
+    // Playwright takes no picture of this shared browser. This tells what was on the screen when a test failed.
+    if (info.status !== info.expectedStatus)
+      console.log(
+        await page
+          .evaluate(() => JSON.stringify([location.href, history.state, document.body.innerText.slice(0, 1500)]))
+          .catch(String),
+      );
     // A clock that a test has set or stopped stays so for this browser, and would stop the tests after it.
     const clock = await page.evaluate(() => '__pwClock' in globalThis).catch(() => true);
     await page.close();
@@ -83,8 +90,10 @@ export async function start(p: Page, currency = 'GBP', at = '/') {
 }
 /** From here on, each load of the page is like opening ExFin anew, not like a refresh: with app lock on, it is locked. */
 export const openAnew = (p: Page) => p.addInitScript(() => sessionStorage.removeItem('refresh'));
+/** Changes the page by its address. ExFin's own buttons wait for the Back step of a form that has just closed; so does this. */
 export async function open(p: Page, hash: string) {
   await p.waitForTimeout(60);
+  await p.waitForFunction(() => document.querySelector('dialog[open], [role=dialog]') || !history.state?.dialog);
   await p.evaluate(h => {
     location.hash = '/' + h;
   }, hash);

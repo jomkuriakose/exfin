@@ -368,8 +368,7 @@ test.describe('Google Drive after signing in', () => {
       const now = Date.now;
       Date.now = () => now() + 2 * 864e5;
     });
-    await page.goto(SITE);
-    await page.reload();
+    await page.goto(SITE); // Loads ExFin anew. A second load right after it would cut off the manifest, an error in Chrome.
     await expect.poll(() => files.length, { timeout: 15_000 }).toBe(2);
     await expect(page.getByText('backup is due')).toHaveCount(0);
     await expect(page.getByText('Keep an encrypted backup')).toHaveCount(0);
