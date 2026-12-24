@@ -7,6 +7,8 @@ import { releases } from './src/lib/releases.ts';
 
 /** Host settings, not app files. Hosts do not serve _headers, and one missing file would stop the whole offline install. */
 const NOT_CACHED = ['_headers', '_routes.json', '404.html', '.DS_Store'];
+const notes = releases(readFileSync('CHANGELOG.md', 'utf8')),
+  NOTES = 'notes.json';
 /** The message is empty, so what it is about comes from here. A device keeps the times it asked to be woken at in the cache
  *  'wake' (src/sync/push.ts): if one has passed, the message is a reminder. Otherwise a friend changed something.
  *  Browsers insist that every message from the server shows a notification, so one is shown and closed again if ExFin is open.
@@ -25,7 +27,10 @@ const serviceWorker = () => ({
       './',
       ...Object.keys(bundle).filter(f => !f.endsWith('.map') && f !== 'index.html'),
       ...readdirSync('public').filter(f => !NOT_CACHED.includes(f)),
+      NOTES,
     ];
+    // Kept with the version it belongs to, so it can be read before that version is started, also offline.
+    this.emitFile({ type: 'asset', fileName: NOTES, source: JSON.stringify(notes) });
     // The file the page starts with. Its name changes with every version.
     const first = Object.values(bundle).find((b: any) => b.isEntry)!.fileName;
     const version = createHash('sha256')
@@ -114,7 +119,7 @@ export default defineConfig({
   define: {
     __VERSION__: JSON.stringify(JSON.parse(readFileSync('package.json', 'utf8')).version),
     __DATE__: JSON.stringify(changed()),
-    __RELEASES__: JSON.stringify(releases(readFileSync('CHANGELOG.md', 'utf8'))),
+    __RELEASES__: JSON.stringify(notes),
   },
   base: './',
   build: {

@@ -23,6 +23,9 @@ export function releases(text: string, most = 12): Release[] {
     })
     .filter(r => r.points.length);
 }
+/** What a version brings that this one does not have. */
+export const notesBetween = (mine: Release[], next: Release[]): Release[] =>
+  next.filter(r => !mine.some(m => m.id === r.id));
 /** The versions that came after the one seen last. All of them count as seen if that one is not in the list any more. */
 export function newReleases(all: Release[], seen: string): Release[] {
   const i = all.findIndex(r => r.id === seen);

@@ -295,7 +295,8 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
         id: 'updates',
         title: 'New versions',
         points: [
-          'ExFin says when a new version is ready. Press **Update now** when it suits you. Your data stays.',
+          'ExFin says when a new version is ready. **What’s new** lists what it brings. Press **Update now** when it suits you. Your data stays.',
+          'This works without an account too. The device only has to be online for a moment while ExFin is open.',
           '**Look for a new version** is in Settings, under **Version**.',
         ],
         to: ['settings', 'Settings'],

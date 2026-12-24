@@ -514,7 +514,8 @@ test('offers a new version and switches to it without losing data @alone', async
   // Run apart from the rest (see package.json), because it edits the served build. A changed sw.js is what a new release looks like to the browser.
   const { readFileSync, writeFileSync } = await import('node:fs'),
     file = 'dist/sw.js',
-    real = readFileSync(file, 'utf8');
+    real = readFileSync(file, 'utf8'),
+    notes = readFileSync('dist/notes.json', 'utf8');
   await start(page);
   await addAccount(page, 'Bank', '42');
   await page.evaluate(() => navigator.serviceWorker.ready);
@@ -528,11 +529,26 @@ test('offers a new version and switches to it without losing data @alone', async
     await c.put(lib, new Response(await had.blob(), { headers: { 'Content-Type': 'text/javascript', Kept: 'yes' } }));
   });
   try {
+    const news = { id: 'Tea is made', name: '1 January 2027: tea', points: ['Tea is made by itself.'] };
+    writeFileSync('dist/notes.json', JSON.stringify([news, ...JSON.parse(notes)]));
     writeFileSync(file, real.replace(/exfin-/, `exfin-${test.info().project.name}-${Date.now()}-`));
     await page.evaluate(async () => {
       await (await navigator.serviceWorker.getRegistration())!.update();
     });
-    await page.getByRole('button', { name: 'Update' }).click();
+    // Its notes can be read first, without a connection, and only what is new is in them.
+    const read = page.getByRole('button', { name: 'What’s new' });
+    await expect(read).toBeVisible();
+    await page.context().setOffline(true);
+    await read.click();
+    await expect(dlg(page).getByText('Tea is made by itself.')).toBeVisible();
+    await expect(dlg(page).getByRole('listitem')).toHaveCount(1);
+    if (process.env.SHOTS)
+      await page.screenshot({ path: `${process.env.SHOTS}/${test.info().project.name}-notes.png` });
+    await dlg(page).getByRole('button', { name: 'Later' }).click();
+    await expect(page.getByText('A new version of ExFin is ready.')).toBeVisible();
+    await page.context().setOffline(false);
+    await read.click();
+    await dlg(page).getByRole('button', { name: 'Update now' }).click();
     await expect(page.getByText('A new version of ExFin is ready.')).toHaveCount(0);
     await open(page, 'accounts');
     await expect(page.locator('main')).toContainText('£42.00');
@@ -545,6 +561,7 @@ test('offers a new version and switches to it without losing data @alone', async
     });
     expect(kept).toEqual(['yes', 1]); // and the earlier version's copy is gone
   } finally {
+    writeFileSync('dist/notes.json', notes);
     writeFileSync(file, real);
   }
 });

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { newSecret, toWords } from '../src/crypto/words';
 import { clean } from '../src/data/check';
 import { txChanges } from '../src/lib/notices';
-import { newReleases, releases } from '../src/lib/releases';
+import { newReleases, notesBetween, releases } from '../src/lib/releases';
 import { MOST_WAKES, reminders, wakes } from '../src/lib/reminders';
 import { ME, type Budget, type Recurring, type Tx } from '../src/lib/types';
 import { wake } from '../server/push';
@@ -108,6 +108,8 @@ it('versions are read from the change log, and only later ones are news', () => 
   ]);
   expect(newReleases(r, 'Old')).toEqual([r[0]]);
   expect(newReleases(r, r[0].id)).toEqual([]);
+  expect(notesBetween(r.slice(1), r)).toEqual([r[0]]);
+  expect(notesBetween(r, r)).toEqual([]);
   expect(newReleases(r, 'forgotten')).toEqual([r[0]]);
 });
 

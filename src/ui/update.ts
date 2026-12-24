@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { network } from '../data/network';
+import { notesBetween, type Release } from '../lib/releases';
 
 /** The version in use, and the day of its last change. Filled in when ExFin is built. */
 export const VERSION = { name: __VERSION__, date: __DATE__ };
@@ -36,6 +37,19 @@ const loaded = (w: ServiceWorker) =>
     w.addEventListener('statechange', look);
     look();
   });
+/**
+ * What the version that waits brings. It was loaded together with that version, so this works offline too. The copy
+ * is looked up by hand, because an ordinary request would be answered with the notes of the version in use.
+ */
+export async function updateNotes(): Promise<Release[]> {
+  const found: Release[] = [];
+  for (const k of await caches.keys()) {
+    if (!k.startsWith('exfin-')) continue;
+    const kept = await (await caches.open(k)).match('./notes.json', { ignoreVary: true });
+    if (kept) found.push(...notesBetween([...__RELEASES__, ...found], await kept.json()));
+  }
+  return found;
+}
 /** Follows new versions. Used once, by App. */
 export function useUpdate(): Update {
   const [update, setUpdate] = useState<ServiceWorker | 'running' | null>(null),

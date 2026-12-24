@@ -93,6 +93,8 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | Admin page: removing a paused account | Live |
 | Asking for an account: approve or reject new people, with notifications to both | Live, partly tried: with stand-ins for Google and the notification services |
 | Buy Me a Coffee button at the top of each page | Live |
+| Reading what a new version brings before updating | Built, not published yet |
+| Guide for hosting your own copy | Written. Way A follows how this site was made; the Docker way was not run |
 | Questions from an AI app (MCP), on your own computer | Built. Not tried inside a real AI app |
 | Hosting without Cloudflare, also with Docker | Built. The server is tested; Docker itself was not run |
 | A public page that shows ExFin to others, in its own repository (`exfin-site`) | Live at https://exfinapp.pages.dev |

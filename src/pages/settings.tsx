@@ -11,6 +11,7 @@ import { fmtDate } from '../lib/dates';
 import { missingRates } from '../lib/ledger';
 import * as drive from '../backup/drive';
 import { Amount, Card, Confirm, count, fail, Field, Icon, Page, Seg, toast } from '../ui/common';
+import { NotesButton } from '../ui/Notes';
 import { startOver } from '../ui/history';
 import { Num } from '../ui/SplitEditor';
 import { network, setNetwork, type Network } from '../data/network';
@@ -333,9 +334,12 @@ function VersionCard({ update }: { update: Update }) {
       </p>
       <div className="row wrap">
         {update.ready ? (
-          <button className="primary" onClick={update.apply}>
-            Update now
-          </button>
+          <>
+            <button className="primary" onClick={update.apply}>
+              Update now
+            </button>
+            <NotesButton update={update} />
+          </>
         ) : (
           update.check && (
             <button

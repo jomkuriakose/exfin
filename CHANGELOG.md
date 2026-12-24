@@ -9,6 +9,10 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 **Changed** (built, but switched off on the published site until R2 file storage is turned on; receipts stay encrypted in the database until then)
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
+**New: update notes**
+- **What's new** beside **Update** shows what a new version brings before you start it, also offline.
+- A step-by-step guide for hosting your own copy: `docs/HOSTING.md`.
+
 ## 24 December 2026: asking for an account
 
 **New**

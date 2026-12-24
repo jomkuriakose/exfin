@@ -9,6 +9,7 @@ import { REMIND } from '../lib/reminders';
 import type { Remind } from '../lib/types';
 import { change, getData, local, update, useStore } from '../data/store';
 import { Card, Empty, fail, Field, go, Icon, Page, Seg, useRoute } from '../ui/common';
+import { Releases } from '../ui/Notes';
 import { News } from '../ui/News';
 
 type Show = 'all' | 'friend' | 'remind' | 'mine' | 'app';
@@ -77,7 +78,7 @@ export function NoticesPage() {
     >
       <Seg label="Show" value={show} options={SHOWS.map(([k, l]) => [k, l])} onChange={setShow} />
       {show === 'app' ? (
-        <Releases />
+        <Releases list={__RELEASES__} />
       ) : list.length ? (
         <Card>
           {[...days].map(([day, items]) => (
@@ -133,17 +134,6 @@ function Line({ n, fresh }: { n: Notice; fresh: boolean }) {
     </li>
   );
 }
-/** What came with each version. */
-const Releases = () =>
-  __RELEASES__.map(r => (
-    <Card key={r.id} title={r.name}>
-      <ul className="points">
-        {r.points.map((p, i) => (
-          <li key={i}>{p}</li>
-        ))}
-      </ul>
-    </Card>
-  ));
 /** When to be reminded, on all of the person's devices. */
 function Reminders() {
   const w = { ...REMIND, ...useStore().settings.remind },

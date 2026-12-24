@@ -19,6 +19,7 @@ import { ToTop } from './ui/ToTop';
 import type { TxPreset } from './ui/TxForm';
 import { watchAccess } from './sync/access';
 import { startSync, syncNow, useSync } from './sync/engine';
+import { NotesButton } from './ui/Notes';
 import { network, setNetwork } from './data/network';
 import { showsAll, showsPage } from './lib/features';
 import { useUpdate } from './ui/update';
@@ -314,6 +315,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
           {update.ready && (
             <div className="banner">
               <span>A new version of ExFin is ready.</span>
+              <NotesButton update={update} />
               <button onClick={update.apply}>Update</button>
             </div>
           )}
