@@ -628,7 +628,7 @@ To try login and sharing by hand without any setup, use `npm run local`. It runs
 
 ## Put it on your phone
 
-**ExFin is published at https://exfin.pages.dev** (first on 14 December 2026, version 1.1.0 on 23 December). R2 is not turned on there, so it was published from a copy without the `[[r2_buckets]]` part of `wrangler.toml`; with that part, publishing fails. Receipts there stay in the database. Steps 1 to 3 below are done, so go to step 5 to install it, or use step 4 to publish a change. Google login is set up there too. Google's side is still in **Testing**, so only people listed there as test users can sign in.
+**ExFin is published at https://exfin.pages.dev** (first on 14 December 2026, version 1.1.0 on 23 December). R2 is not turned on there, so it was published from a copy without the `[[r2_buckets]]` part of `wrangler.toml`; with that part, publishing fails. Receipts there stay in the database. Steps 1 to 3 below are done, so go to step 5 to install it, or use step 4 to publish a change. Google login is set up there too. Google's side is **In production** since 24 December, so anyone can sign in, and the administrator approves each new person.
 
 Phones only install web apps from an `https://` address, so ExFin has to be hosted somewhere first.
 

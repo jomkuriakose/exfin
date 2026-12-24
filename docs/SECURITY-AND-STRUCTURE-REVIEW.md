@@ -68,7 +68,7 @@ The table describes each flaw as it was found. "Tested" means shown by running t
 
 | # | Finding | Why it matters | Change |
 |---|---|---|---|
-| C1 | **Done**, with a private copy on GitHub. **The project is not in git** | No history, no way back from a bad edit, and no reviewed releases, which B1 depends on | Create a repository first. |
+| C1 | **Done**, with a copy on GitHub. **The project is not in git** | No history, no way back from a bad edit, and no reviewed releases, which B1 depends on | Create a repository first. |
 | C2 | **Done.** Screens save data directly: 48 places across 6 files | Encryption and sync would have to be added in all of them, and one missed place is a leak | One data layer (`src/data`) that every screen uses. **This must come before encryption** |
 | C3 | **Fixed.** You are stored as `me` in every bill | Meaningless on a friend's device | Permanent member IDs, turned into `me` on reading |
 | C4 | **Fixed.** Private and shared parts of a bill are one record | Sharing would leak account links, tags and notes | Two record types |

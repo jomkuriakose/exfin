@@ -73,7 +73,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | Everything encrypted on the device; the server can't read it | Live. No outside expert has checked it |
 | 12 recovery words, app lock, fingerprint or face | Live |
 | Lock button at the top of each page, for all open tabs | Live |
-| Google sign-in, sync between devices, sign-in history, signing out a lost device | Live. The app is in Google's testing mode, so only people you list there can sign in |
+| Google sign-in, sync between devices, sign-in history, signing out a lost device | Live. Open to everyone with a Google account since 24 December; the administrator approves each new person |
 | Backup to Google Drive | Live, partly tried: a real backup worked, restoring one from the real Drive was not tried |
 | Backup to a file | Live |
 | Backup to a folder, or through the phone's Share button | Live, partly tried: with stand-ins for the folder and the share sheet |
@@ -93,7 +93,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | Admin page: removing a paused account | Live |
 | Asking for an account: approve or reject new people, with notifications to both | Live, partly tried: with stand-ins for Google and the notification services |
 | Buy Me a Coffee button at the top of each page | Live |
-| Reading what a new version brings before updating | Built, not published yet |
+| Reading what a new version brings before updating | Live |
 | Guide for hosting your own copy | Written. Way A follows how this site was made; the Docker way was not run |
 | Questions from an AI app (MCP), on your own computer | Built. Not tried inside a real AI app |
 | Hosting without Cloudflare, also with Docker | Built. The server is tested; Docker itself was not run |
@@ -131,7 +131,6 @@ These work in tests, with stand-ins or simulators:
 - Making the repository public, so that the link on the About page opens for everyone
 - A security check by someone from outside
 - A lawyer's look at the privacy page (India's DPDP Act, GDPR)
-- **Publish app** at Google, so that anyone can sign in. It costs nothing and needs no review, because ExFin asks only for harmless permissions. An own web address is not needed for it
 
 **3. Can be built at no cost**
 
