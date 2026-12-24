@@ -170,24 +170,32 @@ export const IOS =
  * starts below the clock, so there the page's own height counts, not the screen's.
  */
 const FLOATING_BAR = IOS && Number(/Version\/(\d+)/.exec(navigator.userAgent)?.[1] ?? 26) >= 26;
-/** iPhones slide the keyboard over the page without resizing it, so lift the dialog above the keyboard. Android resizes the page itself. */
+/** The height of the page without a keyboard, for the width it has now. */
+let tall = 0,
+  wide = 0;
+const measure = () => {
+  const { clientWidth, clientHeight } = document.documentElement;
+  if (clientWidth !== wide) [wide, tall] = [clientWidth, 0];
+  // Newer iPhones make the page itself smaller for the keyboard, so its height then says nothing about a keyboard.
+  tall = IOS ? Math.max(tall, clientHeight) : clientHeight;
+};
+measure();
+addEventListener('resize', measure);
+/** Older iPhones slide the keyboard over the page without resizing it, so lift the dialog above the keyboard. Android resizes the page itself. */
 function fitAboveKeyboard(d: HTMLElement): () => void {
   const v = window.visualViewport;
   if (!v) return () => {};
   const fit = () => {
+    measure();
     const below = Math.round(document.documentElement.clientHeight - v.height - v.offsetTop),
-      up = v.scale < 1.05 && document.documentElement.clientHeight - v.height > 120;
+      up = v.scale < 1.05 && tall - v.height > 120;
     up ? d.style.setProperty('--safe', '0px') : d.style.removeProperty('--safe'); // the keyboard covers the home bar
     d.style.maxHeight = up ? `${Math.round(v.height - 8)}px` : '';
     d.style.marginBottom = up ? `${Math.max(0, below)}px` : '';
     d.style.paddingBottom =
       up &&
       FLOATING_BAR &&
-      ((navigator as { standalone?: boolean }).standalone
-        ? document.documentElement.clientHeight
-        : screen.height - 60) -
-        v.height <
-        365
+      ((navigator as { standalone?: boolean }).standalone ? tall : screen.height - 60) - v.height < 365
         ? '56px'
         : '';
   };

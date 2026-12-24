@@ -11,6 +11,8 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 
 **Fixed**
 - On a computer, a click on the menu did nothing if the mouse moved slightly while pressing, or right after a form had closed.
+- On an iPhone, a button could need several taps: iOS drops a tap made while it is still busy with the one before. ExFin now notices such a tap and presses the button itself. Buttons also show that they are pressed.
+- On newer iPhones, the bar above the keyboard could cover the button at the bottom of a form. ExFin now leaves room for it.
 - On a phone, a message at the bottom no longer blocks the buttons under it.
 
 ## 24 December 2026: people, and a lock that knows when you are away

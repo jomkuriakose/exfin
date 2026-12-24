@@ -927,6 +927,77 @@ test('every press counts: a hand that moves, a form just closed, a message in th
     }),
   ).toBe(false);
 });
+test('on an iPhone a tap counts even when iOS makes no click of it, and never counts twice', async ({
+  page,
+  isMobile,
+}) => {
+  await start(page);
+  test.skip(!isMobile || !(await page.evaluate(() => /iPhone/.test(navigator.userAgent))), 'only iPhones drop taps');
+  const at = () => new URL(page.url()).hash;
+  /** Only the touch, as ExFin gets it when iOS drops the tap. */
+  const touch = async (text: string, how: { moved?: number; held?: number; scrolled?: boolean } = {}) => {
+    await page.evaluate(
+      async ([text, moved, held, scrolled]) => {
+        const el = [...document.querySelectorAll<HTMLElement>('button, nav.tabs a')].find(
+          x => x.textContent!.trim() === text,
+        )!;
+        el.scrollIntoView({ block: 'center' });
+        await new Promise(r => setTimeout(r, 250));
+        const b = el.getBoundingClientRect(),
+          send = (type: string, y: number) => {
+            const p = { clientX: b.x + 20, clientY: b.y + 10 + y, target: el },
+              e = new Event(type, { bubbles: true, cancelable: true });
+            Object.assign(e, { touches: type === 'touchend' ? [] : [p], changedTouches: [p] });
+            el.dispatchEvent(e);
+          };
+        if (scrolled) document.dispatchEvent(new Event('scroll'));
+        send('touchstart', 0);
+        if (held) await new Promise(r => setTimeout(r, held));
+        send('touchend', moved);
+      },
+      [text, how.moved ?? 0, how.held ?? 0, !!how.scrolled] as const,
+    );
+    await page.waitForTimeout(450);
+  };
+  await open(page, 'more');
+  // Scrolling, stopping a scroll and a long press are not taps.
+  await touch('Settings', { moved: 40 });
+  await touch('Settings', { held: 800 });
+  await touch('Settings', { scrolled: true });
+  expect(at()).toBe('#/more');
+  for (const [text, hash] of [
+    ['Settings', '#/settings'],
+    ['Security', '#/security'],
+    ['Budgets', '#/budgets'],
+  ] as const) {
+    await open(page, 'more');
+    await touch(text);
+    expect(at()).toBe(hash);
+  }
+  // A click of iOS that comes after all is left out, so nothing is pressed twice.
+  await page.evaluate(() => {
+    (window as any).clicks = 0;
+    document.addEventListener('click', () => (window as any).clicks++, true);
+  });
+  await open(page, 'home');
+  await touch('More');
+  expect(await page.evaluate(() => (window as any).clicks)).toBe(1);
+  const more = (await page.locator('nav.tabs a', { hasText: 'More' }).boundingBox())!;
+  await page.mouse.click(more.x + 20, more.y + 10);
+  expect(await page.evaluate(() => (window as any).clicks)).toBe(1);
+  await page.waitForTimeout(1500);
+  // Real taps: one press each, for a button, and for leaving a text box.
+  await page.evaluate(() => ((window as any).clicks = 0));
+  await page.locator('.morelist button', { hasText: 'Tags' }).tap();
+  await expect.poll(at).toBe('#/tags');
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => (window as any).clicks)).toBe(1);
+  await newTx(page);
+  await dlg(page).getByLabel('Amount').first().tap();
+  await expect(dlg(page).getByLabel('Amount').first()).toBeFocused();
+  await dlg(page).getByRole('button', { name: 'Close' }).tap();
+  await expect(dlg(page)).toBeHidden();
+});
 test('Back closes the open form, and never needs an extra press', async ({ page }) => {
   await start(page);
   await addAccount(page, 'Bank', '10');

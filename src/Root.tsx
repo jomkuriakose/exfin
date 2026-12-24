@@ -12,8 +12,9 @@ import { autoLock, onLock, stayOpen } from './data/lock';
 import { exclusive } from './data/store';
 import { start } from './data/vault';
 import { stamp } from './lib/dates';
-import { download, Splash } from './ui/common';
+import { download, IOS, Splash } from './ui/common';
 import { LockScreen } from './ui/Lock';
+import { everyTap } from './ui/taps';
 
 type SignIn = Awaited<ReturnType<typeof finishSignIn>>;
 type State = { at: 'starting' } | { at: 'locked' } | { at: 'open'; signIn: SignIn } | { at: 'failed'; error: Error };
@@ -34,6 +35,7 @@ export function Root({ back }: { back: string }) {
       .then(open => (open ? enter() : setState({ at: 'locked' })))
       .catch(failed);
   }, []);
+  useEffect(() => (IOS ? everyTap() : undefined), []);
   useEffect(() => (state.at === 'open' ? autoLock() : undefined), [state.at]);
   if (state.at === 'open') return <App signIn={state.signIn} />;
   if (state.at === 'locked') return <LockScreen stay={!!back} onOpen={() => void enter().catch(failed)} />;

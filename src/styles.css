@@ -186,6 +186,11 @@ button:hover,
 .button:hover {
   background: var(--wash);
 }
+/* Shows at once that a press was noticed, also when what it opens takes a moment. */
+button:active:not(:disabled),
+.button:active {
+  opacity: 0.6;
+}
 button:disabled {
   opacity: 0.5;
   cursor: default;
