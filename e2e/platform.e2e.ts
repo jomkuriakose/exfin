@@ -165,6 +165,31 @@ test('a paused tab that keeps the storage to itself is explained, not a blank pa
   await page.evaluate(() => (window as any).release());
   await expect(page.getByLabel('Main currency')).toBeVisible();
 });
+test('a paused tab that holds up saving is explained, and the change is saved once it lets go', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Bank', '10');
+  await page.evaluate(
+    () =>
+      new Promise<void>(taken => {
+        void navigator.locks.request('exfin-vault', () => {
+          taken();
+          return new Promise(done => Object.assign(window, { release: done }));
+        });
+      }),
+  );
+  const d = await newTx(page),
+    note = page.getByText('Waiting for another ExFin tab');
+  await d.getByLabel('Amount').first().fill('4');
+  await d.getByRole('button', { name: 'Add transaction' }).click();
+  await expect(note).toBeVisible({ timeout: 9000 });
+  // Shown after the form and in the same layer, so above it.
+  expect(await note.evaluate(e => e.matches(':popover-open'))).toBe(true);
+  await page.evaluate(() => (window as any).release());
+  await expect(note).toBeHidden();
+  await expect(d).toBeHidden();
+  await open(page, 'accounts');
+  await expect(page.locator('main')).toContainText('£6.00');
+});
 const css = (page: Page, name: string) =>
   page.evaluate(n => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name);
 const tabPicture = (page: Page) => page.locator('link[rel="icon"]').getAttribute('href');

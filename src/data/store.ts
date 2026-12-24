@@ -128,9 +128,32 @@ export const useStore = () => useSyncExternalStore(subscribe, getData);
 
 /* ---------- One change at a time, across all open tabs ---------- */
 let queue: Promise<unknown> = Promise.resolve();
+let held = false;
+const setHeld = (now: boolean) => {
+  if (now === held) return;
+  held = now;
+  listeners.forEach(f => f());
+};
+/** Whether another tab has kept this one waiting for some seconds. An iPhone can pause a tab in the middle of its work. */
+export const useHeld = () => useSyncExternalStore(subscribe, () => held);
 /** Runs work alone: nothing else reads or writes the storage meanwhile, in this tab or another. */
 export function exclusive<T>(work: () => Promise<T>): Promise<T> {
-  const run = () => (globalThis.navigator?.locks ? navigator.locks.request('exfin-vault', work) : work()) as Promise<T>;
+  const run = async (): Promise<T> => {
+    if (!globalThis.navigator?.locks) return work();
+    const long = setTimeout(setHeld, 4000, true),
+      go = () => {
+        clearTimeout(long);
+        setHeld(false);
+      };
+    try {
+      return (await navigator.locks.request('exfin-vault', () => {
+        go();
+        return work();
+      })) as T;
+    } finally {
+      go();
+    }
+  };
   const result = queue.then(run, run);
   queue = result.catch(() => {});
   return result;

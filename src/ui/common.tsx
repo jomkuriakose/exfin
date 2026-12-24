@@ -4,7 +4,7 @@
  */
 import { isNews } from '../lib/notices';
 import { lockAll } from '../data/lock';
-import { useStore, type Snapshot } from '../data/store';
+import { useHeld, useStore, type Snapshot } from '../data/store';
 import { flushSync } from 'react-dom';
 import {
   createContext,
@@ -128,6 +128,20 @@ export function toast(text: string, opts: Omit<Toast, 'id' | 'text'> = {}) {
 /** Shows what went wrong. */
 export const fail = (e: unknown) =>
   toast(e instanceof Error ? e.message : 'Something went wrong. Try again.', { bad: true });
+/** Says why nothing seems to be saved: another tab keeps the storage to itself. Lies above an open form too. */
+function Held() {
+  const held = useHeld(),
+    box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (held) box.current?.showPopover?.();
+  }, [held]);
+  return held ? (
+    <div className="held" role="status" popover="manual" ref={box}>
+      Waiting for another ExFin tab or window. Close the others, and this one goes on by itself. Nothing you entered is
+      lost while it stays open.
+    </div>
+  ) : null;
+}
 /** The messages now on screen. */
 export function Toasts() {
   const list = useSyncExternalStore(
@@ -138,23 +152,26 @@ export function Toasts() {
     () => toasts,
   );
   return (
-    <div className="toasts" role="status">
-      {list.map(t => (
-        <div key={t.id} className={t.bad ? 'toast bad' : 'toast'}>
-          {t.text}
-          {t.action && (
-            <button
-              onClick={() => {
-                t.action!.run();
-                emit(toasts.filter(x => x.id !== t.id));
-              }}
-            >
-              {t.action.label}
-            </button>
-          )}
-        </div>
-      ))}
-    </div>
+    <>
+      <Held />
+      <div className="toasts" role="status">
+        {list.map(t => (
+          <div key={t.id} className={t.bad ? 'toast bad' : 'toast'}>
+            {t.text}
+            {t.action && (
+              <button
+                onClick={() => {
+                  t.action!.run();
+                  emit(toasts.filter(x => x.id !== t.id));
+                }}
+              >
+                {t.action.label}
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
 
