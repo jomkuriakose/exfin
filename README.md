@@ -26,10 +26,13 @@ A finance and shared-expense tracker that runs in the browser and installs on An
 | [Changes](CHANGELOG.md) | What changed, newest first |
 | Code documentation: run `npm run docs`, then open `docs/code/index.html` | Every file, function and record type, made from the comments in the code |
 | [Progress](docs/PROGRESS.md) | Features being added now, and what was left out |
+| [Hosting guide](docs/HOSTING.md) | Your own copy on your own web address, step by step |
 | [Tests](tests/README.md) | How to run them, what they cover, latest results |
 | [Features and architecture](docs/FEATURES-AND-ARCHITECTURE.md) | The feature list and the first design decisions |
 | [Security and structure review](docs/SECURITY-AND-STRUCTURE-REVIEW.md) | Known weaknesses, and what was done about them |
 | [Plan for login and sharing](docs/PLAN-LOGIN-AND-SHARING.md) | The plan, and where the result differs |
+
+**Want your own copy, on your own web address?** Follow the [hosting guide](docs/HOSTING.md).
 
 ## Features
 
@@ -878,6 +881,8 @@ Everything on the first plan is built: encryption, Google login, sync, bills sha
 Design, costs and decisions of login and sharing: [plan](docs/PLAN-LOGIN-AND-SHARING.md).
 
 ## Host it yourself
+
+**The complete guide, step by step, is in [docs/HOSTING.md](docs/HOSTING.md)**: on your own domain with Cloudflare, Docker or Node, with Google login, updates and copies of the data. Below are the details for hosting without Cloudflare.
 
 ExFin doesn't need Cloudflare. `server/node.ts` runs the same server code on Node, with one database file and a folder for receipts. All data is encrypted by the devices before it gets there, as on Cloudflare.
 
