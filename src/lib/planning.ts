@@ -11,6 +11,7 @@ import {
   invested,
   isLiquid,
   lines,
+  knownSince,
   netWorth,
   saved,
   subtree,
@@ -356,13 +357,20 @@ export function monthlyTrend(d: Data, n = 12, now = today()) {
     return { date: r.from, income: sumLines(txs, 'income', d.settings), expense: sumLines(txs, 'expense', d.settings) };
   });
 }
-/** Net worth at the end of each of the last `n` months. */
+/**
+ * Net worth at the end of each of the last `n` months. An account counts from when ExFin knows about it, and months
+ * before the first account are left out: what someone had then is not known.
+ */
 export function worthHistory(d: Data, n = 12, now = today()) {
+  const since = knownSince(d);
   return Array.from({ length: n }, (_, i) => {
     const end = addDays(iso(new Date(parse(now).getFullYear(), parse(now).getMonth() - n + 2 + i, 1)), -1);
     const date = end > now ? now : end;
-    return { date, value: netWorth(d, date).total };
-  });
+    // The last one is today's, with every account, whatever the clock of the device that added it said.
+    return { date, accounts: date === now ? d.accounts : d.accounts.filter(a => since[a.id] <= date) };
+  })
+    .filter(m => m.accounts.length || m.date === now)
+    .map(m => ({ date: m.date, value: netWorth({ ...d, accounts: m.accounts }, m.date).total }));
 }
 
 /* ---------- Investments ---------- */

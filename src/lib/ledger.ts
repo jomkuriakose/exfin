@@ -5,7 +5,7 @@
 import { ME, type Account, type Data, type ID, type Settings, type Tag, type Tx } from './types';
 import { convert } from './money';
 import { distribute, simplify } from './split';
-import { today, type Range } from './dates';
+import { iso, today, type Range } from './dates';
 
 /** Kinds of account that hold what you owe. */
 export const LIABILITY = ['credit', 'loan'];
@@ -201,6 +201,18 @@ export function balances(d: Data, asOf = today()): Record<ID, number> {
   const held: Record<ID, number> = {};
   for (const h of d.holdings) held[h.accountId] = (held[h.accountId] ?? 0) + Math.round(h.quantity * h.price);
   for (const [id, v] of Object.entries(held)) if (id in out) out[id] = v;
+  return out;
+}
+/**
+ * The first day ExFin knows about each account: the day it was added, or its first transaction if that is earlier.
+ * The opening balance says nothing about the time before. '' when it is not known when the account was added.
+ */
+export function knownSince(d: Data): Record<ID, string> {
+  const out: Record<ID, string> = Object.fromEntries(
+    // Data from elsewhere can have a simple 0, 1, 2 here instead of a time.
+    d.accounts.map(a => [a.id, a.order > 1e12 ? iso(new Date(a.order)) : '']),
+  );
+  for (const tx of d.transactions) for (const id of accountsOf(tx)) if (tx.date < out[id]) out[id] = tx.date;
   return out;
 }
 /** Net worth of accounts in base currency. Money friends owe is tracked separately. */

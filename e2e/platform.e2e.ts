@@ -18,6 +18,7 @@ import {
   saveTx,
   start,
   test,
+  setDate,
 } from './helpers';
 import { readFileSync as readSource } from 'node:fs';
 import { findPlaces, PLACES, type MenuPage, type Need } from '../src/lib/places';
@@ -397,6 +398,9 @@ test('Home: the buttons under the net worth open the right form', async ({ page 
   await start(page);
   await addAccount(page, 'Bank', '100');
   await open(page, 'home');
+  // Nothing is known about the months before, so there is no chart that says it was £100 all year.
+  await expect(page.getByRole('region', { name: 'Net worth' })).toContainText('£100.00');
+  await expect(page.getByRole('region', { name: 'Net worth' }).getByText('Show as table')).toHaveCount(0);
   const quick = page.getByRole('group', { name: 'Add', exact: true });
   await quick.getByRole('button', { name: 'Income' }).click();
   await dlg(page).getByLabel('Amount').fill('40');
@@ -404,6 +408,25 @@ test('Home: the buttons under the net worth open the right form', async ({ page 
   await expect(page.getByRole('button', { name: /^Income this month/ })).toContainText('£40.00');
   await expect(page.getByRole('button', { name: /^Left this month/ })).toContainText('£40.00');
   await expect(page.getByRole('region', { name: 'Net worth' })).toContainText('£40.00 more than on');
+  // A payment from two months back: the chart now begins there, and not a year ago.
+  await quick.getByRole('button', { name: 'Expense' }).click();
+  await dlg(page).getByLabel('Amount').fill('10');
+  const back = new Date();
+  back.setDate(1);
+  back.setMonth(back.getMonth() - 2);
+  await setDate(
+    page,
+    dlg(page).getByLabel('Date', { exact: true }),
+    `${back.getFullYear()}-${String(back.getMonth() + 1).padStart(2, '0')}-01`,
+  );
+  await saveTx(page);
+  const worth = page.getByRole('region', { name: 'Net worth' });
+  if (process.env.SHOTS && test.info().project.name !== 'iphone-webkit') {
+    await worth.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${process.env.SHOTS}/worth-${test.info().project.name}.png` });
+  }
+  await worth.getByText('Show as table').click();
+  await expect(worth.locator('tbody tr')).toHaveText([/£90\.00$/, /£90\.00$/, /£130\.00$/]);
   await quick.getByRole('button', { name: 'Shared bill' }).click();
   await expect(dlg(page).getByRole('button', { name: 'Shared bill', exact: true })).toHaveAttribute(
     'aria-pressed',

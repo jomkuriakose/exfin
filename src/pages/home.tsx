@@ -46,8 +46,9 @@ export function Home() {
   const notes = useMemo(() => alerts(d, (n, c = cur) => fmt(n, c), missingRates(d)), [d]);
   const history = useMemo(() => worthHistory(d, 12), [d]),
     bal = useMemo(() => balances(d), [d]),
-    before = history.at(-2)!,
-    change = worth.total - before.value;
+    lastMonth = addDays(today().slice(0, 8) + '01', -1),
+    // What an account held when it was added is not a gain, so here it counts for last month too.
+    change = worth.total - netWorth(d, lastMonth).total;
   const next = d.recurring
     .map(x => ({ r: x, date: nextDate(x) }))
     .filter(x => x.date && x.date <= addDays(today(), 14))
@@ -108,13 +109,13 @@ export function Home() {
           {change !== 0 && (
             <>
               <br />
-              {fmt(Math.abs(change), cur)} {change > 0 ? 'more' : 'less'} than on {fmtDate(before.date)}
+              {fmt(Math.abs(change), cur)} {change > 0 ? 'more' : 'less'} than on {fmtDate(lastMonth)}
             </>
           )}
         </p>
-        {history.some(h => h.value) && (
+        {history.length > 1 && history.some(h => h.value) && (
           <LineChart
-            title="Net worth over 12 months"
+            title="Net worth by month"
             labels={history.map(h => fmtDate(h.date, { month: 'short' }))}
             series={[{ name: 'Net worth', values: history.map(h => h.value), color: 'var(--beside)', area: true }]}
             cur={cur}

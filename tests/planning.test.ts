@@ -7,6 +7,7 @@ import { complete, fire, fireInput, mixAt, sharedWith } from '../src/lib/fire';
 import { goodGstin, gstLines, gstPeriod, gstTotals, halves, taxIn } from '../src/lib/gst';
 import { about } from '../src/lib/money';
 import { drift, portfolio, yearly } from '../src/lib/invest';
+import { worthHistory } from '../src/lib/planning';
 import { regularPayments, safety, topPlaces } from '../src/lib/reports';
 import type { Account, Data, Holding, FireInput, Plan, Tx } from '../src/lib/types';
 
@@ -337,4 +338,31 @@ it('a backup can’t bring in wrong GST, mix or dates', () => {
   expect(s.mix).toBeUndefined();
   expect(showsPage({ ...DEFAULT_SETTINGS, view: 'basic', gst: true }, 'gst')).toBe(true);
   expect(showsPage(DEFAULT_SETTINGS, 'gst')).toBe(false);
+});
+
+it('net worth by month: an account counts from the day it was added, or its first transaction', () => {
+  const at = (day: string) => new Date(day + 'T12:00').getTime(),
+    bank = account({ openingBalance: 26113368, order: at('2026-12-20') }),
+    months = (d: Data) => worthHistory(d, 12, NOW).map(m => [m.date.slice(0, 7), m.value]);
+  // Only this month is known, not eleven more with the same amount.
+  expect(months(data({ accounts: [bank] }))).toEqual([['2026-12', 26113368]]);
+  // Older transactions, for example from a bank statement: the opening balance is what was there before them.
+  const old = tx({ date: '2026-10-05', type: 'income', amount: 1000 });
+  expect(months(data({ accounts: [bank], transactions: [old] }))).toEqual([
+    ['2026-10', 26114368],
+    ['2026-11', 26114368],
+    ['2026-12', 26114368],
+  ]);
+  // A second account joins when it is added.
+  const first = account({ id: 'b', openingBalance: 500, order: at('2026-11-02') });
+  expect(months(data({ accounts: [first, bank] }))).toEqual([
+    ['2026-11', 500],
+    ['2026-12', 26113868],
+  ]);
+  // Added by a device whose clock is ahead: today still has it.
+  expect(months(data({ accounts: [account({ openingBalance: 7, order: at('2026-12-25') })] }))).toEqual([
+    ['2026-12', 7],
+  ]);
+  // Not known when it was added: counted throughout, as before.
+  expect(months(data({ accounts: [account({ openingBalance: 9 })] }))).toHaveLength(12);
 });

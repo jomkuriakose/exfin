@@ -25,6 +25,7 @@ export interface Account {
   apy?: number;
   lowAlert?: number;
   archived?: boolean;
+  /** When it was added, in milliseconds. Accounts are listed in this order. */
   order: number;
 }
 /** Kinds of transaction. Transfers, loans and settlements never count as spending or income. */

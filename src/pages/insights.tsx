@@ -279,13 +279,17 @@ export function Insights() {
       )}
       <div className="cols">
         <Card title="Net worth, last 12 months">
-          <LineChart
-            title="Net worth"
-            cur={cur}
-            labels={v.worth.map(h => monthName(h.date))}
-            series={[{ name: 'Net worth', values: v.worth.map(h => h.value), color: 'var(--accent)', area: true }]}
-          />
-          {d.holdings.length > 0 && <small>Earlier months use today’s value for holdings.</small>}
+          {v.worth.length > 1 ? (
+            <LineChart
+              title="Net worth"
+              cur={cur}
+              labels={v.worth.map(h => monthName(h.date))}
+              series={[{ name: 'Net worth', values: v.worth.map(h => h.value), color: 'var(--accent)', area: true }]}
+            />
+          ) : (
+            <Empty text="This chart begins next month. ExFin knows your balances from the day you add your accounts." />
+          )}
+          {v.worth.length > 1 && d.holdings.length > 0 && <small>Earlier months use today’s value for holdings.</small>}
         </Card>
         <Card title="Where your assets are">
           {alloc.length ? (

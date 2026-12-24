@@ -38,7 +38,7 @@ File names are inside `src/`.
 ### Everyday money
 
 **Home** (`pages/home.tsx`)
-- Net worth with a 12-month chart and the change since last month, this month's income, spending and what is left, and what friends owe you or you owe them.
+- Net worth with a chart of up to 12 months, from when you added your accounts, and the change since last month, this month's income, spending and what is left, and what friends owe you or you owe them.
 - Buttons to add an expense, income, shared bill or transfer straight away.
 - Accounts, top spending, budgets, what repeats in the next 14 days, and recent transactions.
 - Alerts: a budget is over or at 90%, an account is low or forecast to run low within 30 days, a card is near its limit, a large expense in the last week, a repeating entry is due, an exchange rate is missing.
@@ -605,7 +605,7 @@ npm run check
 
 This runs formatting, type checks and the 259 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
 
-On 24 December 2026 all 259 unit tests and 457 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 24 December 2026 all 260 unit tests and 457 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 
