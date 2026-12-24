@@ -9,6 +9,9 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 **Changed** (built, but switched off on the published site until R2 file storage is turned on; receipts stay encrypted in the database until then)
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
+**Fixed**
+- In the list of transactions, a tap on one spot of the first one did nothing: an unseen heading for screen readers lay over it.
+
 ## 24 December 2026: every tap counts
 
 **Fixed**

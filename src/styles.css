@@ -1628,6 +1628,9 @@ label:has(> .sr) {
   min-height: 0;
   opacity: 0;
   padding: 0;
+  /* Its text is wider than the 1px: without this, it lies unseen over what is beside it and takes the taps. */
+  overflow: hidden;
+  pointer-events: none;
 }
 .welcome {
   grid-column: 1 / -1;

@@ -934,6 +934,29 @@ test('every press counts: a hand that moves, a form just closed, a message in th
     }),
   ).toBe(false);
 });
+test('what only screen readers read never lies over a button', async ({ page }) => {
+  await start(page);
+  await restore(page, sample(40));
+  const bad: string[] = [];
+  for (const p of PAGES) {
+    await open(page, p);
+    await page.waitForTimeout(100);
+    const over = await page.evaluate(() =>
+      [...document.querySelectorAll('.sr')]
+        .filter(e => {
+          e.scrollIntoView({ block: 'center' });
+          const r = document.createRange();
+          r.selectNodeContents(e);
+          return [...r.getClientRects(), e.getBoundingClientRect()].some(b =>
+            [0.1, 0.5, 0.9].some(k => document.elementFromPoint(b.x + b.width * k, b.y + b.height * k) === e),
+          );
+        })
+        .map(e => e.textContent || e.outerHTML.slice(0, 60)),
+    );
+    if (over.length) bad.push(`${p}: ${over}`);
+  }
+  expect(bad).toEqual([]);
+});
 test('pressing Save twice saves once', async ({ page }) => {
   test.slow();
   await start(page);
