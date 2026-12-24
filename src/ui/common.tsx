@@ -3,6 +3,7 @@
  * @module
  */
 import { isNews } from '../lib/notices';
+import { lockAll } from '../data/lock';
 import { useStore, type Snapshot } from '../data/store';
 import { flushSync } from 'react-dom';
 import {
@@ -350,6 +351,26 @@ export function Confirm({
     </Sheet>
   );
 }
+/** On every page: locks ExFin at once, for someone who leaves the screen as it is. */
+function LockButton() {
+  if (!useStore().ready) return null;
+  return (
+    <button
+      className="icon lock"
+      aria-label="Lock ExFin"
+      title="Lock ExFin"
+      onClick={() =>
+        void lockAll().then(done => {
+          if (done) return;
+          go('security');
+          toast('Turn on app lock first. After that, this button locks ExFin.');
+        }, fail)
+      }
+    >
+      <Icon n="lock" />
+    </button>
+  );
+}
 /** On every page: the way to the notifications, and how many are new. */
 function Bell() {
   const d = useStore(),
@@ -371,7 +392,10 @@ export const Page = ({ title, actions, children }: { title: ReactNode; actions?:
     <header className="page-head">
       <h1>{title}</h1>
       <div className="row">{actions}</div>
-      <Bell />
+      <div className="corner">
+        <LockButton />
+        <Bell />
+      </div>
     </header>
     {children}
   </>

@@ -45,6 +45,33 @@ test('moves data from version 1.0 and leaves nothing readable', async ({ page })
   await expect(page.locator('main')).toContainText('41 transactions');
   await check();
 });
+test('the lock button locks every open tab, and unlocking comes back to the same page', async ({ page, context }) => {
+  await start(page);
+  await addAccount(page, 'Secret bank', '42');
+  const lock = page.getByRole('button', { name: 'Lock ExFin' });
+  // Nothing to lock with yet: it shows where to turn that on.
+  await lock.click();
+  await expect(page.getByRole('heading', { name: 'Security', exact: true })).toBeVisible();
+  await expect(page.getByText('Turn on app lock first.')).toBeVisible();
+  await lockOn(page);
+  await page.goto('/#/accounts');
+  await expect(page.getByText('Secret bank').first()).toBeVisible();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${test.info().project.name}-lock.png` });
+  const other = await context.newPage();
+  await other.goto('/#/accounts');
+  await other.getByLabel('Passphrase').fill(PASS);
+  await other.getByRole('button', { name: 'Unlock' }).click();
+  await expect(other.getByText('Secret bank').first()).toBeVisible();
+  await lock.click();
+  for (const p of [page, other]) {
+    await expect(locked(p)).toBeVisible();
+    await expect(p.getByText('Secret bank')).toHaveCount(0);
+  }
+  await page.getByLabel('Passphrase').fill(PASS);
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await expect(page.getByRole('heading', { name: 'Accounts', exact: true })).toBeVisible();
+  await expect(page.getByText('Secret bank').first()).toBeVisible();
+});
 test('app lock: wrong passphrase, right one, forgotten one', async ({ page }) => {
   await start(page);
   await addAccount(page, 'Secret bank', '42');

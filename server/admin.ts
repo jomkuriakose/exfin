@@ -1,5 +1,5 @@
 /**
- * For whoever runs the server: how much it is used, a switch for maintenance, and pausing an account that misuses it.
+ * For whoever runs the server: how much it is used, a switch for maintenance, and pausing or removing an account.
  * Accounts have only a random number here. The server knows no names or addresses, so it can't show any.
  * @module
  */
@@ -28,6 +28,7 @@ interface Usage {
  * Answers the requests of the admin page.
  * @param at the method and path
  * @param me the account asking, which was already found to be allowed to
+ * @param remove deletes everything the server has of an account
  * @returns the answer, or undefined if the request is for another part
  */
 export async function admin(
@@ -36,6 +37,7 @@ export async function admin(
   me: string,
   db: Database,
   most: number,
+  remove: (user: string) => Promise<void>,
 ): Promise<object | undefined> {
   if (at === 'GET /admin') {
     const now = Date.now(),
@@ -91,6 +93,16 @@ export async function admin(
       blocked = whole(b.blocked, 1);
     if (typeof b.id !== 'string' || b.id === me) throw new Refused(400, 'You can’t pause your own account.');
     await db.prepare('UPDATE users SET blocked = ? WHERE id = ?').bind(blocked, b.id).run();
+    return {};
+  }
+  if (at === 'POST /admin/remove') {
+    const { id } = await body();
+    if (typeof id !== 'string' || id === me)
+      throw new Refused(400, 'Your own account can only be deleted on the Account page.');
+    // Paused first: two steps, because this can't be undone, and its devices then send nothing halfway.
+    const u = await db.prepare('SELECT blocked FROM users WHERE id = ?').bind(id).first<{ blocked: number }>();
+    if (u && !u.blocked) throw new Refused(409, 'Pause this account first.');
+    if (u) await remove(id);
     return {};
   }
 }

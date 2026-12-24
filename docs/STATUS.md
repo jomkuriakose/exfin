@@ -11,7 +11,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | **Published at** | https://exfin.pages.dev, for phones and computers, also without internet |
 | **Features** | All 27 parts of the list of 22 December are built |
 | **Waiting for one step** | Receipts in file storage |
-| **Tests** | 264 unit tests and 474 browser tests, run on this computer and by GitHub after every push |
+| **Tests** | 265 unit tests and 478 browser tests, run on this computer and by GitHub after every push |
 | **Not tried yet** | Real phones, and a few things that need real accounts. See [Not tried for real](#not-tried-for-real) |
 | **Costs** | Nothing: Cloudflare's free plan, and Google sign-in |
 
@@ -72,6 +72,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 |---|---|
 | Everything encrypted on the device; the server can't read it | Live. No outside expert has checked it |
 | 12 recovery words, app lock, fingerprint or face | Live |
+| Lock button at the top of each page, for all open tabs | Built, not published yet |
 | Google sign-in, sync between devices, sign-in history, signing out a lost device | Live. The app is in Google's testing mode, so only people you list there can sign in |
 | Backup to Google Drive | Live, partly tried: a real backup worked, restoring one from the real Drive was not tried |
 | Backup to a file | Live |
@@ -89,6 +90,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | Search box in the menu for pages and their options | Live |
 | Button back to the top, Find with Ctrl and K, Help, About, "Your data" | Live |
 | Admin page: accounts, use, closing the server, limits on requests | Live |
+| Admin page: removing a paused account | Built, not published yet |
 | Questions from an AI app (MCP), on your own computer | Built. Not tried inside a real AI app |
 | Hosting without Cloudflare, also with Docker | Built. The server is tested; Docker itself was not run |
 | A public page that shows ExFin to others, in its own repository (`exfin-site`) | Live at https://exfinapp.pages.dev |

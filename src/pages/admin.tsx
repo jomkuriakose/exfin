@@ -44,7 +44,8 @@ export function AdminPage() {
     [err, setErr] = useState(''),
     [text, setText] = useState(''),
     [close, setClose] = useState(false),
-    [pause, setPause] = useState<Account | null>(null);
+    [pause, setPause] = useState<Account | null>(null),
+    [gone, setGone] = useState<Account | null>(null);
   const load = () =>
     api<Overview>('GET', '/admin').then(
       r => (setD(r), setErr('')),
@@ -69,6 +70,11 @@ export function AdminPage() {
   const block = async (a: Account, blocked: boolean) => {
     await api('PUT', '/admin/account', { id: a.id, blocked: blocked ? 1 : 0 });
     toast(blocked ? 'Account paused.' : 'Account works again.');
+    await load();
+  };
+  const remove = async (a: Account) => {
+    await api('POST', '/admin/remove', { id: a.id });
+    toast('Account removed.');
     await load();
   };
   const figure = (name: string, value: string, note?: string) => (
@@ -165,9 +171,16 @@ export function AdminPage() {
                   </small>
                 </span>
                 {!a.me && (
-                  <button onClick={() => (a.blocked ? void block(a, false).catch(fail) : setPause(a))}>
-                    {a.blocked ? 'Resume' : 'Pause'}
-                  </button>
+                  <span className="row">
+                    <button onClick={() => (a.blocked ? void block(a, false).catch(fail) : setPause(a))}>
+                      {a.blocked ? 'Resume' : 'Pause'}
+                    </button>
+                    {a.blocked && (
+                      <button className="danger" onClick={() => setGone(a)}>
+                        Remove
+                      </button>
+                    )}
+                  </span>
                 )}
               </div>
             </li>
@@ -175,7 +188,7 @@ export function AdminPage() {
         </ul>
         <small>
           The server does not know who these people are. Someone who asks for help finds their account number on their
-          Account page.
+          Account page. To remove an account, pause it first.
         </small>
       </Card>
       {close && (
@@ -185,6 +198,15 @@ export function AdminPage() {
           label="Close the server"
           onClose={() => setClose(false)}
           onYes={() => save(text.trim(), d.full, 'The server is closed.')}
+        />
+      )}
+      {gone && (
+        <Confirm
+          title={`Remove account ${gone.id.slice(0, 8)}?`}
+          text={`This deletes what the server has of it: ${count(gone.entries, 'encrypted record')}, its receipts, sign-ins and connections with friends. It can’t be undone. What is on the person’s own devices and in their Google Drive stays, and they can sign in again as someone new.`}
+          label="Remove account"
+          onClose={() => setGone(null)}
+          onYes={() => remove(gone)}
         />
       )}
       {pause && (

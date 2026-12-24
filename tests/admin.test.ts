@@ -179,6 +179,28 @@ it('a paused account can’t sync, but keeps its data, can leave, and can come b
   await ann.app.account.deleteAccount();
   expect((await ask(boss, 'GET', '/admin')).accounts).toBe(1);
 });
+it('the admin can remove a paused account, and nothing of it stays on the server', async () => {
+  const boss = await person('boss@example.com'),
+    ann = await person('ann@example.com'),
+    id = (await ask(ann, 'GET', '/me')).user,
+    own = (await ask(boss, 'GET', '/me')).user,
+    remove = (who: Device, id: unknown) => ask(who, 'POST', '/admin/remove', { id });
+  expect((await remove(ann, own)).status).toBe(404);
+  expect((await remove(boss, own)).status).toBe(400);
+  expect((await remove(boss, id)).status).toBe(409); // not paused
+  expect((await ask(boss, 'GET', '/admin')).accounts).toBe(2);
+  await ask(boss, 'PUT', '/admin/account', { id, blocked: 1 });
+  expect((await remove(boss, id)).status).toBe(200);
+  expect((await remove(boss, id)).status).toBe(200); // pressed twice
+  const left = await ask(boss, 'GET', '/admin');
+  expect(left).toMatchObject({ accounts: 1, list: [{ id: own }] });
+  for (const t of ['records', 'files', 'sessions', 'logins', 'push', 'invites', 'members'])
+    expect(server.sql.prepare(`SELECT count(*) AS n FROM ${t} WHERE user = ?`).get(id), t).toEqual({ n: 0 });
+  await ann.sync();
+  expect(ann.txs()).toEqual({ one: 1 });
+  await boss.sync();
+  expect(state(boss).is).toBe('done');
+});
 it('limits: by the minute, each address and account by itself, and nothing is stored', async () => {
   const now = 1e12;
   for (let i = 0; i < LIMITS.login; i++) limit('login', 'a', now);

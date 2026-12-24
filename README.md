@@ -151,7 +151,7 @@ The other calculations are in `lib/planning.ts`. None of this is financial or ta
 
 **Security** (`pages/security.tsx`, `ui/Lock.tsx`, `ui/Words.tsx`, `data/vault.ts`)
 - 12 recovery words. ExFin asks for three of them to check that you wrote them down.
-- App lock with a passphrase of at least 8 characters, and fingerprint or face where the browser supports it.
+- App lock with a passphrase of at least 8 characters, and fingerprint or face where the browser supports it. The lock at the top of each page locks all open tabs at once (`data/lock.ts`).
 - Locks after 0, 1, 5 or 30 minutes in the background. If you forget the passphrase, the words let you choose a new one.
 
 **Account** (`pages/account.tsx`, `sync/`)
@@ -231,6 +231,7 @@ src/
   data/               The only code that reads or saves data
     tables.ts         The tables of a backup, and their order
     vault.ts          The encrypted database, and what can unlock its key
+    lock.ts           Locking at once, in all open tabs
     store.ts          Data in memory, saving changes, keeping open tabs in step
     actions.ts        Changes that touch several records: repeating entries, tags, receipts
     check.ts          Checks on every restored record
@@ -272,7 +273,7 @@ src/
   ui/                 Shared parts: forms, split editor, charts, dialogs, Back button, lock and crash screens
 server/               The server
   app.ts              Google sign-in, devices, encrypted records
-  admin.ts            The admin page: figures, maintenance, pausing an account
+  admin.ts            The admin page: figures, maintenance, pausing or removing an account
   limit.ts            Holds back too many requests
   sharing.ts          Invitations, connections and shared bills
   push.ts             Wakes a friend's devices when a shared bill changed
@@ -503,7 +504,7 @@ Someone holding a copy can count records, see their rough size, when devices wer
 | `GET /me` | Whether login is set up, who is signed in, and the maintenance message |
 | `GET`, `POST`, `DELETE /account`; `POST /account/join`, `POST /account/key`, `PUT /account/lock` | Set up, join, change the key or words, delete |
 | `GET`, `DELETE /devices`; `GET /logins` | List devices, sign one out; sign-in history |
-| `GET`, `PUT /admin`; `PUT /admin/account` | The admin page |
+| `GET`, `PUT /admin`; `PUT /admin/account`; `POST /admin/remove` | The admin page |
 | `POST /sync`; `GET`, `PUT`, `DELETE /file` | Records and receipts |
 | `GET`, `POST`, `DELETE /invites`; `POST /invites/accept`; `DELETE /links` | Connecting with a friend, and stopping |
 | `POST /spaces`; `POST`, `DELETE /spaces/members`; `POST /spaces/key`; `POST /pubs` | Who shares what, and their keys |
@@ -537,7 +538,8 @@ Request counts are kept in memory for a minute and never stored (`server/limit.t
 - how many accounts, devices, records and megabytes there are, and days of last use. No names, addresses, amounts or exact times, because the server doesn't know the first three;
 - **Close the server**, for maintenance. Everyone else gets your message when they sync or sign in. Changes wait on their devices. Google Drive backups go on;
 - whether new people can create accounts;
-- **Pause** for one account. People find their account number on their Account page. Nothing is deleted.
+- **Pause** for one account. People find their account number on their Account page. Nothing is deleted;
+- **Remove** for a paused account. It deletes everything the server has of it and can't be undone. What is on the person's devices stays.
 
 Cloudflare's free plan allows 500 MB for the whole database and 10 GB of R2 file storage. Receipts go to file storage, so the database holds little more than records. Receipts saved before 16 December are moved there the first time a device fetches them.
 
@@ -606,7 +608,7 @@ npm run check
 
 This runs formatting, type checks and the 259 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
 
-On 24 December 2026 all 264 unit tests and 474 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 24 December 2026 all 265 unit tests and 478 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 

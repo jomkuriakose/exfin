@@ -279,19 +279,7 @@ export async function handle(req: Request, env: Env, later?: (work: Promise<unkn
     // Possible without the key, for someone who has lost their words. It reveals nothing.
     if (at === 'DELETE /account') {
       if (Date.now() - me.created > FRESH) throw new Refused(428, 'Sign in again first, to show it is you.');
-      // First: if this is cut off, the device can still ask again.
-      await removeFiles(env.FILES, `${me.user}/`);
-      await db.batch(
-        ['files', 'records', 'logins', 'push', 'sessions']
-          .map(t => db.prepare(`DELETE FROM ${t} WHERE user = ?`).bind(me.user))
-          .concat(
-            db.prepare('DELETE FROM invites WHERE user = ?').bind(me.user),
-            db.prepare('DELETE FROM links WHERE a = ?1 OR b = ?1').bind(me.user),
-            db.prepare('DELETE FROM members WHERE user = ?').bind(me.user),
-            emptySpaces(db),
-            db.prepare('DELETE FROM users WHERE id = ?').bind(me.user),
-          ),
-      );
+      await removeUser(env, db, me.user);
       return json({}, 200, [cookie(url, 'session', '', 0)]);
     }
 
@@ -331,7 +319,16 @@ export async function handle(req: Request, env: Env, later?: (work: Promise<unkn
       return json({ logins: results, here: me.id });
     }
     if (path.startsWith('/admin')) {
-      const r = runs && (await admin(at, () => body(req), me.user, db, people(env)));
+      const r =
+        runs &&
+        (await admin(
+          at,
+          () => body(req),
+          me.user,
+          db,
+          people(env),
+          id => removeUser(env, db, id),
+        ));
       if (r) return json(r);
     }
     if (at === 'POST /sync') return json(await sync(db, me, await body(req)));
@@ -641,6 +638,21 @@ async function sync(db: Database, { user, id }: Session, b: Record<string, unkno
  */
 const fileKey = (user: string, k: string, part: number) =>
   `${user}/${k.replace(/\//g, '_').replace(/\+/g, '-')}/${part}`; // base64 has / and +; base64url does not
+/** Deletes everything the server has of an account. Bills shared with others stay with them. */
+async function removeUser(env: Env, db: Database, user: string) {
+  // First: if this is cut off, it can still be asked again.
+  await removeFiles(env.FILES, `${user}/`);
+  await db.batch(
+    ['files', 'records', 'logins', 'push', 'sessions', 'invites']
+      .map(t => db.prepare(`DELETE FROM ${t} WHERE user = ?`).bind(user))
+      .concat(
+        db.prepare('DELETE FROM links WHERE a = ?1 OR b = ?1').bind(user),
+        db.prepare('DELETE FROM members WHERE user = ?').bind(user),
+        emptySpaces(db),
+        db.prepare('DELETE FROM users WHERE id = ?').bind(user),
+      ),
+  );
+}
 async function removeFiles(store: FileStore | undefined, prefix: string) {
   if (!store) return;
   for (let cursor: string | undefined; ;) {

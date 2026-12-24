@@ -276,6 +276,7 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
         title: 'Lock ExFin',
         points: [
           '**Turn on app lock** asks for a passphrase of at least 8 characters. Fingerprint or face can be added where the browser allows it. On Android this saves a passkey: choose Google Password Manager if your phone asks where.',
+          'Leaving your screen? Press the lock at the top of any page. ExFin locks at once, and opens again on the same page.',
           'Forgot the passphrase? Your 12 recovery words let you choose a new one.',
         ],
         to: ['security', 'Security'],

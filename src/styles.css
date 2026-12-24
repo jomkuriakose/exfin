@@ -836,18 +836,26 @@ th {
   border-color: var(--accent);
   border-width: 2px;
 }
-/* The bell keeps its place at the right, whatever buttons a page has. */
+/* The lock and the bell keep their place at the right, whatever buttons a page has. */
 .page-head {
   position: relative;
-  padding-right: 52px;
+  padding-right: 96px;
 }
 .page-head:not(:has(.bell)) {
+  padding-right: 52px;
+}
+.page-head:not(:has(.lock)) {
   padding-right: 0;
 }
-.bell {
+.corner {
   position: absolute;
   top: 0;
   right: 0;
+  display: flex;
+}
+.bell,
+.icon.lock {
+  position: relative;
   display: grid;
   place-content: center;
   width: 44px;
@@ -855,7 +863,13 @@ th {
   border-radius: min(var(--r-button), 22px);
   color: var(--ink);
 }
-.bell:hover {
+.icon.lock {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.bell:hover,
+.icon.lock:hover {
   background: var(--wash);
 }
 .bell > b {

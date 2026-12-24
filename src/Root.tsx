@@ -7,8 +7,9 @@ import App from './App';
 import { finishSignIn, moveOldLink } from './backup/drive';
 import { plainBackup } from './backup/file';
 import { MoveFailed, openData, readOld } from './data/migrate';
-import { exclusive, forget } from './data/store';
-import { forgetKeys, lockState, start } from './data/vault';
+import { lockNow } from './data/lock';
+import { exclusive } from './data/store';
+import { lockState, start } from './data/vault';
 import { stamp } from './lib/dates';
 import { download, Splash } from './ui/common';
 import { LockScreen } from './ui/Lock';
@@ -50,12 +51,6 @@ function Starting() {
       <p>ExFin may be waiting for another tab or window. Close the others, and this page continues by itself.</p>
     </main>
   );
-}
-/** Starting over is the surest way to take everything readable out of memory. */
-function lockNow() {
-  forgetKeys();
-  forget();
-  location.reload();
 }
 function useAutoLock(on: boolean) {
   useEffect(() => {

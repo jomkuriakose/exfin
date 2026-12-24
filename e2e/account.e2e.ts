@@ -538,6 +538,21 @@ test('admin: figures without names, closing the server, pausing an account @alon
   await expect(row).not.toContainText('(paused)');
   await pressSync(page);
   await expect(page.getByText(/Up to date/)).toBeVisible();
+
+  // Removing takes two steps, and leaves what is on the person's device.
+  await expect(row.getByRole('button', { name: 'Remove' })).toHaveCount(0);
+  await row.getByRole('button', { name: 'Pause' }).click();
+  await dlg(boss).getByRole('button', { name: 'Pause account' }).click();
+  await row.getByRole('button', { name: 'Remove' }).click();
+  if (process.env.SHOTS) await boss.screenshot({ path: `${process.env.SHOTS}/${test.info().project.name}-remove.png` });
+  await dlg(boss).getByRole('button', { name: 'Remove account' }).click();
+  await expect(boss.getByText('Account removed.')).toBeVisible();
+  await expect(boss.locator('main')).not.toContainText(number);
+  await pressSync(page);
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await open(page, 'accounts');
+  await expect(page.getByText('This device is signed out')).toBeVisible();
+  await expect(page.getByText('Cash').first()).toBeVisible();
   await boss.context().close();
 });
 
