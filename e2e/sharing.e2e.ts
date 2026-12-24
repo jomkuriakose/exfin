@@ -81,6 +81,7 @@ test('friends: invite, accept, both edit, conflict, delete and bring back', asyn
   await bob.goto(link);
   await expect(bob.getByText('A friend invited you')).toBeVisible();
   expect(bob.url()).toBe(`${SITE}/#/join`);
+  await bob.getByLabel('Main currency').selectOption('GBP');
   await bob.getByRole('button', { name: 'Start' }).click();
   await expect(bob.getByText('A friend wants to share bills with you')).toBeVisible();
   await signUp(bob, `bob-${id}@example.com`);
