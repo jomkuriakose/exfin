@@ -45,7 +45,7 @@ File names are inside `src/`.
 - Shared bills that need a decision from you.
 
 **First screen, About and colours** (`App.tsx`, `pages/about.tsx`, `lib/colours.ts`)
-- The first screen says what ExFin does and asks only for the main currency. About, also open before that, has the promises, a link to the [public page](https://exfinapp.pages.dev), the logo and colours.
+- The first screen says what ExFin does and asks only for the main currency, with INR already chosen. About, also open before that, has the promises, a link to the [public page](https://exfinapp.pages.dev), the logo and colours.
 - An animation appears when opening takes longer than about half a second.
 
 **Appearance** (`pages/look.tsx`, `lib/looks.ts`, `lib/wada.ts`, `designs.css`)

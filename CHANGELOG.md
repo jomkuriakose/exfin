@@ -9,6 +9,11 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 **Changed** (built, but switched off on the published site until R2 file storage is turned on; receipts stay encrypted in the database until then)
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
+## 24 December 2026: rupees first
+
+**Changed**
+- When you set up ExFin, INR is already chosen as the main currency, and is first in every list of currencies. You can still choose another. If you use ExFin already, your currency stays.
+
 ## 24 December 2026: deleting backups
 
 **Added**

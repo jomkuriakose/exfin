@@ -472,32 +472,7 @@ const STARTER: [string, string[]][] = [
   ['Salary', []],
 ];
 function Welcome() {
-  const guess = (() => {
-    const r = new Intl.Locale(navigator.language).region;
-    return (
-      (
-        {
-          US: 'USD',
-          GB: 'GBP',
-          IN: 'INR',
-          AU: 'AUD',
-          CA: 'CAD',
-          SG: 'SGD',
-          AE: 'AED',
-          JP: 'JPY',
-          CH: 'CHF',
-          NZ: 'NZD',
-          DE: 'EUR',
-          FR: 'EUR',
-          ES: 'EUR',
-          IT: 'EUR',
-          NL: 'EUR',
-          IE: 'EUR',
-        } as Record<string, string>
-      )[r ?? ''] ?? 'USD'
-    );
-  })();
-  const [cur, setCur] = useState(guess),
+  const [cur, setCur] = useState('INR'),
     [tags, setTags] = useState(true),
     [all, setAll] = useState(false);
   const [login, setLogin] = useState(false),

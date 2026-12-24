@@ -390,7 +390,8 @@ test('the About page opens before ExFin is set up, and leads back', async ({ pag
   await page.getByRole('link', { name: 'About ExFin' }).click();
   await expect(page.getByRole('heading', { name: 'About ExFin' })).toBeVisible();
   await page.getByRole('link', { name: 'Back' }).click();
-  await expect(page.getByLabel('Main currency')).toBeVisible();
+  // Rupees, whatever the language of the browser.
+  await expect(page.getByLabel('Main currency')).toHaveValue('INR');
 });
 test('Home: the buttons under the net worth open the right form', async ({ page }) => {
   await start(page);

@@ -5,10 +5,10 @@
  */
 /** The currencies on offer. */
 export const CURRENCIES = [
+  'INR',
   'USD',
   'EUR',
   'GBP',
-  'INR',
   'AUD',
   'CAD',
   'SGD',
