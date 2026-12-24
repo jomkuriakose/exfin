@@ -9,6 +9,17 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 **Changed** (built, but switched off on the published site until R2 file storage is turned on; receipts stay encrypted in the database until then)
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
+**New**
+- **People**, a page of its own: what each person, landlord, shop or company owes you, and what you owe them. Adding people, invitations and sharing with a friend's ExFin are there now.
+
+**Changed**
+- **Shared** has groups, activities, and a list of all bills you share.
+- **FIRE** is a part of **Retirement** now. Your data is the same as before, and old links still work.
+- With app lock on, ExFin locks by itself after the chosen time without use, also while it is open in front of you. Before, it did so only in the background.
+
+**Fixed**
+- Refreshing the page no longer locks ExFin. A new tab, or opening ExFin again after closing it, still asks for your passphrase.
+
 ## 24 December 2026: update notes
 
 **New**

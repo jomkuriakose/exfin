@@ -9,6 +9,7 @@ import {
   deviceKey,
   keyFromPassphrase,
   keyFromSecret,
+  keysFrom,
   open,
   openKeys,
   random,
@@ -143,6 +144,10 @@ async function accountKey(proof?: Proof): Promise<Bytes> {
 export async function unlock(proof: Proof) {
   keys = await openKeys(await accountKey(proof));
 }
+/** Opens ExFin again with what it was open with a moment ago (`Keys.base`), after the page was refreshed. */
+export async function reopen(base: CryptoKey) {
+  keys = await keysFrom(base);
+}
 /** Takes the keys out of memory. */
 export function forgetKeys() {
   keys = null;
@@ -157,7 +162,7 @@ export const keepFolderHandle = async (value: FileSystemDirectoryHandle | null) 
   void (await (value ? vault.meta.put({ key: 'folder', value }) : vault.meta.delete('folder')));
 
 /* ---------- App lock ---------- */
-/** How ExFin is locked. `lockAfter` is in minutes in the background. */
+/** How ExFin is locked. `lockAfter` is in minutes without use; 0 is as soon as you leave ExFin. */
 export interface LockState {
   on: boolean;
   finger: boolean;
@@ -186,7 +191,7 @@ export async function turnOffLock(proof: Proof) {
   await putLocks({ ...locks, device: { key, box: await lockWith(key, account, 'device') } });
   if (finger) await forgetPasskey(finger.credential);
 }
-/** Sets after how many minutes in the background ExFin locks. */
+/** Sets after how many minutes without use ExFin locks. 0 is as soon as you leave it. */
 export const setLockAfter = async (lockAfter: number) => putLocks({ ...(await getLocks())!, lockAfter });
 
 /* ---------- Fingerprint or face ---------- */

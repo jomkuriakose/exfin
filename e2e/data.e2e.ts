@@ -9,6 +9,7 @@ import {
   fakeGoogle,
   getWords,
   open,
+  openAnew,
   restore,
   sample,
   start,
@@ -444,6 +445,7 @@ test.describe('Google Drive', () => {
     await dlg(page).getByLabel('Type it again').fill('correct horse');
     await dlg(page).getByRole('button', { name: 'Turn on' }).click();
     await expect(dlg(page)).toBeHidden();
+    await openAnew(page); // as when signing in at Google takes a while
     await connect(page);
     await expect(page.getByRole('heading', { name: 'ExFin is locked' })).toBeVisible();
     expect(page.url()).not.toContain('tok');

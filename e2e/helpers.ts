@@ -69,6 +69,8 @@ export async function start(p: Page, currency = 'GBP', at = '/') {
   await p.getByRole('button', { name: 'Start' }).click();
   await expect(p.getByRole('heading', { name: 'Welcome to ExFin' })).toBeVisible();
 }
+/** From here on, each load of the page is like opening ExFin anew, not like a refresh: with app lock on, it is locked. */
+export const openAnew = (p: Page) => p.addInitScript(() => sessionStorage.removeItem('refresh'));
 export async function open(p: Page, hash: string) {
   await p.waitForTimeout(60);
   await p.evaluate(h => {
@@ -357,14 +359,15 @@ export const PAGES = [
   'accounts/a3',
   'shared',
   'shared/g1',
-  'shared/p1',
+  'people',
+  'people/p1',
   'budgets',
   'insights',
   'recurring',
   'forecast',
   'investments',
   'retirement',
-  'fire',
+  'retirement/fire',
   'gst',
   'tax',
   'rules',

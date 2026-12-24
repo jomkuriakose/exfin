@@ -2,7 +2,7 @@
  * FIRE: how much to save each month to stop working at a chosen age, and an example of how to spread it.
  * @module
  */
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState, type ReactNode } from 'react';
 import { asHoldings, ASSETS, complete, fire, fireInput, mixAt, sharedWith, type Asset } from '../lib/fire';
 import { savingsOf } from '../lib/ledger';
 import { about, fmt } from '../lib/money';
@@ -22,8 +22,11 @@ const ABOUT: Record<Asset, string> = {
   gold: 'Often moves apart from shares',
   cash: 'For the next months of spending, so that you needn’t sell after a fall',
 };
-/** The FIRE page. */
-export function FirePage() {
+/**
+ * FIRE, a part of the Retirement page.
+ * @param tabs the buttons that switch between its parts
+ */
+export function Fire({ tabs }: { tabs: ReactNode }) {
   const d = useData(),
     cur = d.settings.baseCurrency,
     year = new Date().getFullYear(),
@@ -50,7 +53,8 @@ export function FirePage() {
   const m = (v: number) => about(v, cur),
     ready = !!complete(p, year);
   return (
-    <Page title="FIRE">
+    <Page title="Retirement">
+      {tabs}
       {r && full ? (
         <>
           <Card>

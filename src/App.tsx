@@ -11,7 +11,22 @@ import { change, DEFAULT_SETTINGS, getData, local, refresh, uid, useStore } from
 import * as drive from './backup/drive';
 import { NeedWords } from './backup/file';
 import { backupToFolder, folderBackupDue, FolderNotAllowed } from './backup/folder';
-import { count, DataCtx, fail, Field, go, Icon, Logo, Page, Splash, toast, Toasts, useRoute, IOS } from './ui/common';
+import {
+  count,
+  DataCtx,
+  fail,
+  Field,
+  go,
+  Icon,
+  Logo,
+  Page,
+  Splash,
+  toast,
+  Toasts,
+  useRoute,
+  IOS,
+  Moved,
+} from './ui/common';
 import { ActCtx } from './ui/act';
 import { useScreens } from './ui/screens';
 import { MenuSearch } from './ui/MenuSearch';
@@ -34,6 +49,7 @@ const NAV: [string, string, string][] = [
   ['transactions', 'Transactions', 'list'],
   ['accounts', 'Accounts', 'card'],
   ['shared', 'Shared', 'people'],
+  ['people', 'People', 'contacts'],
   ['notices', 'Notifications', 'bell'],
   ['budgets', 'Budgets', 'budget'],
   ['insights', 'Insights', 'chart'],
@@ -41,7 +57,6 @@ const NAV: [string, string, string][] = [
   ['forecast', 'Forecast', 'trend'],
   ['investments', 'Investments', 'coins'],
   ['retirement', 'Retirement', 'target'],
-  ['fire', 'FIRE', 'flame'],
   ['gst', 'GST', 'budget'],
   ['tax', 'Tax', 'file'],
   ['rules', 'Rules', 'bolt'],
@@ -223,6 +238,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
       transactions: <S.Transactions key={key} />,
       accounts: <S.Accounts key={key} />,
       shared: <S.SharedPage key={key} />,
+      people: <S.PeoplePage key={key} />,
       budgets: <S.Budgets />,
       gst: <S.GstPage />,
       tax: <S.TaxPage />,
@@ -232,7 +248,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
       forecast: <S.Forecast />,
       investments: <S.Investments />,
       retirement: <S.Retirement />,
-      fire: <S.FirePage />,
+      fire: <Moved to="retirement/fire" />, // its address before it became a part of Retirement
       rules: <S.Rules key={key} />,
       tags: <S.Tags />,
       import: <S.ImportPage />,
@@ -273,7 +289,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
           </MenuSearch>
           {!showsAll(data.settings) && (
             <div className="row wrap">
-              <span className="muted">Forecast, investments, retirement, FIRE and rules are hidden.</span>
+              <span className="muted">Forecast, investments, retirement and rules are hidden.</span>
               <button onClick={() => go('settings')}>Show everything</button>
             </div>
           )}

@@ -8,9 +8,9 @@ import { finishSignIn, moveOldLink } from './backup/drive';
 import { plainBackup } from './backup/file';
 import { MoveFailed, openData, readOld } from './data/migrate';
 import { flushSync } from 'react-dom';
-import { lockNow, onLock } from './data/lock';
+import { autoLock, onLock, stayOpen } from './data/lock';
 import { exclusive } from './data/store';
-import { lockState, start } from './data/vault';
+import { start } from './data/vault';
 import { stamp } from './lib/dates';
 import { download, Splash } from './ui/common';
 import { LockScreen } from './ui/Lock';
@@ -30,10 +30,11 @@ export function Root({ back }: { back: string }) {
   useEffect(() => {
     onLock(() => flushSync(() => setState({ at: 'starting' })));
     exclusive(start)
-      .then(s => (s === 'locked' ? setState({ at: 'locked' }) : enter()))
+      .then(s => stayOpen(s === 'locked'))
+      .then(open => (open ? enter() : setState({ at: 'locked' })))
       .catch(failed);
   }, []);
-  useAutoLock(state.at === 'open');
+  useEffect(() => (state.at === 'open' ? autoLock() : undefined), [state.at]);
   if (state.at === 'open') return <App signIn={state.signIn} />;
   if (state.at === 'locked') return <LockScreen stay={!!back} onOpen={() => void enter().catch(failed)} />;
   if (state.at === 'failed') return <Failed error={state.error} />;
@@ -53,31 +54,6 @@ function Starting() {
       <p>ExFin may be waiting for another tab or window. Close the others, and this page continues by itself.</p>
     </main>
   );
-}
-function useAutoLock(on: boolean) {
-  useEffect(() => {
-    if (!on) return;
-    let since = 0,
-      timer: ReturnType<typeof setTimeout>;
-    const changed = async () => {
-      clearTimeout(timer);
-      if (document.visibilityState === 'hidden') {
-        since = Date.now();
-        const l = await lockState();
-        // A phone may pause this timer, so the time is checked again on return.
-        if (l.on && document.visibilityState === 'hidden') timer = setTimeout(lockNow, l.lockAfter * 60_000);
-      } else if (since) {
-        const l = await lockState();
-        if (l.on && Date.now() - since >= l.lockAfter * 60_000) lockNow();
-        since = 0;
-      }
-    };
-    document.addEventListener('visibilitychange', changed);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener('visibilitychange', changed);
-    };
-  }, [on]);
 }
 function Failed({ error }: { error: Error }) {
   const moving = error instanceof MoveFailed;

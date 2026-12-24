@@ -7,6 +7,7 @@ import {
   oldVersion,
   onDisk,
   open,
+  openAnew,
   sample,
   saveTx,
   start,
@@ -98,6 +99,7 @@ test('app lock: wrong passphrase, right one, forgotten one', async ({ page }) =>
   await open(page, 'security');
   await expect(page.getByRole('button', { name: 'Turn on app lock' })).toBeDisabled();
   const words = await lockOn(page);
+  await openAnew(page);
   await page.goto('/#/accounts');
   await page.reload();
   await expect(locked(page)).toBeVisible();
@@ -153,6 +155,73 @@ test('app lock: locks by itself after time in the background', async ({ page }) 
   await away(1.1).catch(() => {}); // the page starts over
   await expect(locked(page)).toBeVisible();
 });
+/** Moves the page's clock on, without touching anything. */
+const later = (page: Page, seconds: number) =>
+  page.evaluate(s => {
+    const now = Date.now;
+    Date.now = () => now() + s * 1000;
+  }, seconds);
+test('app lock: locks by itself when nobody uses it, also in sight', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Secret bank', '42');
+  await lockOn(page);
+  await page.getByLabel(/Lock after/).selectOption('1');
+  await expect(page.getByLabel(/Lock after/)).toHaveValue('1');
+  await open(page, 'accounts');
+  const bank = page.getByText('Secret bank').first();
+  // In use: more than a minute in all, but never a minute without a key.
+  for (let i = 0; i < 2; i++) {
+    await later(page, 45);
+    await page.keyboard.press('Shift');
+  }
+  await page.waitForTimeout(5500); // it looks every 5 seconds
+  await expect(bank).toBeVisible();
+  await later(page, 61);
+  await expect(locked(page)).toBeVisible({ timeout: 10_000 });
+  await expect(bank).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/accounts$/);
+  // Locked stays locked, however often the page is refreshed.
+  await page.reload();
+  await expect(locked(page)).toBeVisible();
+  await page.getByLabel('Passphrase').fill(PASS);
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await expect(bank).toBeVisible();
+  // The first touch after a long time, as on a computer that slept, locks too instead of counting as use.
+  await later(page, 61);
+  await page.keyboard.press('Shift');
+  await expect(locked(page)).toBeVisible({ timeout: 3000 });
+});
+test('app lock: refreshing the page does not lock it, a new tab does', async ({ page, context }) => {
+  await start(page);
+  await addAccount(page, 'Secret bank', '42');
+  await lockOn(page);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  for (const after of ['5', '0']) {
+    await open(page, 'security');
+    await page.getByLabel(/Lock after/).selectOption(after);
+    await expect(page.getByLabel(/Lock after/)).toHaveValue(after);
+    await open(page, 'accounts');
+    for (let i = 0; i < 3; i++) {
+      await page.reload();
+      await expect(page.getByText('Secret bank').first()).toBeVisible();
+      await expect(locked(page)).toHaveCount(0);
+    }
+  }
+  // What it opened with is used up, and none of it is in the browser's storage.
+  expect(await page.evaluate(() => sessionStorage.getItem('refresh'))).toBeNull();
+  // The data can be changed, so the keys are whole.
+  await addAccount(page, 'Second bank', '7');
+  await page.goto('/#/accounts');
+  await expect(page.getByText('Second bank').first()).toBeVisible();
+  const other = await context.newPage();
+  await other.goto('/#/accounts');
+  await expect(locked(other)).toBeVisible();
+  await other.close();
+  await page.getByRole('button', { name: 'Lock ExFin' }).click();
+  await expect(locked(page)).toBeVisible();
+  await page.reload();
+  await expect(locked(page)).toBeVisible();
+});
 test('app lock: fingerprint', async ({ page }, info) => {
   test.skip(
     !['desktop', 'android'].includes(info.project.name),
@@ -184,6 +253,7 @@ test('app lock: fingerprint', async ({ page }, info) => {
   // Real Chrome on Android gives the secret only with a passkey. This reader gives it always, so look at what was made.
   const { credentials } = await c.send('WebAuthn.getCredentials', { authenticatorId });
   expect(credentials.map(x => x.isResidentCredential)).toEqual([info.project.name === 'android']);
+  await openAnew(page);
   await page.reload();
   await page.getByRole('button', { name: 'Use fingerprint or face' }).click();
   await expect(page.getByRole('heading', { name: 'Security', exact: true })).toBeVisible();

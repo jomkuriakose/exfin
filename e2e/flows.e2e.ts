@@ -144,7 +144,7 @@ test('split a bill in every mode', async ({ page }) => {
     await saveTx(page);
     ana += Math.round(+a * 100);
     bo += Math.round(+b * 100);
-    await open(page, 'shared');
+    await open(page, 'people');
     await expect(page.getByRole('button', { name: /^Ana/ })).toContainText((ana / 100).toFixed(2));
     await expect(page.getByRole('button', { name: /^Bo/ })).toContainText((bo / 100).toFixed(2));
   }
@@ -154,7 +154,7 @@ test('split a bill in every mode', async ({ page }) => {
     await expect(dlg(page).getByRole('button', { name: mode, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await saveTx(page);
   }
-  await open(page, 'shared');
+  await open(page, 'people');
   await expect(page.getByRole('button', { name: /^Ana/ })).toContainText((ana / 100).toFixed(2));
 });
 test('several payers, friend pays, group, settle, archive', async ({ page }) => {
@@ -196,12 +196,14 @@ test('several payers, friend pays, group, settle, archive', async ({ page }) => 
   await d.getByLabel('Amount', { exact: true }).fill('30');
   await d.getByRole('button', { name: 'Bo paid', exact: true }).click();
   await saveTx(page);
-  await open(page, 'shared');
+  await open(page, 'people');
   await expect(page.getByRole('button', { name: /^Bo/ })).toContainText('you owe £10.00');
+  await open(page, 'shared');
   await page.getByRole('button', { name: /^Trip/ }).click();
   await page.getByRole('button', { name: 'Archive' }).click();
-  await open(page, 'shared');
+  await open(page, 'people');
   await expect(page.getByRole('button', { name: /^Bo/ })).toContainText('£10.00');
+  await open(page, 'shared');
   await expect(page.getByText('Archived')).toBeVisible();
 });
 test('activity: dates, budget, and copies for people without ExFin', async ({ page, browser }) => {
@@ -436,7 +438,7 @@ test('one payment from several accounts, also for my part of a shared bill', asy
   await saveTx(page);
   await holds('Bank', '£880.00');
   await holds('Card', '£850.00');
-  await open(page, 'shared');
+  await open(page, 'people');
   await expect(page.getByRole('button', { name: /^Bo/ })).toContainText('owes you £100.00');
   await expect(page.getByRole('button', { name: /^Ana/ })).toContainText('owes you £50.00');
   // It opens as it was saved.
@@ -452,6 +454,59 @@ test('one payment from several accounts, also for my part of a shared bill', asy
   await dlg(page).getByRole('button', { name: 'Delete account' }).click();
   await holds('Bank', '£880.00');
 });
+test('people: who owes what, on both sides, and Shared keeps groups and bills', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Bank', '1000');
+  await open(page, 'people');
+  await expect(page.locator('main')).toContainText('a landlord, a shop or a company');
+  await page.locator('main').getByRole('button', { name: 'Add person' }).click();
+  await dlg(page).getByLabel('Name').fill('Corner shop');
+  await dlg(page).getByRole('button', { name: 'Add person' }).click();
+  await expect(dlg(page)).toBeHidden();
+  const card = (title: string) =>
+    page.locator('main .card').filter({ has: page.getByRole('heading', { name: title }) });
+  await expect(card('Settled up')).toContainText('Corner shop');
+  const bill = async (who: string, amount: string, theyPaid: boolean) => {
+    const d = await newTx(page, 'Shared bill');
+    await d.getByLabel('Amount', { exact: true }).fill(amount);
+    await d.getByLabel('Description').fill(`With ${who}`);
+    await person(page, who);
+    if (theyPaid) await d.getByRole('button', { name: `${who} paid`, exact: true }).click();
+    await saveTx(page);
+  };
+  await bill('Ana', '40', false);
+  await bill('Corner shop', '30', true);
+  await open(page, 'people');
+  await expect(card('They owe you')).toContainText('Ana');
+  await expect(card('They owe you')).toContainText('owes you £20.00');
+  await expect(card('You owe them')).toContainText('Corner shop');
+  await expect(card('You owe them')).toContainText('you owe £15.00');
+  await expect(card('Settled up')).toHaveCount(0);
+  await expect(page.locator('main .tiles')).toContainText(/Owed to you in all£20\.00You owe in all£15\.00/);
+  if (process.env.SHOTS && test.info().project.name !== 'iphone-webkit')
+    await page.screenshot({ path: `${process.env.SHOTS}/people-${test.info().project.name}.png` });
+  await page.getByRole('button', { name: /^Ana/ }).click();
+  await expect(page).toHaveURL(/#\/people\/.+/);
+  const id = page.url().split('/').pop()!;
+  await expect(page.locator('main')).toContainText('With Ana');
+  // Shared has the bills, and no longer the people. Their old address goes to the new page.
+  await open(page, 'shared');
+  await expect(card('Shared transactions')).toContainText('With Ana');
+  await expect(card('Shared transactions')).toContainText('With Corner shop');
+  await expect(page.getByRole('button', { name: 'Add person' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Enter an invitation' })).toHaveCount(0);
+  if (process.env.SHOTS && test.info().project.name !== 'iphone-webkit')
+    await page.screenshot({ path: `${process.env.SHOTS}/shared-${test.info().project.name}.png` });
+  await page.getByRole('link', { name: 'See what each person owes' }).click();
+  await expect(page.getByRole('heading', { name: 'People', exact: true })).toBeVisible();
+  await open(page, `shared/${id}`);
+  await expect(page).toHaveURL(new RegExp(`#/people/${id}$`));
+  await expect(page.getByRole('heading', { name: 'Ana', exact: true })).toBeVisible();
+  // From Home, too.
+  await open(page, 'home');
+  await page.getByRole('button', { name: /Friends owe you/ }).click();
+  await expect(card('They owe you')).toContainText('Ana');
+});
 test('someone who has no part in a bill can have paid it', async ({ page }) => {
   await start(page);
   const d = await newTx(page, 'Shared bill');
@@ -462,7 +517,7 @@ test('someone who has no part in a bill can have paid it', async ({ page }) => {
   await d.getByLabel('Add who paid').press('Enter');
   await d.getByRole('button', { name: 'Remove You as payer' }).click();
   await saveTx(page);
-  await open(page, 'shared');
+  await open(page, 'people');
   await expect(page.getByRole('button', { name: /^Dad/ })).toContainText('you owe £40.00');
 });
 test('tags have symbols: by their name, chosen, typed or none', async ({ page }) => {
@@ -851,7 +906,7 @@ test('investments: prices together, a mix to aim for, a fall', async ({ page }) 
 });
 test('FIRE: what to save each month, what moves it, and the mix it suggests', async ({ page }) => {
   await start(page);
-  await open(page, 'fire');
+  await open(page, 'retirement/fire');
   await expect(page.locator('main')).toContainText('Fill in your year of birth, pay and spending.');
   await expect(page.getByRole('button', { name: 'Save plan' })).toBeDisabled();
   const year = new Date().getFullYear(),
@@ -893,13 +948,21 @@ test('FIRE: what to save each month, what moves it, and the mix it suggests', as
   await page.getByRole('button', { name: 'Use as the mix I aim for' }).click();
   await expect(page.getByText('Saved. The Investments page shows how far you are from it.')).toBeVisible();
   await open(page, 'retirement');
-  await page.getByRole('link', { name: 'Open FIRE' }).click();
-  await expect(page.getByRole('heading', { name: 'FIRE', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your plan' })).toBeVisible();
+  await page.getByRole('button', { name: 'FIRE', exact: true }).click();
+  await expect(page).toHaveURL(/#\/retirement\/fire$/);
+  await expect(page.getByRole('heading', { name: 'Your numbers' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Your plan' })).toBeVisible();
+  // Its address from before still works.
+  await open(page, 'fire');
+  await expect(page).toHaveURL(/#\/retirement\/fire$/);
+  await expect(page.locator('main')).toContainText('To stop working at 65');
 });
 test('FIRE: begins with the retirement plan, and both keep the same ages', async ({ page }) => {
   await start(page);
   await restore(page, sample());
-  await open(page, 'fire');
+  await open(page, 'retirement/fire');
   await expect(page.locator('main')).toContainText('save each month');
   await page.getByLabel('Stop working at age', { exact: true }).fill('58');
   await page.getByRole('button', { name: 'Save plan' }).click();
@@ -908,7 +971,7 @@ test('FIRE: begins with the retirement plan, and both keep the same ages', async
   await expect(page.getByLabel('Retire at age', { exact: true })).toHaveValue('58');
   await page.getByLabel('Retire at age', { exact: true }).fill('61');
   await page.getByRole('button', { name: 'Save plan' }).click();
-  await open(page, 'fire');
+  await open(page, 'retirement/fire');
   await expect(page.getByLabel('Stop working at age', { exact: true })).toHaveValue('61');
 });
 test('repeating costs: any interval, per month, year or another cycle', async ({ page }) => {
@@ -1014,7 +1077,7 @@ test('targets: what to save and invest each month or year', async ({ page }) => 
   await open(page, 'home');
   await expect(page.locator('main')).toContainText('£900.00 to go this year');
   // FIRE can set the monthly one.
-  await open(page, 'fire');
+  await open(page, 'retirement/fire');
   await page.getByLabel('Year of birth', { exact: true }).fill(String(new Date().getFullYear() - 30));
   await page.getByLabel('Pay each month, after tax').fill('5000');
   await page.getByLabel('Spending each month now').fill('3000');
@@ -1338,6 +1401,6 @@ test('split by amount or percent: the rest goes to those not typed, and typed on
   await box('You', 'percent').fill('50');
   await all('percent', '50', '25', '25');
   await saveTx(page);
-  await open(page, 'shared');
+  await open(page, 'people');
   await expect(page.getByRole('button', { name: /^Ana/ })).toContainText('owes you £25.00');
 });

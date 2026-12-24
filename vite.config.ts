@@ -18,6 +18,8 @@ const notes = releases(readFileSync('CHANGELOG.md', 'utf8')),
  *  Files in assets/ have a name made from their contents. One that the version before had too is taken from its cache,
  *  and one that the page has just loaded comes from the browser's. The server is asked about the icons and other small
  *  files, but sends only those that have changed ('no-cache'). The page itself is always loaded anew ('reload').
+ *  It also holds the keys while a page is refreshed. It must let go of them soon: a new version can't start while the
+ *  worker of the one before is still waiting for something.
  *  Emits sw.js with the list of files this build needs, so the installed app opens offline. */
 const serviceWorker = () => ({
   name: 'exfin-sw',
@@ -70,7 +72,21 @@ self.addEventListener('install', e => e.waitUntil((async () => {
     }
   }
 })()));
-self.addEventListener('message', e => { if (e.data === 'update') self.skipWaiting(); });
+// The keys of a page that is being refreshed, for a few seconds and in memory only (src/data/lock.ts).
+const kept = new Map(), sleep = ms => new Promise(done => setTimeout(done, ms));
+const letGo = t => { const k = kept.get(t); kept.delete(t); k?.done(); return k; };
+self.addEventListener('message', e => {
+  const m = e.data;
+  if (m === 'update') self.skipWaiting();
+  else if (m === 'locked') [...kept.keys()].forEach(letGo);
+  else if (m?.keep) e.waitUntil(new Promise(done => { kept.set(m.keep, { base: m.base, used: m.used, done }); setTimeout(() => letGo(m.keep), 10000); }));
+  else if (m?.drop) letGo(m.drop);
+  else if (m?.take) e.waitUntil((async () => {
+    for (let i = 0; i < 10 && !kept.has(m.take); i++) await sleep(100);
+    const k = letGo(m.take);
+    e.ports[0].postMessage(k ? { base: k.base, used: k.used } : null);
+  })());
+});
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('exfin-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);

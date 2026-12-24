@@ -25,7 +25,7 @@ async function sync(p: Page) {
   await expect(p.getByText(/Up to date/)).toBeVisible();
 }
 const person = async (p: Page, name: string) => {
-  await open(p, 'shared');
+  await open(p, name === 'Trip' ? 'shared' : 'people');
   await p
     .locator('main')
     .getByRole('button', { name: new RegExp(`^${name}`) })
@@ -54,7 +54,7 @@ test('friends: invite, accept, both edit, conflict, delete and bring back', asyn
   await start(ann, 'GBP', SITE);
   await addAccount(ann, 'Ann bank', '500');
   // A bill with Bob from before he used ExFin.
-  await open(ann, 'shared');
+  await open(ann, 'people');
   await ann.locator('main').getByRole('button', { name: 'Add person' }).click();
   await dlg(ann).getByLabel('Name').fill('Bob');
   await dlg(ann).getByRole('button', { name: 'Add person' }).click();
@@ -325,7 +325,7 @@ test('friends: wrong account, wrong link, and pasting a link', async ({ page: an
     Object.defineProperty(navigator, 'share', { value: async (x: { text: string }) => void (document.title = x.text) });
   });
   await start(ann, 'GBP', SITE);
-  await open(ann, 'shared');
+  await open(ann, 'people');
   await ann.locator('main').getByRole('button', { name: 'Add person' }).click();
   await dlg(ann).getByLabel('Name').fill('Bob');
   await dlg(ann).getByLabel('Phone or email').fill(`bob-${id}@example.com`);
@@ -342,7 +342,7 @@ test('friends: wrong account, wrong link, and pasting a link', async ({ page: an
   const link = /http\S+/.exec(await ann.title())![0];
   await start(eve, 'GBP', SITE);
   await signUp(eve, `eve-${id}@example.com`);
-  await open(eve, 'shared');
+  await open(eve, 'people');
   await eve.getByRole('button', { name: 'Enter an invitation' }).click();
   await eve.getByLabel('Paste the link').fill('https://evil.test/#/join/nope');
   await eve.getByRole('button', { name: 'Continue' }).click();
@@ -368,7 +368,7 @@ test('friends: after accepting, the bills appear on both sides without a press o
     Object.defineProperty(navigator, 'share', { value: async (x: { text: string }) => void (document.title = x.text) });
   });
   await start(ann, 'GBP', SITE);
-  await open(ann, 'shared');
+  await open(ann, 'people');
   await ann.locator('main').getByRole('button', { name: 'Add person' }).click();
   await dlg(ann).getByLabel('Name').fill('Bob');
   await dlg(ann).getByRole('button', { name: 'Add person' }).click();

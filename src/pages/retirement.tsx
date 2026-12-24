@@ -1,19 +1,35 @@
 /**
- * The retirement plan.
+ * Retirement: how long your savings last, and FIRE, what to save each month (fire.tsx).
  * @module
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { type Plan } from '../lib/types';
 import { fmt } from '../lib/money';
 import { savingsOf } from '../lib/ledger';
 import { project } from '../lib/planning';
-import { Amount, Card, fail, Field, Icon, Page, toast, useData } from '../ui/common';
+import { Amount, Card, fail, Field, go, Icon, Page, Seg, toast, useData, useRoute } from '../ui/common';
 import { LineChart } from '../ui/charts';
 import { Num } from '../ui/SplitEditor';
 import { update } from '../data/store';
+import { Fire } from './fire';
 
-/** The Retirement page. */
+/** The Retirement page, with its two parts. */
 export function Retirement() {
+  const part = useRoute().id === 'fire' ? 'fire' : 'plan',
+    tabs = (
+      <Seg
+        label="Part of Retirement"
+        value={part}
+        options={[
+          ['plan', 'Plan'],
+          ['fire', 'FIRE'],
+        ]}
+        onChange={v => go(v === 'fire' ? 'retirement/fire' : 'retirement')}
+      />
+    );
+  return part === 'fire' ? <Fire tabs={tabs} /> : <PlanPart tabs={tabs} />;
+}
+function PlanPart({ tabs }: { tabs: ReactNode }) {
   const d = useData(),
     cur = d.settings.baseCurrency,
     year = new Date().getFullYear();
@@ -41,6 +57,7 @@ export function Retirement() {
     retIdx = r?.points.findIndex(x => x.age === p.retireAge) ?? -1;
   return (
     <Page title="Retirement">
+      {tabs}
       {r && (
         <Card>
           <p className="muted">{r.runsOut ? 'Savings run out at age' : 'Savings last beyond age'}</p>
@@ -61,12 +78,6 @@ export function Retirement() {
           <small>A simple projection with steady returns, not financial advice. Real markets vary.</small>
         </Card>
       )}
-      <Card title="How much to save each month">
-        <p>The FIRE page works it out from your pay, with good and bad years, and how to spread the savings.</p>
-        <a className="button" href="#/fire">
-          Open FIRE
-        </a>
-      </Card>
       <Card title="Your plan">
         <form
           className="stack"

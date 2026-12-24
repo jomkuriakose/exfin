@@ -101,7 +101,8 @@ File names are inside `src/`.
 - Your own payment can come from several accounts. Friends see how much you paid, never from which account or that there were several.
 - Shared bills can repeat, such as rent.
 
-**People and groups** (`pages/shared.tsx`)
+**People** (`pages/people.tsx`) and **groups** (`pages/shared.tsx`)
+- **People** lists what each one owes you, what you owe them, and who is settled up. Adding people, invitations and sharing with a friend's ExFin start there. **Shared** has groups, activities and all shared bills.
 - Friends don't need an account. Add a name, and ExFin tracks who owes what, in each currency.
 - A new group or activity can take in everyone from another group at once. Later changes to that group don't follow.
 - Groups show each person's balance and the suggested payments that settle everyone.
@@ -133,7 +134,7 @@ File names are inside `src/`.
 | **Insights** | By week, month or year: breakdown by tag with drill-down, comparison with the same point last period, biggest changes, 12-month trend, net worth, where assets are. Share of income kept, how long the money would last, top payees, payments that keep coming back | `pages/insights.tsx`, `lib/reports.ts`, `ui/charts.tsx` |
 | **Investments** | Holdings with quantity, price and cost; gain or loss; allocation. Yearly return, dividends, what a fall would cost, distance from a chosen mix. You type the prices, all at once if you like | `pages/investments.tsx`, `lib/invest.ts` |
 | **Retirement** | Projects savings year by year in today's money, with tax, return, inflation and one-off costs. Says if the money runs out | `pages/retirement.tsx` |
-| **FIRE** | What to save each month to stop working at a chosen age, from your pay. Plays the plan through 1,000 possible futures with good and bad years; counts inflation, raises, costs, tax, pension, big expenses and an emergency fund. An example of how to spread the savings, now and later | `pages/fire.tsx`, `lib/fire.ts` |
+| **FIRE**, a part of Retirement | What to save each month to stop working at a chosen age, from your pay. Plays the plan through 1,000 possible futures with good and bad years; counts inflation, raises, costs, tax, pension, big expenses and an emergency fund. An example of how to spread the savings, now and later | `pages/fire.tsx`, `lib/fire.ts` |
 | **GST** | Off until turned on in Settings. Rate, invoice and GST number on incomes, expenses and refunds; totals for a month, quarter or April to March; CSV. Records only: it files nothing | `pages/gst.tsx`, `lib/gst.ts` |
 | **Tax** | Gathers everything with the tag Tax (or Taxes, or Income tax) and the tags inside it, by tax year: income, payments and investments, with totals by tag, and CSV. The year begins when it usually does for your main currency, or on a day you choose. It works out no tax | `pages/tax.tsx`, `lib/tax.ts` |
 
@@ -155,7 +156,7 @@ The other calculations are in `lib/planning.ts`. None of this is financial or ta
 **Security** (`pages/security.tsx`, `ui/Lock.tsx`, `ui/Words.tsx`, `data/vault.ts`)
 - 12 recovery words. ExFin asks for three of them to check that you wrote them down.
 - App lock with a passphrase of at least 8 characters, and fingerprint or face where the browser supports it. The lock at the top of each page locks all open tabs at once (`data/lock.ts`). On Android, Back on the lock page closes the app.
-- Locks after 0, 1, 5 or 30 minutes in the background. If you forget the passphrase, the words let you choose a new one.
+- Locks by itself after 1, 5 or 30 minutes without a touch, key or scroll, in front of you or in the background. Or as soon as you leave ExFin, and then also after 1 minute without use. Refreshing the page does not lock it. If you forget the passphrase, the words let you choose a new one.
 
 **Account** (`pages/account.tsx`, `sync/`)
 - Optional Google sign-in keeps your devices in step.
@@ -386,6 +387,7 @@ flowchart TD
 - The separate keys are made from the account key with HKDF-SHA-256. Names are scrambled with HMAC-SHA-256.
 - The passphrase is slowed down with PBKDF2-SHA-256, 600,000 rounds. Fingerprint and face use a secret from the device's reader (WebAuthn PRF). Android gives one only for a passkey, so there ExFin saves one in the phone's password manager. The passkey alone opens nothing: the locked key is only on that phone.
 - With app lock off, the key that unlocks the account key is stored in the browser in a form scripts can use but not read out. Turning on app lock deletes it.
+- With app lock on, a refresh keeps ExFin open: the service worker holds the keys for at most 10 seconds, in memory and in a form that can't be read out, and gives them once to the same tab. Nothing that opens ExFin is written to the device. When the browser has no service worker, or the page takes longer, ExFin asks for the passphrase.
 - The 12 words are 128 random bits in the standard BIP-39 form. The last word includes a check, so most typing mistakes are noticed.
 
 ### Calculation rules
@@ -813,7 +815,7 @@ For Chrome, Edge and similar browsers on a computer. Safari and Firefox don't le
 - Chrome shares only kinds of file it knows, so there the name ends in `.exfin.txt`. It is the same encrypted backup, and **Restore from file** opens it.
 - With a lot of data, making the backup takes longer than a press counts for. Then the button changes to **Ready: share it now**.
 
-## How the FIRE page calculates
+## How FIRE calculates
 
 **Everything is in today's money.** ExFin takes inflation off each return.
 

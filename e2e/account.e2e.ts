@@ -8,6 +8,7 @@ import {
   newTx,
   noDrive,
   open,
+  openAnew,
   pressSync,
   saveTx,
   start,
@@ -163,6 +164,7 @@ test('login: works after the app is installed for offline use, and with app lock
   await expect(dlg(page)).toBeHidden();
   await open(page, 'account');
   await page.getByRole('button', { name: 'Sign out' }).click();
+  await openAnew(page); // as when signing in at Google takes a while
   await google(page, email);
   await page.getByLabel('Passphrase').fill('correct horse');
   await page.getByRole('button', { name: 'Unlock' }).click();

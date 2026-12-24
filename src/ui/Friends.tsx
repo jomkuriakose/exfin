@@ -194,7 +194,7 @@ export function JoinPage() {
     setErr('');
     if (secret && d.device.account) readInvite(secret).then(setI, e => setErr((e as Error).message));
   }, [secret, d.device.account]);
-  const drop = () => void local.del('invite').then(() => go('shared'));
+  const drop = () => void local.del('invite').then(() => go('people'));
   return (
     <Page title="Invitation">
       {!secret ? (
@@ -273,7 +273,7 @@ function Accept({ i, onDrop }: { i: Invitation; onDrop: () => void }) {
             await acceptInvite(i, who || undefined, name.trim());
             await syncNow();
             toast(`You now share bills with ${i.name}. Theirs appear by themselves once ${i.name} has ExFin open.`);
-            go('shared');
+            go('people');
           } catch (x) {
             fail(x);
             setBusy(false);

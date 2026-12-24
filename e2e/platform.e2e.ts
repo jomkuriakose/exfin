@@ -324,7 +324,12 @@ test('the search in the menu: every page and part is found and shown', async ({ 
   await expect(list).toHaveCount(0);
 
   // These are only there with enough data or when signed in. Until then the search opens their page.
-  const sometimes = ['insights: Payments that keep coming back', 'account: Your devices', 'account: Sign-in history'];
+  const sometimes = [
+    'people: You owe them',
+    'insights: Payments that keep coming back',
+    'account: Your devices',
+    'account: Sign-in history',
+  ];
   const has: Need[] = isMobile ? [] : ['wide'];
   if (await page.evaluate(() => 'showDirectoryPicker' in window)) has.push('folder');
   const lost: string[] = [];
@@ -1028,7 +1033,7 @@ test('pressing a suggestion chooses it', async ({ page }) => {
   await start(page);
   await addAccount(page, 'Bank', '10');
   for (const name of ['Ana', 'Bo']) {
-    await open(page, 'shared');
+    await open(page, 'people');
     await page.getByRole('button', { name: 'Add person' }).click();
     await dlg(page).getByLabel('Name').fill(name);
     await dlg(page).getByRole('button', { name: 'Add person' }).click();

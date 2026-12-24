@@ -200,7 +200,7 @@ function paceNow(): Pace {
   // Not while something is wrong, so that a server in trouble gets no extra work.
   if (state.is !== 'done' || !d.links.length) return 'usual';
   if (d.device.expecting > now) return 'expected';
-  return /^#\/(shared|notices)/.test(location.hash) || d.links.some(l => l.secret && l.until! > now)
+  return /^#\/(shared|people|notices)/.test(location.hash) || d.links.some(l => l.secret && l.until! > now)
     ? 'shared'
     : 'usual';
 }

@@ -71,7 +71,6 @@ const P: Record<string, string> = {
   help: 'M12 21a9 9 0 100-18 9 9 0 000 18M9.500 9.500a2.500 2.500 0 114 2c-1 .7-1.500 1.200-1.500 2.200M12 17h.01',
   coins:
     'M12 8c4.4 0 8-1.3 8-3s-3.6-3-8-3-8 1.3-8 3 3.6 3 8 3zM4 5v7c0 1.700 3.600 3 8 3s8-1.300 8-3V5M4 12v7c0 1.700 3.600 3 8 3s8-1.300 8-3v-7',
-  flame: 'M12 3c.6 3.6 5.5 5.6 5.5 11a5.5 6 0 01-11 0c0-2.2 1-3.7 2.2-4.7.2 1.7.9 2.5 1.8 2.7C10.1 9 10.3 5.5 12 3z',
   target: 'M12 21a9 9 0 100-18 9 9 0 000 18M12 16a4 4 0 100-8 4 4 0 000 8M12 12h.01',
   bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
   tag: 'M20 13l-7 7a2 2 0 01-3 0l-7-7V3h10l7 7a2 2 0 010 3zM7.500 7.500h.01',
@@ -82,6 +81,8 @@ const P: Record<string, string> = {
   search: 'M11 18a7 7 0 100-14 7 7 0 000 14M21 21l-5-5',
   alert: 'M12 3l10 18H2zM12 10v5M12 18h.01',
   check: 'M4 12l6 6L20 6',
+  contacts:
+    'M5 3h15v18H5zM5 8H3M5 12H3M5 16H3M12.5 11.500a2.500 2.500 0 100-5 2.500 2.500 0 000 5M8.500 17a4 4 0 018 0',
   user: 'M12 12a4 4 0 100-8 4 4 0 000 8M4 21v-1a6 6 0 016-6h4a6 6 0 016 6v1',
   lock: 'M6 11h12v10H6zM8.5 11V7.500a3.500 3.500 0 017 0V11M12 15v2',
   share: 'M12 15V3M8 7l4-4 4 4M5 12v9h14v-9',
@@ -404,6 +405,11 @@ function Bell() {
 }
 /** The notifications that came since the page was last open. */
 export const unseen = (d: Snapshot) => d.notices.filter(n => isNews(n) && n.at > (d.device.noticesSeen ?? 0));
+/** Where something used to be: goes on to its new place, and leaves no step for the Back button. */
+export function Moved({ to }: { to: string }) {
+  useEffect(() => location.replace(`${location.pathname}#/${to}`), [to]);
+  return null;
+}
 /** The heading of a page with its buttons, and the content. */
 export const Page = ({ title, actions, children }: { title: ReactNode; actions?: ReactNode; children: ReactNode }) => (
   <>

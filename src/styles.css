@@ -500,6 +500,10 @@ main {
   padding: 14px 16px;
   border-radius: var(--r);
 }
+div.tile {
+  background: var(--surface);
+  border: var(--edge) solid var(--line);
+}
 .tile span {
   font-size: 0.86rem;
   color: var(--muted);

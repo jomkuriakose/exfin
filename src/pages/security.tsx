@@ -64,12 +64,15 @@ export function SecurityPage() {
           </div>
         ) : (
           <>
-            <Field label="Lock after ExFin has been in the background for">
+            <Field
+              label="Lock after this long without use"
+              hint={`Refreshing the page doesn’t lock it.${lock.lockAfter ? '' : ' ExFin also locks after 1 minute without use.'}`}
+            >
               <select
                 value={lock.lockAfter}
                 onChange={e => void setLockAfter(Number(e.target.value)).then(refresh, fail)}
               >
-                <option value={0}>No time at all</option>
+                <option value={0}>As soon as I leave ExFin</option>
                 <option value={1}>1 minute</option>
                 <option value={5}>5 minutes</option>
                 <option value={30}>30 minutes</option>

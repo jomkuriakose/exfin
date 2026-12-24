@@ -83,7 +83,8 @@ export function owedToMe(tx: Tx, me: ID = ME): Record<ID, number> {
       else if (from === me) out[p] = -v;
   return out;
 }
-type ByCurrency = Record<string, number>;
+/** Amounts, by the code of their currency. */
+export type ByCurrency = Record<string, number>;
 /** What one person owes in one group and currency. Positive: they owe you. */
 export interface Debt {
   groupId?: ID;
@@ -125,6 +126,17 @@ export function personBalances(txs: Tx[]): Record<ID, ByCurrency> {
     for (const x of list) o[x.currency] = (o[x.currency] ?? 0) + x.amount;
   }
   return out;
+}
+/** All that people owe you and all that you owe them, in your main currency. Each person counts on one side only. */
+export function owedTotals(balances: Record<ID, ByCurrency>, s: Settings): { owed: number; owe: number } {
+  let owed = 0,
+    owe = 0;
+  for (const p of Object.values(balances)) {
+    const v = Object.entries(p).reduce((a, [c, n]) => a + toBase(n, c, s), 0);
+    if (v > 0) owed += v;
+    else owe -= v;
+  }
+  return { owed, owe };
 }
 /** Who is ahead and who is behind in a group, per currency. Each currency adds up to zero. */
 export function groupNets(txs: Tx[], groupId: ID): Record<string, Record<ID, number>> {

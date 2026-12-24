@@ -7,7 +7,16 @@ import type { TxType } from '../lib/types';
 import { showsAll } from '../lib/features';
 import { fmt } from '../lib/money';
 import { tagIcon } from '../lib/tagicons';
-import { balances, inRange, missingRates, netWorth, personBalances, sumLines, tagPath, toBase } from '../lib/ledger';
+import {
+  balances,
+  inRange,
+  missingRates,
+  netWorth,
+  owedTotals,
+  personBalances,
+  sumLines,
+  tagPath,
+} from '../lib/ledger';
 import { alerts, breakdown, budgetName, budgetStatus, isTarget, nextDate, worthHistory } from '../lib/planning';
 import { addDays, fmtDate, periodRange, today } from '../lib/dates';
 import { Card, Empty, go, Icon, Money, Page, TagMark, useData } from '../ui/common';
@@ -35,14 +44,7 @@ export function Home() {
     month = d.transactions.filter(t => inRange(t, r));
   const spent = sumLines(month, 'expense', s),
     income = sumLines(month, 'income', s);
-  const people = personBalances(d.transactions);
-  let owed = 0,
-    owe = 0;
-  for (const p of Object.values(people)) {
-    const v = Object.entries(p).reduce((a, [c, n]) => a + toBase(n, c, s), 0);
-    if (v > 0) owed += v;
-    else owe -= v;
-  }
+  const { owed, owe } = owedTotals(personBalances(d.transactions), s);
   const notes = useMemo(() => alerts(d, (n, c = cur) => fmt(n, c), missingRates(d)), [d]);
   const history = useMemo(() => worthHistory(d, 12), [d]),
     bal = useMemo(() => balances(d), [d]),
@@ -147,11 +149,11 @@ export function Home() {
       </div>
       {(owed > 0 || owe > 0) && (
         <div className="tiles">
-          <button className="tile" onClick={() => go('shared')}>
+          <button className="tile" onClick={() => go('people')}>
             <span>Friends owe you</span>
             <b>{fmt(owed, cur)}</b>
           </button>
-          <button className="tile" onClick={() => go('shared')}>
+          <button className="tile" onClick={() => go('people')}>
             <span>You owe friends</span>
             <b>{fmt(owe, cur)}</b>
           </button>
