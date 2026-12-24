@@ -1590,7 +1590,7 @@ dialog.sheet form .actions {
 .here {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
-  scroll-margin-top: 16px;
+  scroll-margin-top: calc(16px + env(safe-area-inset-top));
 }
 .tabs {
   display: none;
@@ -2260,6 +2260,9 @@ form.stack {
 .topic + .topic {
   border-top: 1px solid var(--line);
 }
+.topic {
+  scroll-margin-top: calc(8px + env(safe-area-inset-top));
+}
 .topic summary {
   padding: 12px 0;
   min-height: 44px;
@@ -2273,6 +2276,11 @@ form.stack {
 }
 .topic .plain li + li {
   margin-top: 6px;
+}
+@media (max-width: 420px) {
+  .seg button {
+    padding-inline: 9px;
+  }
 }
 @media (max-width: 350px) {
   .seg button {

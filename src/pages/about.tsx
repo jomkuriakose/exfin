@@ -59,8 +59,8 @@ export function AboutPage() {
       </Card>
       <Card title="Source code">
         <p>
-          ExFin’s code is on GitHub. Once it is open to everyone, you can read there how your data is protected, report
-          a fault, or run your own copy. If GitHub says that the page was not found, it isn’t open yet.
+          ExFin’s code is on GitHub, open to everyone. There you can read how your data is protected, report a fault, or
+          run your own copy.
         </p>
         <div className="row wrap">
           <a className="button" href={CODE} target="_blank" rel="noopener noreferrer">

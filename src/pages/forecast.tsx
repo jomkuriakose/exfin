@@ -19,9 +19,8 @@ export function Forecast() {
     start = f.points[0],
     low = f.points.reduce((a, p) => (p.value < a.value ? p : a));
   return (
-    <Page
-      title="Forecast"
-      actions={
+    <Page title="Forecast">
+      <div className="row wrap">
         <Seg
           label="How far ahead"
           value={days}
@@ -33,8 +32,7 @@ export function Forecast() {
           ]}
           onChange={setDays}
         />
-      }
-    >
+      </div>
       {f.warnings.map(w => {
         const a = d.accounts.find(x => x.id === w.accountId)!;
         return (

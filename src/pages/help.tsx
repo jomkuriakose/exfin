@@ -37,8 +37,9 @@ export function HelpPage() {
     [search, setSearch] = useState(''),
     found = findHelp(search);
   useEffect(() => {
-    // After the app has gone to the top of the page, as it does for each new address.
-    if (id) requestAnimationFrame(() => document.getElementById(`help-${id}`)?.scrollIntoView({ block: 'center' }));
+    // After the app has gone to the top of the page, as it does for each new address. The title comes first: a topic
+    // can be taller than the screen of a phone.
+    if (id) requestAnimationFrame(() => document.getElementById(`help-${id}`)?.scrollIntoView({ block: 'start' }));
   }, [id]);
   return (
     <Page title="Help">

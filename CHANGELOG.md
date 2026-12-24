@@ -17,6 +17,8 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 - Pressing Save twice in a row could add a group, an activity, a holding or a balance correction twice.
 - On Android, the strip at the very bottom of the installed app stayed green, whatever design you had chosen. It is now light or dark, as your phone is. Android changes this by itself some time after the update, which can take a few days.
 - On a phone, a button no longer stays lit after a tap, and boxes and buttons reached with a keyboard or a screen reader no longer hide under the bar at the bottom.
+- On a phone, all choices in the bars on Forecast and Notifications fit on the screen. On Forecast, “1 year” was hidden on an iPhone.
+- A link to a topic in Help shows the topic from its title on, also when it is taller than the screen.
 - The Tax page opens faster with many transactions.
 
 ## 24 December 2026: people, and a lock that knows when you are away
