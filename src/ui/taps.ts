@@ -16,6 +16,8 @@ const PRESSED =
   SCROLLED = 150,
   /** How long iOS gets to make its click. */
   WAIT = 300,
+  /** The same, once iOS has begun its press. It can still give that up, when the next touch comes. */
+  BEGUN = 700,
   /** How long a click may still come after ExFin has pressed the button itself. It is then left out. */
   LATE = 1500;
 
@@ -23,8 +25,12 @@ interface Tap {
   el: HTMLElement;
   x: number;
   y: number;
+  /** iOS has begun its own press. */
+  begun: boolean;
   /** ExFin has pressed the button itself. */
   pressed: boolean;
+  /** When it is up, ExFin presses. */
+  timer?: ReturnType<typeof setTimeout>;
 }
 
 /**
@@ -37,20 +43,27 @@ export function everyTap(): () => void {
     taps: Tap[] = [];
   const near = (t: { x: number; y: number }, x: number, y: number) => Math.hypot(t.x - x, t.y - y) <= STILL,
     done = (t: Tap) => {
+      clearTimeout(t.timer);
       taps = taps.filter(x => x !== t);
     },
+    /** Taps count in the order they were made: the ones before this that still wait go first. */
+    before = (t: Tap) => {
+      for (const x of taps.slice(0, taps.indexOf(t))) if (!x.pressed) press(x);
+    },
     press = (t: Tap) => {
-      if (!taps.includes(t)) return;
+      if (!taps.includes(t) || t.pressed) return;
+      before(t);
       const { el, x, y } = t,
         there = document.elementFromPoint(x, y);
       // The page may have changed meanwhile: only what was under the finger is pressed.
       if (!el.isConnected || !there || !el.contains(there) || el.matches(':disabled')) return done(t);
       t.pressed = true;
-      setTimeout(done, LATE, t);
+      clearTimeout(t.timer);
+      t.timer = setTimeout(done, LATE, t);
       const event = (type: string) =>
         new MouseEvent(type, { bubbles: true, cancelable: true, composed: true, detail: 1, clientX: x, clientY: y });
       // As a click does: the box being typed in is left, unless the button wants to keep it.
-      const leave = there.dispatchEvent(event('mousedown')),
+      const leave = !t.begun && there.dispatchEvent(event('mousedown')),
         now = document.activeElement;
       if (leave && now instanceof HTMLElement && now !== document.body && !el.contains(now)) now.blur();
       (there.isConnected ? there : el).dispatchEvent(event('click'));
@@ -75,18 +88,23 @@ export function everyTap(): () => void {
       from = null;
       if (!was || !t || e.touches.length || e.defaultPrevented) return;
       if (!near(was, t.clientX, t.clientY) || e.timeStamp - was.at > LONG) return;
-      const tap = { el: was.el, x: t.clientX, y: t.clientY, pressed: false };
+      const tap: Tap = { el: was.el, x: t.clientX, y: t.clientY, begun: false, pressed: false };
       taps.push(tap);
-      setTimeout(press, WAIT, tap);
+      tap.timer = setTimeout(press, WAIT, tap);
     },
-    /** iOS has begun its own press, so the click is sure to follow. */
+    /** iOS has begun its own press, so the click will most likely follow. */
     down = (e: MouseEvent) => {
       const t = e.isTrusted && taps.find(x => !x.pressed && near(x, e.clientX, e.clientY));
-      if (t) done(t);
+      if (!t) return;
+      before(t);
+      t.begun = true;
+      clearTimeout(t.timer);
+      t.timer = setTimeout(press, BEGUN, t);
     },
     click = (e: MouseEvent) => {
       const t = e.isTrusted && taps.find(x => near(x, e.clientX, e.clientY));
       if (!t) return;
+      if (!t.pressed) before(t);
       done(t);
       if (!t.pressed) return;
       e.preventDefault();

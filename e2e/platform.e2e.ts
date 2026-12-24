@@ -1091,6 +1091,42 @@ test('on an iPhone a tap counts even when iOS makes no click of it, and never co
   await page.mouse.click(more.x + 20, more.y + 10);
   expect(await page.evaluate(() => (window as any).clicks)).toBe(1);
   await page.waitForTimeout(1500);
+  // Two quick taps, the first of them dropped: both count, in the order they were made.
+  const order = await page.evaluate(async () => {
+      const seen: string[] = [];
+      (window as any).order = seen;
+      document.addEventListener('click', e => seen.push((e.target as Element).closest('a')?.textContent ?? ''), true);
+      return seen.length;
+    }),
+    drop = (text: string) =>
+      page.locator('nav.tabs a', { hasText: text }).evaluate(el => {
+        const b = el.getBoundingClientRect(),
+          p = { clientX: b.x + 20, clientY: b.y + 10, target: el };
+        for (const type of ['touchstart', 'touchend'])
+          el.dispatchEvent(
+            Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+              touches: type === 'touchend' ? [] : [p],
+              changedTouches: [p],
+            }),
+          );
+      });
+  expect(order).toBe(0);
+  await open(page, 'home');
+  await drop('History');
+  await page.touchscreen.tap(more.x + 20, more.y + 10);
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(() => (window as any).order)).toEqual(['History', 'More']);
+  expect(at()).toBe('#/more');
+  // iOS begins its press and gives it up.
+  const home = (await page.locator('nav.tabs a', { hasText: 'Home' }).boundingBox())!;
+  await drop('Home');
+  await page.mouse.move(home.x + 20, home.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(200, 200);
+  await page.mouse.up();
+  await expect.poll(at).toBe('#/home');
+  await open(page, 'more');
+  await page.waitForTimeout(1500);
   // Real taps: one press each, for a button, and for leaving a text box.
   await page.evaluate(() => ((window as any).clicks = 0));
   await page.locator('.morelist button', { hasText: 'Tags' }).tap();
