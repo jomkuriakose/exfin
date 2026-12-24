@@ -11,7 +11,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | **Published at** | https://exfin.pages.dev, for phones and computers, also without internet |
 | **Features** | All 27 parts of the list of 22 December are built |
 | **Waiting for one step** | Receipts in file storage |
-| **Tests** | 267 unit tests and 482 browser tests, run on this computer and by GitHub after every push |
+| **Tests** | 268 unit tests and 511 browser tests, run on this computer and by GitHub after every push |
 | **Not tried yet** | Real phones, and a few things that need real accounts. See [Not tried for real](#not-tried-for-real) |
 | **Costs** | Nothing: Cloudflare's free plan, and Google sign-in |
 
@@ -100,7 +100,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | Questions from an AI app (MCP), on your own computer | Built. Not tried inside a real AI app |
 | Hosting without Cloudflare, also with Docker | Built. The server is tested; Docker itself was not run |
 | A public page that shows ExFin to others, in its own repository (`exfin-site`) | Live at https://exfinapp.pages.dev |
-| Link to the code on GitHub, on the About page | Live. It opens for others once the repository is public; nothing has to change in ExFin then |
+| Link to the code on GitHub, on the About page | Live. The code is open to everyone |
 | Buy Me a Coffee link | Live on the About page since 23 December |
 
 ## Offline and online

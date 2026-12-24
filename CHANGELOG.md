@@ -9,6 +9,8 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 **Changed** (built, but switched off on the published site until R2 file storage is turned on; receipts stay encrypted in the database until then)
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
+## 24 December 2026: every tap counts
+
 **Fixed**
 - On a computer, a click on the menu did nothing if the mouse moved slightly while pressing, or right after a form had closed.
 - On an iPhone, a button could need several taps: iOS drops a tap made while it is still busy with the one before. ExFin now notices such a tap and presses the button itself. Buttons also show that they are pressed.

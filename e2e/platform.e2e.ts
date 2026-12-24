@@ -1069,7 +1069,8 @@ test('on an iPhone a tap counts even when iOS makes no click of it, and never co
   await touch('Settings', { moved: 40 });
   await touch('Settings', { held: 800 });
   await touch('Settings', { scrolled: true });
-  expect(at()).toBe('#/more');
+  // Read from the page: page.url() can be a moment behind it.
+  expect(await page.evaluate(() => location.hash)).toBe('#/more');
   for (const [text, hash] of [
     ['Settings', '#/settings'],
     ['Security', '#/security'],
@@ -1077,7 +1078,7 @@ test('on an iPhone a tap counts even when iOS makes no click of it, and never co
   ] as const) {
     await open(page, 'more');
     await touch(text);
-    expect(at()).toBe(hash);
+    await expect.poll(at).toBe(hash);
   }
   // A click of iOS that comes after all is left out, so nothing is pressed twice.
   await page.evaluate(() => {
@@ -1116,7 +1117,7 @@ test('on an iPhone a tap counts even when iOS makes no click of it, and never co
   await page.touchscreen.tap(more.x + 20, more.y + 10);
   await page.waitForTimeout(1000);
   expect(await page.evaluate(() => (window as any).order)).toEqual(['History', 'More']);
-  expect(at()).toBe('#/more');
+  await expect.poll(at).toBe('#/more');
   // iOS begins its press and gives it up.
   const home = (await page.locator('nav.tabs a', { hasText: 'Home' }).boundingBox())!;
   await drop('Home');
