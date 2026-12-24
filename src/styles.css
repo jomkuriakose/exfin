@@ -1433,6 +1433,10 @@ dialog.sheet form .actions {
   gap: 8px;
   width: max-content;
   max-width: calc(100vw - 32px);
+  pointer-events: none; /* a message must not swallow a tap meant for what lies under it */
+}
+.toast button {
+  pointer-events: auto;
 }
 .toast {
   background: var(--ink);

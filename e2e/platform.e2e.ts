@@ -879,6 +879,54 @@ test('says so when a new version took over before the page noticed', async ({ pa
   await expect(page.getByText('A new version of ExFin is ready.')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Welcome to ExFin' })).toBeVisible();
 });
+test('every press counts: a hand that moves, a form just closed, a message in the way', async ({ page, isMobile }) => {
+  await start(page);
+  const at = () => new URL(page.url()).hash;
+  if (!isMobile) {
+    // The mouse moves a little while it is down. The browser must not take that for dragging the link.
+    const links = page.locator('nav.side a'),
+      n = await links.count(),
+      lost: string[] = [];
+    expect(n).toBeGreaterThan(20);
+    for (let i = 1; i < n; i++) {
+      await open(page, 'home');
+      await links.nth(i).scrollIntoViewIfNeeded();
+      const b = (await links.nth(i).boundingBox())!;
+      await page.mouse.move(b.x + 60, b.y + b.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(b.x + 66, b.y + b.height / 2, { steps: 3 });
+      await page.mouse.up();
+      await page.waitForTimeout(50);
+      if (at() === '#/home') lost.push((await links.nth(i).textContent())!);
+    }
+    expect(lost).toEqual([]);
+  }
+  // The menu is pressed at once after a form closes, before the browser has taken its step back.
+  for (const ms of [0, 3, 10]) {
+    await open(page, isMobile ? 'more' : 'accounts');
+    await newTx(page);
+    await page.evaluate(
+      async ([ms, menu]) => {
+        document.querySelector<HTMLElement>('dialog[open] [aria-label="Close"]')!.click();
+        while (document.querySelector('dialog[open]')) await new Promise(r => setTimeout(r));
+        if (ms) await new Promise(r => setTimeout(r, ms));
+        [...document.querySelectorAll<HTMLElement>(menu)].find(x => x.textContent === 'Settings')!.click();
+      },
+      [ms, isMobile ? '.morelist button' : 'nav.side a'] as const,
+    );
+    await page.waitForTimeout(400);
+    expect(at(), `${ms} ms after closing`).toBe('#/settings');
+  }
+  // What lies under a message can still be pressed.
+  await addAccount(page, 'Bank', '10');
+  await expect(page.getByText('Account added.')).toBeVisible();
+  expect(
+    await page.evaluate(() => {
+      const b = document.querySelector('.toast')!.getBoundingClientRect();
+      return !!document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest('.toasts');
+    }),
+  ).toBe(false);
+});
 test('Back closes the open form, and never needs an extra press', async ({ page }) => {
   await start(page);
   await addAccount(page, 'Bank', '10');

@@ -100,6 +100,30 @@ export function go(to: string, replace = false) {
   setTimeout(settle);
 }
 /**
+ * Makes links to ExFin's own pages work like buttons.
+ * - A hand that moves a little while pressing starts to drag a link, and the browser then forgets the click.
+ * - Just after a dialog has closed, its step back in the history is still to come and would undo the click.
+ * @returns stops it
+ */
+export function steadyLinks(): () => void {
+  const link = (e: Event) => (e.target as Element | null)?.closest?.<HTMLAnchorElement>('a[href^="#/"]'),
+    drag = (e: Event) => void (link(e) && e.preventDefault()),
+    click = (e: MouseEvent) => {
+      const a = link(e);
+      if (!a || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      if (!own && !entries.length) return; // nothing is closing: the browser does it best
+      if (entries.some(x => !x.closed)) return; // a link in an open dialog closes that dialog
+      e.preventDefault();
+      go(a.getAttribute('href')!.slice(2));
+    };
+  document.addEventListener('dragstart', drag);
+  document.addEventListener('click', click);
+  return () => {
+    document.removeEventListener('dragstart', drag);
+    document.removeEventListener('click', click);
+  };
+}
+/**
  * Loads ExFin again, from any dialog. A dialog that closes meanwhile would step back in the history, and that makes
  * the browser forget the loading, so from here on none does.
  * @param to the page to open, or the same one

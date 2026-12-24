@@ -9,6 +9,10 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 **Changed** (built, but switched off on the published site until R2 file storage is turned on; receipts stay encrypted in the database until then)
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
+**Fixed**
+- On a computer, a click on the menu did nothing if the mouse moved slightly while pressing, or right after a form had closed.
+- On a phone, a message at the bottom no longer blocks the buttons under it.
+
 ## 24 December 2026: people, and a lock that knows when you are away
 
 **New**
