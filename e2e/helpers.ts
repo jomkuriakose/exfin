@@ -3,27 +3,36 @@ import { execFileSync } from 'node:child_process';
 import { gzipSync } from 'node:zlib';
 /** Every test fails if the page logs an error or throws. */
 const onDevice = (name: string) => name === 'android-device';
-export const test = base.extend<{ watch: void }, { deviceContext: BrowserContext | null }>({
-  deviceContext: [
+/** The browser of a connected phone, the same for all tests. `renew` starts it again. */
+type Phone = { context: BrowserContext; renew: () => Promise<void> };
+export const test = base.extend<{ watch: void }, { phone: Phone | null }>({
+  phone: [
     async ({}, use, info) => {
       if (!onDevice(info.project.name)) return use(null);
       const [device] = await _android.devices();
       if (!device) throw new Error('No Android device or emulator is connected.');
       for (const port of ['5196', '5197', '5198'])
         execFileSync(process.env.ADB ?? 'adb', ['-s', device.serial(), 'reverse', `tcp:${port}`, `tcp:${port}`]);
-      const context = await device.launchBrowser({ locale: 'en-GB', baseURL: 'http://localhost:5198' });
-      await use(context);
-      await context.close();
+      const launch = () => device.launchBrowser({ locale: 'en-GB', baseURL: 'http://localhost:5198' }),
+        phone: Phone = {
+          context: await launch(),
+          renew: async () => {
+            await phone.context.close();
+            phone.context = await launch();
+          },
+        };
+      await use(phone);
+      await phone.context.close();
       await device.close();
     },
     { scope: 'worker', timeout: 120_000 },
   ],
-  context: async ({ context, deviceContext }, use) => {
-    await use(deviceContext ?? context);
+  context: async ({ context, phone }, use) => {
+    await use(phone?.context ?? context);
   },
-  page: async ({ context, deviceContext }, use, info) => {
+  page: async ({ context, phone }, use, info) => {
     const page = await context.newPage();
-    if (!deviceContext) {
+    if (!phone) {
       await use(page);
       return;
     }
@@ -34,8 +43,11 @@ export const test = base.extend<{ watch: void }, { deviceContext: BrowserContext
       await c.send('Storage.clearDataForOrigin', { origin: `http://localhost:${port}`, storageTypes: 'all' });
     await context.clearCookies();
     await use(page);
+    // A clock that a test has set or stopped stays so for this browser, and would stop the tests after it.
+    const clock = await page.evaluate(() => '__pwClock' in globalThis).catch(() => true);
     await page.close();
     for (const p of context.pages().slice(1)) await p.close();
+    if (clock) await phone.renew();
   },
   isMobile: async ({ isMobile }, use, info) => use(onDevice(info.project.name) || isMobile),
   watch: [
@@ -403,6 +415,8 @@ export async function download(p: Page, button: Pick<Locator, 'click'>): Promise
   await expect.poll(() => (name = list().find(f => !before.has(f)) ?? ''), { timeout: 20_000 }).not.toBe('');
   const path = test.info().outputPath(name);
   adb('pull', `/sdcard/Download/${name}`, path);
+  // Chrome asks before it saves a second file with the same name, so the next run would wait for nothing.
+  adb('shell', `rm '/sdcard/Download/${name}'`);
   return { name, path };
 }
 

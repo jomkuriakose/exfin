@@ -609,6 +609,7 @@ test('activity: a whole group joins at once', async ({ page }) => {
   await expect(d.getByRole('button', { name: 'Everyone in Flatmates' })).toHaveCount(0);
   await person(page, 'Cy');
   await d.getByRole('button', { name: 'Add activity' }).click();
+  await expect(page.getByRole('heading', { name: 'Goa', level: 1 })).toBeVisible(); // so does this
   await open(page, 'shared');
   await expect(page.getByRole('button', { name: /^Goa/ })).toContainText('4 people');
   await expect(page.getByRole('button', { name: /^Flatmates/ })).toContainText('3 people');
