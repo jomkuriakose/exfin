@@ -1,6 +1,11 @@
 /**
- * Makes every tap on a button count on iPhone and iPad.
- * iOS turns a tap into a click by itself, but not while it is still busy with the tap before: then the page gets the
+ * Makes every press on a button count.
+ *
+ * Everywhere: a form can move while the finger or the mouse button is down, for example because the keyboard opens or
+ * closes. The press then ends beside the button, and the browser gives the click to what lies around it. Here the
+ * button that was pressed gets it.
+ *
+ * On iPhone and iPad: iOS turns a tap into a click by itself, but not while it is still busy with the tap before: then the page gets the
  * touch and no click ever follows, so the button seems dead until it is pressed again. Here the button is pressed
  * after all when no click has come. The clicks iOS does make stay its own, because only those may open the keyboard.
  * @module
@@ -21,10 +26,77 @@ const PRESSED =
   /** How long a click may still come after ExFin has pressed the button itself. It is then left out. */
   LATE = 1500;
 
-interface Tap {
+/** What a press began on, and where that was then. */
+interface Aim {
   el: HTMLElement;
+  /** Where the finger or the mouse is. */
   x: number;
   y: number;
+  /** Where the button was, and what it said. */
+  top: number;
+  left: number;
+  text: string | null;
+}
+const pressable = (t: EventTarget | null) => (t instanceof Element ? t.closest<HTMLElement>(PRESSED) : null),
+  aim = (el: HTMLElement, x: number, y: number): Aim => {
+    const { top, left } = el.getBoundingClientRect();
+    return { el, x, y, top, left, text: el.textContent };
+  },
+  near = (t: { x: number; y: number }, x: number, y: number) => Math.hypot(t.x - x, t.y - y) <= STILL,
+  /** The button has moved since, is still the same one, and nothing covers it. */
+  slid = ({ el, top, left, text }: Aim) => {
+    const b = el.getBoundingClientRect();
+    return (
+      el.isConnected &&
+      Math.hypot(b.top - top, b.left - left) > 1 &&
+      el.textContent === text &&
+      !el.matches(':disabled') &&
+      el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2))
+    );
+  };
+
+/**
+ * Watches for clicks that miss their button because it moved during the press, and gives them to the button.
+ * Not for iPhone and iPad, where {@link everyTap} does this too.
+ * @returns stops it
+ */
+export function everyPress(): () => void {
+  let from: Aim | null = null;
+  const down = (e: PointerEvent) => {
+      const el = e.isPrimary && !e.button ? pressable(e.target) : null;
+      from = el && aim(el, e.clientX, e.clientY);
+    },
+    // Letting go somewhere else is how a person changes their mind.
+    up = (e: PointerEvent) => {
+      if (from && !near(from, e.clientX, e.clientY)) from = null;
+    },
+    cancel = () => {
+      from = null;
+    },
+    click = (e: MouseEvent) => {
+      const was = from,
+        t = e.target;
+      if (!e.isTrusted || !was) return;
+      from = null;
+      // After a press that ends elsewhere, the browser clicks what holds both places.
+      if (!(t instanceof Element) || was.el.contains(t) || !t.contains(was.el) || !slid(was)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      was.el.click();
+    };
+  const all: [string, (e: never) => void][] = [
+    ['pointerdown', down],
+    ['pointerup', up],
+    ['pointercancel', cancel],
+    ['click', click],
+  ];
+  for (const [type, f] of all) addEventListener(type, f as EventListener, { capture: true });
+  return () => {
+    for (const [type, f] of all) removeEventListener(type, f as EventListener, { capture: true });
+  };
+}
+
+interface Tap extends Aim {
   /** iOS has begun its own press. */
   begun: boolean;
   /** ExFin has pressed the button itself. */
@@ -38,11 +110,10 @@ interface Tap {
  * @returns stops it
  */
 export function everyTap(): () => void {
-  let from: { el: HTMLElement; x: number; y: number; at: number } | null = null,
+  let from: (Aim & { at: number }) | null = null,
     scrolled = -SCROLLED,
     taps: Tap[] = [];
-  const near = (t: { x: number; y: number }, x: number, y: number) => Math.hypot(t.x - x, t.y - y) <= STILL,
-    done = (t: Tap) => {
+  const done = (t: Tap) => {
       clearTimeout(t.timer);
       taps = taps.filter(x => x !== t);
     },
@@ -54,9 +125,10 @@ export function everyTap(): () => void {
       if (!taps.includes(t) || t.pressed) return;
       before(t);
       const { el, x, y } = t,
-        there = document.elementFromPoint(x, y);
-      // The page may have changed meanwhile: only what was under the finger is pressed.
-      if (!el.isConnected || !there || !el.contains(there) || el.matches(':disabled')) return done(t);
+        under = document.elementFromPoint(x, y),
+        there = under && el.contains(under) ? under : slid(t) ? el : null;
+      // The page may have changed meanwhile: only what was under the finger is pressed, also when it has moved.
+      if (!el.isConnected || !there || el.matches(':disabled')) return done(t);
       t.pressed = true;
       clearTimeout(t.timer);
       t.timer = setTimeout(done, LATE, t);
@@ -73,10 +145,10 @@ export function everyTap(): () => void {
     },
     start = (e: TouchEvent) => {
       const t = e.touches[0],
-        el = e.target instanceof Element ? e.target.closest<HTMLElement>(PRESSED) : null;
+        el = pressable(e.target);
       from =
         el && t && e.touches.length === 1 && e.timeStamp - scrolled > SCROLLED
-          ? { el, x: t.clientX, y: t.clientY, at: e.timeStamp }
+          ? { ...aim(el, t.clientX, t.clientY), at: e.timeStamp }
           : null;
     },
     cancel = () => {
@@ -88,7 +160,7 @@ export function everyTap(): () => void {
       from = null;
       if (!was || !t || e.touches.length || e.defaultPrevented) return;
       if (!near(was, t.clientX, t.clientY) || e.timeStamp - was.at > LONG) return;
-      const tap: Tap = { el: was.el, x: t.clientX, y: t.clientY, begun: false, pressed: false };
+      const tap: Tap = { ...was, x: t.clientX, y: t.clientY, begun: false, pressed: false };
       taps.push(tap);
       tap.timer = setTimeout(press, WAIT, tap);
     },

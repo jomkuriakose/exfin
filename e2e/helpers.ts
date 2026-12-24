@@ -417,6 +417,17 @@ export async function download(p: Page, button: Pick<Locator, 'click'>): Promise
   adb('pull', `/sdcard/Download/${name}`, path);
   // Chrome asks before it saves a second file with the same name, so the next run would wait for nothing.
   adb('shell', `rm '/sdcard/Download/${name}'`);
+  // Android opens a PDF in a viewer that covers the browser, and a covered page draws nothing.
+  if (name.endsWith('.pdf')) {
+    const covered = () =>
+      !/topResumedActivity=.*com\.android\.chrome/.test(adb('shell', 'dumpsys', 'activity', 'activities'));
+    await expect
+      .poll(covered, { timeout: 5000 })
+      .toBe(true)
+      .catch(() => {});
+    if (covered()) adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
+    await expect.poll(covered).toBe(false);
+  }
   return { name, path };
 }
 

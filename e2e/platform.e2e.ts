@@ -36,7 +36,8 @@ const overflow = async (page: Page) =>
   (page.viewportSize()?.width ?? (await page.evaluate(() => screen.width)));
 for (const scheme of ['light', 'dark'] as const)
   test(`every page: accessible, no sideways scroll (${scheme})`, async ({ page }) => {
-    test.setTimeout(120_000);
+    // A phone needs about three times as long as a computer to examine all pages.
+    test.setTimeout(test.info().project.name === 'android-device' ? 360_000 : 120_000);
     await page.emulateMedia({ colorScheme: scheme });
     await start(page);
     await restore(page, sample());
@@ -958,6 +959,71 @@ test('every press counts: a hand that moves, a form just closed, a message in th
       return !!document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest('.toasts');
     }),
   ).toBe(false);
+});
+test('a press counts when the form moves under the finger', async ({ page }) => {
+  await start(page);
+  const iPhone = await page.evaluate(() => /iPhone/.test(navigator.userAgent)),
+    add = dlg(page).getByRole('button', { name: 'Add person' }),
+    /** Moves the form up during the press, as a phone's keyboard does. */
+    press = async (how: { off?: number; covered?: boolean; renamed?: boolean } = {}) => {
+      const button = (await add.elementHandle())!, // also when its name changes
+        b = (await button.boundingBox())!,
+        [x, y] = [b.x + 20, b.y + b.height / 2],
+        shift = () =>
+          button.evaluate((el, how) => {
+            el.closest('dialog')!.style.transform = 'translateY(-90px)';
+            if (how.renamed) el.firstChild!.textContent = 'Something else';
+            if (!how.covered) return;
+            const over = document.createElement('div');
+            over.id = 'over';
+            over.style.cssText = 'position:absolute;inset:0;z-index:9';
+            el.closest('dialog')!.append(over);
+          }, how),
+        // An iPhone drops such a tap, so ExFin gets only the touch.
+        touch = (type: string, dx: number) =>
+          button.evaluate(
+            (el, [type, x, y]) => {
+              const p = { clientX: x, clientY: y, target: el };
+              el.dispatchEvent(
+                Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+                  touches: type === 'touchend' ? [] : [p],
+                  changedTouches: [p],
+                }),
+              );
+            },
+            [type, x + dx, y] as const,
+          );
+      if (iPhone) await touch('touchstart', 0);
+      else {
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+      }
+      await shift();
+      if (iPhone) await touch('touchend', how.off ?? 0);
+      else {
+        if (how.off) await page.mouse.move(x + how.off, y);
+        await page.mouse.up();
+      }
+      await page.waitForTimeout(500);
+    },
+    form = async (name: string) => {
+      await page.reload();
+      await open(page, 'people');
+      await page.locator('main').getByRole('button', { name: 'Add person' }).click();
+      await dlg(page).getByLabel('Name').fill(name);
+      // On a phone the keyboard moves the form as well: wait until that is over.
+      await page.waitForTimeout(test.info().project.name === 'android-device' ? 1200 : 250);
+    };
+  await form('Asha');
+  await press();
+  await expect(dlg(page)).toBeHidden();
+  await expect(page.locator('main').getByText('Asha', { exact: true })).toHaveCount(1);
+  // Let go elsewhere, covered, or not the same button any more: not pressed.
+  for (const how of [{ off: 60 }, { covered: true }, { renamed: true }]) {
+    await form('Bala');
+    await press(how);
+    await expect(dlg(page), JSON.stringify(how)).toBeVisible();
+  }
 });
 test('what only screen readers read never lies over a button', async ({ page }) => {
   await start(page);

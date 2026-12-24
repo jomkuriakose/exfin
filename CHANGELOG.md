@@ -13,6 +13,7 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 
 **Fixed**
 - In the list of transactions, a tap on one spot of the first one did nothing: an unseen heading for screen readers lay over it.
+- A press on a button did nothing if the form moved at that moment, as it does when a phone's keyboard opens or closes. The button is now pressed all the same.
 - When another tab of ExFin holds up saving, as a tab that an iPhone has paused can, ExFin says so. Before, it seemed to do nothing.
 
 ## 24 December 2026: every tap counts
