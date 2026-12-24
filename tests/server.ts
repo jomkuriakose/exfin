@@ -11,6 +11,8 @@ export const ORIGIN = 'https://exfin.test';
 export function makeServer() {
   const sql = new DatabaseSync(':memory:');
   for (const f of readdirSync('migrations').sort()) sql.exec(readFileSync(`migrations/${f}`, 'utf8'));
+  // Most tests are not about asking for access, so new people are in at once.
+  sql.exec("INSERT INTO state (k, v) VALUES ('open', '1')");
   const prepare = (q: string, args: any[] = []): Statement & { now(): any[] } => ({
     bind: (...a) => prepare(q, a),
     now: () => sql.prepare(q).all(...args),
@@ -124,6 +126,8 @@ export class Browser {
     const out = new URL((await this.fetch('/api/auth/google')).headers.get('Location')!),
       q = new URLSearchParams({ state: out.searchParams.get('state')!, code: 'abc' });
     vi.stubGlobal('fetch', async (u: string, init: RequestInit) => {
+      // Whoever runs the server hears that someone asks.
+      if (u.startsWith('https://fcm.googleapis.com/')) return this.fetch(u, init);
       expect(u).toBe('https://oauth2.googleapis.com/token');
       expect(String(init.body)).toContain('code_verifier=');
       const { sub, email, claims } = this.server.google,

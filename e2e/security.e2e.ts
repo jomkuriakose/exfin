@@ -57,6 +57,17 @@ test('the lock button locks every open tab, and unlocking comes back to the same
   await page.goto('/#/accounts');
   await expect(page.getByText('Secret bank').first()).toBeVisible();
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${test.info().project.name}-lock.png` });
+  // Another look, so that a plain lock screen would show. And any sight of the start page is written down.
+  await page.goto('/#/look');
+  await page.locator('.designs label').filter({ hasText: 'Flat' }).first().click();
+  await expect(page.locator('html')).toHaveAttribute('data-design', 'flat');
+  const look = await page.evaluate(() => localStorage.getItem('look'));
+  await page.goto('/#/accounts');
+  await page.evaluate(() => {
+    new MutationObserver(() => {
+      if (document.querySelector('.welcome.first')) sessionStorage.setItem('glimpse', '1');
+    }).observe(document.body, { childList: true, subtree: true });
+  });
   const other = await context.newPage();
   await other.goto('/#/accounts');
   await other.getByLabel('Passphrase').fill(PASS);
@@ -67,6 +78,15 @@ test('the lock button locks every open tab, and unlocking comes back to the same
     await expect(locked(p)).toBeVisible();
     await expect(p.getByText('Secret bank')).toHaveCount(0);
   }
+  await expect(page.locator('html')).toHaveAttribute('data-design', 'flat');
+  expect(await page.evaluate(() => [localStorage.getItem('look'), sessionStorage.getItem('glimpse')])).toEqual([
+    look,
+    null,
+  ]);
+  // Nothing of ExFin is left to go back to, so a phone's Back button closes it.
+  const index = () => page.evaluate(() => (window as any).navigation?.currentEntry.index ?? 0);
+  await expect.poll(index).toBe(0);
+  await expect(page).toHaveURL(/#\/accounts$/);
   await page.getByLabel('Passphrase').fill(PASS);
   await page.getByRole('button', { name: 'Unlock' }).click();
   await expect(page.getByRole('heading', { name: 'Accounts', exact: true })).toBeVisible();

@@ -4,14 +4,12 @@
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { BOOK_SIZE } from '../lib/colours';
+import { coffeePage, TOUR } from '../lib/links';
 import { Card, Logo, Page } from '../ui/common';
 import { network } from '../data/network';
 import { useStore } from '../data/store';
 import { whoAmI } from '../sync/api';
 import { logoNow, onLook } from '../ui/look';
-
-/** The public page, which shows ExFin to people who don't have it yet. Its files are in a repository of their own. */
-const TOUR = 'https://exfinapp.pages.dev/';
 
 /**
  * Where ExFin's code is. The address stays the same when the repository becomes public, so nothing has to change here.
@@ -109,12 +107,7 @@ export function AboutPage() {
             another website, which takes the payment. ExFin doesn’t learn whether you did, and sends nothing about you.
           </p>
           <div className="row wrap">
-            <a
-              className="button"
-              href={`https://buymeacoffee.com/${encodeURIComponent(coffee)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
+            <a className="button" href={coffeePage(coffee)} target="_blank" rel="noopener noreferrer">
               Buy me a coffee
             </a>
           </div>

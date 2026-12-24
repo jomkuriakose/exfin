@@ -3,6 +3,7 @@
  * @module
  */
 import { useEffect, useState, type ReactNode } from 'react';
+import { backLeaves } from '../data/lock';
 import { lockState, setPassphrase, turnOffLock, unlock, WrongLock, type Proof } from '../data/vault';
 import { Logo, Field } from './common';
 
@@ -64,8 +65,11 @@ export function NewPassphrase({
   );
 }
 
-/** What you see before ExFin opens, when app lock is on. */
-export function LockScreen({ onOpen }: { onOpen: () => void }) {
+/**
+ * What you see before ExFin opens, when app lock is on.
+ * @param stay just back from Google with an answer, which going to another page would lose
+ */
+export function LockScreen({ stay, onOpen }: { stay: boolean; onOpen: () => void }) {
   const [finger, setFinger] = useState(false),
     [useWords, setUseWords] = useState(false),
     [forgot, setForgot] = useState<string | null>(null),
@@ -73,6 +77,7 @@ export function LockScreen({ onOpen }: { onOpen: () => void }) {
     [err, setErr] = useState(''),
     [busy, setBusy] = useState(false);
   useEffect(() => void lockState().then(l => setFinger(l.finger)), []);
+  useEffect(() => void (stay || backLeaves()), []);
   const attempt = async (proof: Proof) => {
     setBusy(true);
     setErr('');

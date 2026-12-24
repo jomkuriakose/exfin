@@ -11,7 +11,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | **Published at** | https://exfin.pages.dev, for phones and computers, also without internet |
 | **Features** | All 27 parts of the list of 22 December are built |
 | **Waiting for one step** | Receipts in file storage |
-| **Tests** | 265 unit tests and 478 browser tests, run on this computer and by GitHub after every push |
+| **Tests** | 267 unit tests and 482 browser tests, run on this computer and by GitHub after every push |
 | **Not tried yet** | Real phones, and a few things that need real accounts. See [Not tried for real](#not-tried-for-real) |
 | **Costs** | Nothing: Cloudflare's free plan, and Google sign-in |
 
@@ -91,6 +91,8 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | Button back to the top, Find with Ctrl and K, Help, About, "Your data" | Live |
 | Admin page: accounts, use, closing the server, limits on requests | Live |
 | Admin page: removing a paused account | Live |
+| Asking for an account: approve or reject new people, with notifications to both | Built, not published yet. Tried with stand-ins for Google and the notification services |
+| Buy Me a Coffee button at the top of each page | Built, not published yet |
 | Questions from an AI app (MCP), on your own computer | Built. Not tried inside a real AI app |
 | Hosting without Cloudflare, also with Docker | Built. The server is tested; Docker itself was not run |
 | A public page that shows ExFin to others, in its own repository (`exfin-site`) | Live at https://exfinapp.pages.dev |
@@ -127,7 +129,7 @@ These work in tests, with stand-ins or simulators:
 - Making the repository public, so that the link on the About page opens for everyone
 - A security check by someone from outside
 - A lawyer's look at the privacy page (India's DPDP Act, GDPR)
-- An own web address, which costs money. Google asks for one before everybody may sign in
+- **Publish app** at Google, so that anyone can sign in. It costs nothing and needs no review, because ExFin asks only for harmless permissions. An own web address is not needed for it
 
 **3. Can be built at no cost**
 

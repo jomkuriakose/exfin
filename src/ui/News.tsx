@@ -7,8 +7,11 @@ import { useStore } from '../data/store';
 import { able, renewNews, tryNews, turnOffNews, turnOnNews, watchAble } from '../sync/push';
 import { Card, fail } from './common';
 
-/** Turns notifications on and off, for someone who is signed in. */
-export function News() {
+/**
+ * Turns notifications on and off, for someone who is signed in.
+ * @param waiting they have asked for an account, and wait for the answer
+ */
+export function News({ waiting }: { waiting?: boolean }) {
   const on = !!useStore().device.news,
     [can, setCan] = useState(able),
     [busy, setBusy] = useState(false),
@@ -43,7 +46,7 @@ export function News() {
     wanted.current = false;
   };
   return (
-    <Card title="While ExFin is closed">
+    <Card title={waiting ? 'Hear the answer' : 'While ExFin is closed'}>
       <p>
         {can === 'install'
           ? 'On iPhone and iPad, only the installed app can show notifications. In Safari, tap Share, then Add to Home Screen, and turn them on there.'
@@ -52,8 +55,12 @@ export function News() {
             : can === 'blocked'
               ? 'Notifications from ExFin are blocked in this browser or phone. Allow them in its settings, then come back.'
               : on
-                ? 'On for this device. You hear when a friend adds or changes a bill you share, and when a reminder is due.'
-                : 'Hear when a friend adds or changes a bill you share, and when a reminder is due.'}
+                ? waiting
+                  ? 'On for this device. You hear when your request is answered, also while ExFin is closed.'
+                  : 'On for this device. You hear when a friend adds or changes a bill you share, and when a reminder is due.'
+                : waiting
+                  ? 'Get a notification when your request is answered, also while ExFin is closed.'
+                  : 'Hear when a friend adds or changes a bill you share, and when a reminder is due.'}
       </p>
       {can === 'yes' && (
         <>

@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react';
 import { fmtDate } from '../lib/dates';
 import { api } from '../sync/api';
+import { syncNow } from '../sync/engine';
 import { Card, Confirm, count, fail, Field, Page, toast } from '../ui/common';
 import { Meter } from '../ui/charts';
 
@@ -16,11 +17,15 @@ interface Account {
   devices: number;
   files: number;
   blocked: boolean;
+  access?: 'waiting' | 'refused';
   me: boolean;
 }
 interface Overview {
   closed?: string;
   full: boolean;
+  /** New people don't have to ask. */
+  open: boolean;
+  asking: { id: string; created: number; who: string | null }[];
   accounts: number;
   most: number;
   week: number;
@@ -58,9 +63,9 @@ export function AdminPage() {
         <p role="status">{err || 'Loading…'}</p>
       </Page>
     );
-  const save = async (closed: string | null, full: boolean, done: string) => {
+  const save = async (closed: string | null, full: boolean, done: string, open = d.open) => {
     try {
-      await api('PUT', '/admin', { closed, full });
+      await api('PUT', '/admin', { closed, full, open });
       toast(done);
       await load();
     } catch (e) {
@@ -71,6 +76,16 @@ export function AdminPage() {
     await api('PUT', '/admin/account', { id: a.id, blocked: blocked ? 1 : 0 });
     toast(blocked ? 'Account paused.' : 'Account works again.');
     await load();
+  };
+  const answer = async (id: string, yes: boolean) => {
+    try {
+      await api('POST', '/admin/access', { id, yes });
+      toast(yes ? 'Approved. They get a notification if they turned it on.' : 'Not approved. ExFin tells them.');
+      await load();
+      void syncNow();
+    } catch (e) {
+      fail(e);
+    }
   };
   const remove = async (a: Account) => {
     await api('POST', '/admin/remove', { id: a.id });
@@ -90,6 +105,33 @@ export function AdminPage() {
   );
   return (
     <Page title="This server">
+      {d.asking.length > 0 && (
+        <Card title="Asking for an account">
+          <ul className="rows">
+            {d.asking.map(a => (
+              <li key={a.id}>
+                <div>
+                  <span>
+                    {a.who ?? 'Google did not confirm their address'}
+                    <small>
+                      {a.id.slice(0, 8)}, asked {day(a.created)}
+                    </small>
+                  </span>
+                  <span className="row">
+                    <button className="primary" onClick={() => void answer(a.id, true)}>
+                      Approve
+                    </button>
+                    <button onClick={() => void answer(a.id, false)}>Reject</button>
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <small>
+            After your answer the server deletes the address. You can approve someone later whom you rejected.
+          </small>
+        </Card>
+      )}
       <Card title="Maintenance">
         <p role="status">
           {d.closed === undefined
@@ -134,6 +176,21 @@ export function AdminPage() {
           />{' '}
           Let new people create accounts
         </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={!d.open}
+            onChange={e =>
+              void save(
+                d.closed ?? null,
+                d.full,
+                e.target.checked ? 'New people have to ask you first.' : 'New people can start at once.',
+                !e.target.checked,
+              )
+            }
+          />{' '}
+          New people have to be approved by me first
+        </label>
       </Card>
       <Card title="Use">
         <ul className="rows">
@@ -164,6 +221,7 @@ export function AdminPage() {
                   {a.id.slice(0, 8)}
                   {a.me && ' (you)'}
                   {a.blocked && ' (paused)'}
+                  {a.access && ' (rejected)'}
                   <small>
                     {count(a.entries, 'encrypted record')}, {mb(a.files)} of receipts, {count(a.devices, 'device')},
                     since {day(a.created)}
@@ -172,10 +230,14 @@ export function AdminPage() {
                 </span>
                 {!a.me && (
                   <span className="row">
-                    <button onClick={() => (a.blocked ? void block(a, false).catch(fail) : setPause(a))}>
-                      {a.blocked ? 'Resume' : 'Pause'}
-                    </button>
-                    {a.blocked && (
+                    {a.access ? (
+                      <button onClick={() => void answer(a.id, true)}>Approve</button>
+                    ) : (
+                      <button onClick={() => (a.blocked ? void block(a, false).catch(fail) : setPause(a))}>
+                        {a.blocked ? 'Resume' : 'Pause'}
+                      </button>
+                    )}
+                    {(a.blocked || a.access) && (
                       <button className="danger" onClick={() => setGone(a)}>
                         Remove
                       </button>
@@ -187,8 +249,8 @@ export function AdminPage() {
           ))}
         </ul>
         <small>
-          The server does not know who these people are. Someone who asks for help finds their account number on their
-          Account page. To remove an account, pause it first.
+          The server does not know who these people are: it deletes an address as soon as you have answered. Someone who
+          asks for help finds their account number on their Account page. To remove an account, pause it first.
         </small>
       </Card>
       {close && (
@@ -203,7 +265,7 @@ export function AdminPage() {
       {gone && (
         <Confirm
           title={`Remove account ${gone.id.slice(0, 8)}?`}
-          text={`This deletes what the server has of it: ${count(gone.entries, 'encrypted record')}, its receipts, sign-ins and connections with friends. It can’t be undone. What is on the person’s own devices and in their Google Drive stays, and they can sign in again as someone new.`}
+          text={`This deletes what the server has of it: ${count(gone.entries, 'encrypted record')}, its receipts, sign-ins and connections with friends. It can’t be undone. What is on the person’s own devices and in their Google Drive stays, and they can ask again as someone new.`}
           label="Remove account"
           onClose={() => setGone(null)}
           onYes={() => remove(gone)}

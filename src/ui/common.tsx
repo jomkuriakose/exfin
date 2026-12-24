@@ -16,6 +16,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import { coffeePage } from '../lib/links';
 import type { Data, ID } from '../lib/types';
 import { ME } from '../lib/types';
 import { digits, fmt, numberLocale, parseAmount, tidyAmount, toInput } from '../lib/money';
@@ -351,6 +352,23 @@ export function Confirm({
     </Sheet>
   );
 }
+/** On every page, if whoever runs the server has one: their Buy Me a Coffee page. */
+function Coffee() {
+  const { ready, device } = useStore();
+  if (!ready || !device.coffee) return null;
+  return (
+    <a
+      className="coffee"
+      href={coffeePage(device.coffee)}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="Buy me a coffee"
+      title="Buy me a coffee"
+    >
+      <img src="./coffee.svg" alt="" width="18" height="26" />
+    </a>
+  );
+}
 /** On every page: locks ExFin at once, for someone who leaves the screen as it is. */
 function LockButton() {
   if (!useStore().ready) return null;
@@ -393,6 +411,7 @@ export const Page = ({ title, actions, children }: { title: ReactNode; actions?:
       <h1>{title}</h1>
       <div className="row">{actions}</div>
       <div className="corner">
+        <Coffee />
         <LockButton />
         <Bell />
       </div>

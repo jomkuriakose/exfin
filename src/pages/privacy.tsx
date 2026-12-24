@@ -106,6 +106,10 @@ export function PrivacyPage() {
       <Card title="What the server knows about you">
         <ul className="plain">
           <li>A random account number, and scrambled forms of your Google ID and email address.</li>
+          <li>
+            Where new people have to be approved: your Google address, encrypted, from when you ask until you get an
+            answer. Whoever runs the server sees it to decide.
+          </li>
           <li>When each device signed in and was last used. Sign-ins are forgotten after 180 days.</li>
           <li>How many records and receipts you have and their rough size, but not what is in them.</li>
           <li>Which other accounts you share bills with, but not who they are.</li>
@@ -116,9 +120,10 @@ export function PrivacyPage() {
           </li>
         </ul>
         <p>
-          It does not keep your name, email address, amounts, accounts, or anything you type. There is no advertising,
-          no tracking and nothing is sold. One cookie keeps you signed in. Your internet address is used for a minute to
-          stop misuse and is not stored by ExFin. The company that hosts the server may keep its own technical logs.
+          Otherwise it keeps no email address. It never keeps your name, amounts, accounts, or anything you type. There
+          is no advertising, no tracking and nothing is sold. One cookie keeps you signed in. Your internet address is
+          used for a minute to stop misuse and is not stored by ExFin. The company that hosts the server may keep its
+          own technical logs.
         </p>
       </Card>
       <Card title="Your choices">

@@ -151,7 +151,7 @@ The other calculations are in `lib/planning.ts`. None of this is financial or ta
 
 **Security** (`pages/security.tsx`, `ui/Lock.tsx`, `ui/Words.tsx`, `data/vault.ts`)
 - 12 recovery words. ExFin asks for three of them to check that you wrote them down.
-- App lock with a passphrase of at least 8 characters, and fingerprint or face where the browser supports it. The lock at the top of each page locks all open tabs at once (`data/lock.ts`).
+- App lock with a passphrase of at least 8 characters, and fingerprint or face where the browser supports it. The lock at the top of each page locks all open tabs at once (`data/lock.ts`). On Android, Back on the lock page closes the app.
 - Locks after 0, 1, 5 or 30 minutes in the background. If you forget the passphrase, the words let you choose a new one.
 
 **Account** (`pages/account.tsx`, `sync/`)
@@ -273,6 +273,7 @@ src/
   ui/                 Shared parts: forms, split editor, charts, dialogs, Back button, lock and crash screens
 server/               The server
   app.ts              Google sign-in, devices, encrypted records
+  access.ts           Who may use the server: asking, approving, rejecting
   admin.ts            The admin page: figures, maintenance, pausing or removing an account
   limit.ts            Holds back too many requests
   sharing.ts          Invitations, connections and shared bills
@@ -485,11 +486,11 @@ One function answers everything under `/api`. The app itself is plain files. ExF
 
 | Table | Holds |
 |---|---|
-| `users` | Scrambled Google ID, the account key locked with the words, a hash that proves a device has the key, and how many records there are |
+| `users` | Whether the person was approved and, only while they wait for that, their encrypted Google address. Scrambled Google ID, the account key locked with the words, a hash that proves a device has the key, and how many records there are |
 | `sessions` | Signed-in devices: hash of the cookie, encrypted device name, scrambled email address, when last used |
 | `logins` | Sign-in history of the last 180 days: encrypted device name, when, whether the device had the key, how it ended |
-| `state` | Maintenance message, whether new accounts are allowed, and the pair of keys that signs notifications |
-| `push` | Devices that want notifications: their encrypted address, whether they had one since ExFin was last open there, and the times of their next reminders |
+| `state` | Maintenance message, whether new accounts are allowed and have to be approved, and the pair of keys that signs notifications |
+| `push` | Devices that want notifications: their encrypted address, whether they had one since ExFin was last open there, the times of their next reminders, and whether the next notification is about an account |
 | `records` | Encrypted records |
 | `files` | Which parts of each receipt there are, and their size. The encrypted receipts themselves are in R2 file storage (bucket `exfin-files`, never public), or here if the server has none |
 | `invites` | Open invitations: scrambled address of the friend, encrypted contents, end date |
@@ -504,12 +505,12 @@ Someone holding a copy can count records, see their rough size, when devices wer
 | `GET /me` | Whether login is set up, who is signed in, and the maintenance message |
 | `GET`, `POST`, `DELETE /account`; `POST /account/join`, `POST /account/key`, `PUT /account/lock` | Set up, join, change the key or words, delete |
 | `GET`, `DELETE /devices`; `GET /logins` | List devices, sign one out; sign-in history |
-| `GET`, `PUT /admin`; `PUT /admin/account`; `POST /admin/remove` | The admin page |
+| `GET`, `PUT /admin`; `PUT /admin/account`; `POST /admin/access`, `POST /admin/remove` | The admin page |
 | `POST /sync`; `GET`, `PUT`, `DELETE /file` | Records and receipts |
 | `GET`, `POST`, `DELETE /invites`; `POST /invites/accept`; `DELETE /links` | Connecting with a friend, and stopping |
 | `POST /spaces`; `POST`, `DELETE /spaces/members`; `POST /spaces/key`; `POST /pubs` | Who shares what, and their keys |
 | `POST /spaces/push`, `POST /shared` | Send and fetch shared bills |
-| `GET`, `PUT`, `DELETE /push`; `PUT /push/wakes` | Turn notifications on and off for a device; when to wake it |
+| `GET`, `PUT`, `DELETE /push`; `PUT /push/wakes`; `POST /push/why` | Turn notifications on and off for a device; when to wake it; what a notification was about |
 | `POST /wake` | Asked by a clock: sends the reminders that are due. Anyone may ask, and each is sent once |
 
 **Checks on every request**
@@ -535,11 +536,19 @@ Someone holding a copy can count records, see their rough size, when devices wer
 Request counts are kept in memory for a minute and never stored (`server/limit.ts`). Cloudflare runs several copies of the server at once, so they are rough. They stop a faulty or greedy program. Large attacks are Cloudflare's job: its free plan includes protection against them, and the app's own files cost nothing to serve. If the free plan's 100,000 requests a day are used up, syncing stops until midnight UTC. ExFin goes on working on every device.
 
 **The admin page** (`pages/admin.tsx`, `server/admin.ts`) is for whoever runs the server: open it from **Account > Manage the server**. The variable `ADMIN_EMAILS` says who that is. Google must have confirmed the address, and the device must hold the account's key. It shows:
+- **Asking for an account**: who asks, with **Approve** and **Reject** (`server/access.ts`, see below);
 - how many accounts, devices, records and megabytes there are, and days of last use. No names, addresses, amounts or exact times, because the server doesn't know the first three;
 - **Close the server**, for maintenance. Everyone else gets your message when they sync or sign in. Changes wait on their devices. Google Drive backups go on;
-- whether new people can create accounts;
+- whether new people can create accounts, and whether they have to be approved first;
 - **Pause** for one account. People find their account number on their Account page. Nothing is deleted;
 - **Remove** for a paused account. It deletes everything the server has of it and can't be undone. What is on the person's devices stays.
+
+**Asking for an account.** ExFin needs no permission to work on a device. Signing in with Google for the first time asks for an account on the server:
+1. The server notes the request, with the Google address encrypted by a key made from `AUTH_SECRET`. It wakes the devices of those in `ADMIN_EMAILS` that have notifications on. ExFin also shows them a line at the top of each page.
+2. Until the answer, the person can only hear it or take the request back. They see a page that says so, and go on offline (`pages/access.tsx`, `sync/access.ts`).
+3. The answer deletes the address and wakes the person's devices. Approved: they turn the account on, and everything on the device goes online. Rejected: they stay offline, until the administrator approves them after all.
+
+Push messages are empty, so the device asks `POST /push/why` what one was about. Whoever had an account before this was built stays in. Nobody has to ask where `ADMIN_EMAILS` is not set, because nobody could answer.
 
 Cloudflare's free plan allows 500 MB for the whole database and 10 GB of R2 file storage. Receipts go to file storage, so the database holds little more than records. Receipts saved before 16 December are moved there the first time a device fetches them.
 
@@ -608,7 +617,7 @@ npm run check
 
 This runs formatting, type checks and the 259 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
 
-On 24 December 2026 all 265 unit tests and 478 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 24 December 2026 all 267 unit tests and 482 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 
@@ -716,7 +725,7 @@ When you make an account, ExFin asks Google for access to Drive straight afterwa
 **Once, for the owner of the site,** in the same Google project as [login](#turn-on-login):
 
 1. Open the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) and choose **Enable**.
-2. Under [Audience](https://console.cloud.google.com/auth/audience), choose **Publish app** when you want everyone to be able to use it. While the app is in **Testing**, only listed test users can connect, and Google ends their Drive access after 7 days, so they have to connect again each week. Once, on any one of their devices.
+2. Under [Audience](https://console.cloud.google.com/auth/audience), choose **Publish app** when you want everyone to be able to use it. While the app is in **Testing**, only listed test users can connect, and Google ends their Drive access after 7 days, so they have to connect again each week. ExFin asks only for permissions that Google calls [non-sensitive](https://developers.google.com/workspace/drive/api/guides/api-specific-auth), so publishing needs no review. A [check of the name and logo](https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification) is needed only to show them on Google's page. Once, on any one of their devices.
 
 No new redirect address or secret is needed.
 

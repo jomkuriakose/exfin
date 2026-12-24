@@ -10,7 +10,7 @@
 import { Refused, type Database } from './common';
 
 /** What this part needs of the server's settings. */
-interface Secrets {
+export interface Secrets {
   AUTH_SECRET?: string;
   GOOGLE_STANDIN?: string;
 }
@@ -43,16 +43,18 @@ async function keyed(env: Secrets, s: string) {
   return new Uint8Array(await crypto.subtle.sign('HMAC', k, utf8.encode(s)));
 }
 /** A stolen database without the server's secret then says nothing about anyone's devices, and can't send to them. */
-const ownKey = async (env: Secrets) =>
-  crypto.subtle.importKey('raw', await keyed(env, 'push/key'), 'AES-GCM', false, ['encrypt', 'decrypt']);
-async function lock(env: Secrets, s: string) {
+const ownKey = async (env: Secrets, use: string) =>
+  crypto.subtle.importKey('raw', await keyed(env, use), 'AES-GCM', false, ['encrypt', 'decrypt']);
+/** Encrypts something with a key made from the server's secret. Each use has a key of its own. */
+export async function lock(env: Secrets, s: string, use = 'push/key') {
   const iv = crypto.getRandomValues(new Uint8Array(12)),
-    v = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await ownKey(env), utf8.encode(s));
+    v = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await ownKey(env, use), utf8.encode(s));
   return `${code(iv)}.${code(new Uint8Array(v))}`;
 }
-async function unlock(env: Secrets, s: string) {
+/** Opens what {@link lock} encrypted. */
+export async function unlock(env: Secrets, s: string, use = 'push/key') {
   const [iv, v] = s.split('.').map(decode);
-  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, await ownKey(env), v));
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, await ownKey(env, use), v));
 }
 
 const CURVE = { name: 'ECDSA', namedCurve: 'P-256' };
@@ -132,6 +134,14 @@ export async function push(
       .run();
     return {};
   }
+  // The message itself is empty, so the device asks what it was about. Once: after that it is old news.
+  if (at === 'POST /push/why') {
+    const [was] = await db.batch([
+      db.prepare('SELECT why FROM push WHERE session = ?').bind(me.id),
+      db.prepare('UPDATE push SET why = NULL WHERE session = ? AND why IS NOT NULL').bind(me.id),
+    ]);
+    return { why: was.results[0]?.why ?? null };
+  }
   if (at === 'DELETE /push') {
     await db.prepare('DELETE FROM push WHERE session = ?').bind(me.id).run();
     return {};
@@ -158,6 +168,28 @@ export async function tell(db: Database, env: Secrets, here: URL, space: string,
     .bind(space, me)
     .all<{ session: string; box: string }>();
   await send(db, env, here, results, 'UPDATE push SET told = 0 WHERE session = ?');
+}
+/**
+ * Tells some devices about a request to use the server, or the answer to one.
+ * @param why what the device will hear when it asks: ask, yes or no
+ * @param sessions a query for the devices, with `value` as ?2
+ */
+export async function notify(
+  db: Database,
+  env: Secrets,
+  here: URL,
+  why: 'ask' | 'yes' | 'no',
+  sessions: string,
+  value: string,
+): Promise<void> {
+  const { results } = await db
+    .prepare(
+      `UPDATE push SET why = ?1 WHERE session IN (SELECT session FROM push WHERE session IN (${sessions}) LIMIT ${MOST})
+       RETURNING session, box`,
+    )
+    .bind(why, value)
+    .all<{ session: string; box: string }>();
+  await send(db, env, here, results);
 }
 /**
  * Wakes the devices whose time has come. Anyone may ask for this: it sends only what is due, and each once.

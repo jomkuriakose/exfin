@@ -201,6 +201,94 @@ it('the admin can remove a paused account, and nothing of it stays on the server
   await boss.sync();
   expect(state(boss).is).toBe('done');
 });
+const closeDoor = () => server.sql.exec("DELETE FROM state WHERE k = 'open'");
+it('someone new asks first, and the admin lets them in', async () => {
+  const boss = await person('boss@example.com');
+  closeDoor();
+  await ask(boss, 'PUT', '/push', { to: 'https://fcm.googleapis.com/boss' });
+  const ann = (await makeDevice(server)).as('ann@example.com'),
+    secret = newSecret();
+  await ann.app.file.saveWords(secret);
+  await ann.app.store.change(w => {
+    w.put('settings', data().settings);
+    w.put('transactions', tx({ id: 'one', amount: 1 }));
+  });
+  const me = await ann.signIn();
+  expect(me).toMatchObject({ access: 'waiting', joined: false, account: false });
+  // The admin's device is woken, and can ask what for, once.
+  expect(server.pushed.map(p => p.to)).toEqual(['https://fcm.googleapis.com/boss']);
+  expect((await ask(boss, 'POST', '/push/why')).why).toBe('ask');
+  expect((await ask(boss, 'POST', '/push/why')).why).toBeNull();
+  // Nothing works yet, except hearing the answer.
+  await expect(ann.app.account.createAccount(me)).rejects.toThrow('not let you in yet');
+  for (const [m, p] of [
+    ['GET', '/account'],
+    ['POST', '/sync'],
+    ['GET', '/admin'],
+    ['GET', '/devices'],
+  ])
+    expect((await ask(ann, m, p, m === 'POST' ? {} : undefined)).status, p).toBe(423);
+  expect((await ask(ann, 'PUT', '/push', { to: 'https://fcm.googleapis.com/ann' })).status).toBe(200);
+  // Signing in again is not a second request.
+  await ann.signIn();
+  expect(server.pushed).toHaveLength(1);
+  await ask(ann, 'PUT', '/push', { to: 'https://fcm.googleapis.com/ann' });
+
+  const seen = await ask(boss, 'GET', '/admin');
+  expect(seen).toMatchObject({ accounts: 1, asking: [{ id: me.user, who: 'ann@example.com' }] });
+  expect(seen.list).toHaveLength(1);
+  expect((await ask(boss, 'GET', '/me')).asks).toBe(1);
+  await boss.sync();
+  boss.use();
+  expect(boss.app.store.getData().device.asks).toBe(1);
+  const stored = JSON.stringify(server.sql.prepare('SELECT * FROM users').all());
+  expect(stored).not.toContain('ann@');
+  expect((await ask(ann, 'POST', '/admin/access', { id: me.user, yes: true })).status).toBe(423); // not by oneself
+  expect((await ask(boss, 'POST', '/admin/access', { id: me.user })).status).toBe(400);
+  expect((await ask(boss, 'POST', '/admin/access', { id: me.user, yes: true })).status).toBe(200);
+  expect(server.sql.prepare('SELECT access, who FROM users WHERE id = ?').get(me.user!)).toEqual({
+    access: 1,
+    who: null,
+  });
+  expect(server.pushed.at(-1)!.to).toBe('https://fcm.googleapis.com/ann');
+  expect((await ask(ann, 'POST', '/push/why')).why).toBe('yes');
+  ann.use();
+  await ann.app.account.createAccount((await ask(ann, 'GET', '/me')) as any);
+  await ann.sync();
+  expect(state(ann).is).toBe('done');
+  await boss.sync();
+  boss.use();
+  expect(boss.app.store.getData().device.asks).toBe(0);
+});
+it('someone who is not let in stays out until the admin changes their mind, and can take a request back', async () => {
+  const boss = await person('boss@example.com');
+  closeDoor();
+  const ann = (await makeDevice(server)).as('ann@example.com'),
+    { user: id } = await ann.signIn();
+  await ask(ann, 'PUT', '/push', { to: 'https://fcm.googleapis.com/ann' });
+  await ask(boss, 'POST', '/admin/access', { id, yes: false });
+  expect((await ask(ann, 'POST', '/push/why')).why).toBe('no');
+  expect((await ask(ann, 'GET', '/me')).access).toBe('refused');
+  // Not by signing in again, nor when others no longer have to ask.
+  await ask(boss, 'PUT', '/admin', { closed: null, full: false, open: true });
+  expect((await ann.signIn()).access).toBe('refused');
+  expect((await ask(boss, 'GET', '/admin')).list).toContainEqual(expect.objectContaining({ id, access: 'refused' }));
+  await ask(boss, 'POST', '/admin/access', { id, yes: true });
+  expect((await ask(ann, 'GET', '/me')).access).toBeUndefined();
+
+  await ask(boss, 'PUT', '/admin', { closed: null, full: false, open: false });
+  const bob = (await makeDevice(server)).as('bob@example.com');
+  expect((await bob.signIn()).access).toBe('waiting');
+  expect((await ask(bob, 'DELETE', '/account')).status).toBe(200);
+  expect((await ask(boss, 'GET', '/admin')).asking).toEqual([]);
+  // Whoever runs the server never has to ask.
+  const boss2 = (await makeDevice(server)).as('me2@example.com');
+  expect((await boss2.signIn()).access).toBeUndefined();
+  // Where nobody could answer, nobody has to ask.
+  delete server.env.ADMIN_EMAILS;
+  const cat = (await makeDevice(server)).as('cat@example.com');
+  expect((await cat.signIn()).access).toBeUndefined();
+});
 it('limits: by the minute, each address and account by itself, and nothing is stored', async () => {
   const now = 1e12;
   for (let i = 0; i < LIMITS.login; i++) limit('login', 'a', now);

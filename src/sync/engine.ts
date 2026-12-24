@@ -55,7 +55,7 @@ export const useSync = () =>
   );
 
 const PART = 900_000; // characters of base64: one database row holds two million bytes at most
-type Answer = Reply & { more: boolean; lock: SealedLock };
+type Answer = Reply & { more: boolean; lock: SealedLock; asks?: number };
 
 let renewed = false, // the server knows where to send notifications for this device
   running: Promise<void> | null = null,
@@ -130,6 +130,7 @@ async function ownRecords() {
     // The last backup may have been made by a device that did not have these yet.
     if ([...sent.keys(), ...r.rows.map(x => x.k)].some(k => backedUp(tableOf(k))))
       await local.set('changedAt', Date.now());
+    if ((r.asks ?? 0) !== (getData().device.asks ?? 0)) await local.set('asks', r.asks ?? 0);
     await matchLock(r.lock);
     if (!r.more && !(await nextBatch()).push.length) break;
   }

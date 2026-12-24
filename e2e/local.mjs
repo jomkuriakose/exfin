@@ -7,6 +7,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { DatabaseSync } from 'node:sqlite';
 
 const fresh = process.argv.includes('--fresh'),
   own = process.argv.includes('--node'), // the server for hosting ExFin yourself, in place of Cloudflare's
@@ -79,8 +80,16 @@ const bind = {
   GOOGLE_CLIENT_SECRET: 'local',
   AUTH_SECRET: 'only-for-this-computer-'.repeat(2),
   ADMIN_EMAILS: 'admin@example.com',
+  COFFEE: 'exfin',
   GOOGLE_STANDIN: 'http://localhost:5196',
 };
+// Most tests are not about asking for access, so in them new people are in at once.
+const OPEN = "INSERT OR REPLACE INTO state (k, v) VALUES ('open', '1')";
+if (fresh && !own)
+  spawnSync('npx', [...wrangler, 'd1', 'execute', 'exfin', '--local', '--persist-to', store, '--command', OPEN], {
+    stdio: 'inherit',
+    env: { ...process.env, CI: '1' },
+  });
 const child = own
   ? spawn('node', ['build/server.mjs'], {
       stdio: 'inherit',
@@ -95,5 +104,17 @@ const child = own
       ],
       { stdio: 'inherit' },
     );
+if (fresh && own) {
+  const open = setInterval(() => {
+    try {
+      const db = new DatabaseSync(`${store}-node/exfin.db`);
+      db.exec(OPEN);
+      db.close();
+      clearInterval(open);
+    } catch {
+      // The server has not made its tables yet.
+    }
+  }, 200);
+}
 child.on('exit', c => process.exit(c ?? 0));
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => child.kill(s));

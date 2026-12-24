@@ -471,12 +471,9 @@ test('login: own data here, words lost: the account can be deleted and started a
   await google(other, email);
   await expect(other.getByText(/This account is new/)).toBeVisible();
 });
-/** @alone: it closes the server, which all other tests use. */
-test('admin: figures without names, closing the server, pausing an account @alone', async ({ page, browser }) => {
-  test.setTimeout(120_000);
-  test.skip(test.info().project.name === 'android-device', 'Needs a second, separate browser.');
-  const boss = await another(browser),
-    email = someone();
+/** A device of whoever runs the server. */
+async function admin(browser: Browser) {
+  const boss = await another(browser);
   // One address for every project, so the account may be there already from an earlier one.
   await start(boss, 'GBP', SITE);
   await open(boss, 'account');
@@ -492,6 +489,14 @@ test('admin: figures without names, closing the server, pausing an account @alon
   await takeWords(boss);
   await noDrive(boss);
   await open(boss, 'account');
+  return boss;
+}
+/** @alone: it closes the server, which all other tests use. */
+test('admin: figures without names, closing the server, pausing an account @alone', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  test.skip(test.info().project.name === 'android-device', 'Needs a second, separate browser.');
+  const boss = await admin(browser),
+    email = someone();
   await firstDevice(page, email);
   await expect(page.getByRole('button', { name: 'Manage the server' })).toHaveCount(0);
   const number = (await page.getByText(/^Account number/).textContent())!.match(/number (\w{8})/)![1];
@@ -600,4 +605,85 @@ test('login: the notification switch follows the browser’s permission without 
   await expect(page.getByText('Notifications from ExFin are blocked')).toBeVisible();
   await allow('granted');
   await expect(page.getByText('On for this device.')).toBeVisible();
+});
+
+/** @alone: while it runs, everyone new has to ask. */
+test('asking for an account: wait or go on offline, then approved or rejected @alone', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  test.skip(test.info().project.name === 'android-device', 'Needs a second, separate browser.');
+  const shot = async (p: Page, name: string) => {
+    expect((await new AxeBuilder({ page: p }).analyze()).violations.map(v => v.id)).toEqual([]);
+    if (process.env.SHOTS)
+      await p.screenshot({ path: `${process.env.SHOTS}/${test.info().project.name}-${name}.png`, fullPage: true });
+  };
+  const boss = await admin(browser),
+    email = someone(),
+    first = boss.getByRole('checkbox', { name: 'New people have to be approved by me first' });
+  await boss.getByRole('button', { name: 'Manage the server' }).click();
+  await first.click();
+  await expect(boss.getByText('New people have to ask you first.')).toBeVisible();
+  try {
+    await start(page, 'GBP', SITE);
+    await addAccount(page, 'Bank', '100');
+    await open(page, 'account');
+    await expect(page.getByText(/has to approve you first/)).toBeVisible();
+    await google(page, email);
+    await expect(page.getByRole('heading', { name: 'Waiting for approval' })).toBeVisible();
+    await expect(page.getByText(`Signed in as ${email}.`)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Hear the answer' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Buy me a coffee' })).toHaveAttribute('href', /\/exfin$/);
+    await shot(page, 'waiting');
+    await page.getByRole('button', { name: 'Continue offline' }).click();
+    await addAccount(page, 'Cash', '5');
+
+    // The administrator sees it without a refresh, after the next sync.
+    await open(boss, 'account');
+    await pressSync(boss);
+    await expect(boss.getByText('Someone asks for an account on your server.')).toBeVisible();
+    await boss.getByRole('button', { name: 'Look' }).click();
+    const row = (who: string) => boss.getByRole('listitem').filter({ hasText: who });
+    await expect(row(email)).toBeVisible();
+    await shot(boss, 'asking');
+    await row(email).getByRole('button', { name: 'Approve' }).click();
+    await expect(row(email)).toHaveCount(0);
+
+    // The next time ExFin looks, it says so, and everything goes online.
+    await page.reload();
+    await expect(page.getByText('You were approved.')).toBeVisible();
+    await page.getByRole('button', { name: 'Move it online' }).click();
+    await expect(page.getByText(`Signed in as ${email}. This account is new.`)).toBeVisible();
+    await page.getByRole('button', { name: 'Save words and turn on' }).click();
+    await takeWords(page);
+    await noDrive(page);
+    await open(page, 'account');
+    await expect(page.getByText(/Up to date/)).toBeVisible();
+    await expect(page.getByText(`Google account: ${email}`)).toBeVisible();
+
+    // Someone else, without anything on the device yet, is rejected.
+    const other = await another(browser),
+      no = someone();
+    await other.goto(SITE);
+    await expect(other.getByRole('link', { name: /on its website/ })).toHaveAttribute('target', '_blank');
+    await google(other, no);
+    await expect(other.getByRole('heading', { name: 'Waiting for approval' })).toBeVisible();
+    await boss.reload();
+    await row(no).getByRole('button', { name: 'Reject' }).click();
+    await expect(row(no)).toHaveCount(0);
+    await expect(boss.getByText('(rejected)').first()).toBeVisible();
+    await other.reload();
+    await expect(other.getByRole('heading', { name: 'Your request was not approved' })).toBeVisible();
+    await shot(other, 'rejected');
+    await other.getByRole('button', { name: 'Set up ExFin offline' }).click();
+    await expect(other.getByText(/was not approved\. You can use ExFin offline/)).toBeVisible();
+    await other.getByRole('button', { name: 'Start', exact: true }).click();
+    await expect(other.getByRole('heading', { name: /Welcome to ExFin/ })).toBeVisible();
+    await open(other, 'notices');
+    await expect(other.getByText('Your request for an ExFin account was not approved.')).toBeVisible();
+    await other.context().close();
+  } finally {
+    await open(boss, 'admin');
+    await first.click();
+    await expect(boss.getByText('New people can start at once.')).toBeVisible();
+  }
+  await boss.context().close();
 });

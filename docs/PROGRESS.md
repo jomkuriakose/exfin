@@ -36,7 +36,7 @@ The features asked for on 22 December 2026, in the order they were built. Everyt
 
 | Feature | Why |
 |---|---|
-| Leaving Google's testing mode, live domain | Needs your own web address, which costs money |
+| Leaving Google's testing mode | One press at Google: **Publish app**. No own web address is needed |
 | Receipts in Cloudflare R2 | Built. Needs a payment method at Cloudflare to be switched on |
 | Other backup places, other logins, phone number login | Compared in [OPTIONS.md](OPTIONS.md) |
 | Kubernetes | Cloudflare already does this job |

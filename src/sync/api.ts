@@ -65,6 +65,12 @@ export interface Me {
   coffee?: string;
   /** Runs this server. */
   admin?: boolean;
+  /** Set while the person waits to be let in, or was not. */
+  access?: 'waiting' | 'refused';
+  /** How many people ask to be let in, for whoever runs the server. */
+  asks?: number;
+  /** Someone new has to be let in first. */
+  asksFirst?: boolean;
 }
 /** Asks the server who is signed in. Also works on a host without the server part. */
 export const whoAmI = () =>

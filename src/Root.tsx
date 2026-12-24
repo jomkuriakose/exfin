@@ -7,7 +7,8 @@ import App from './App';
 import { finishSignIn, moveOldLink } from './backup/drive';
 import { plainBackup } from './backup/file';
 import { MoveFailed, openData, readOld } from './data/migrate';
-import { lockNow } from './data/lock';
+import { flushSync } from 'react-dom';
+import { lockNow, onLock } from './data/lock';
 import { exclusive } from './data/store';
 import { lockState, start } from './data/vault';
 import { stamp } from './lib/dates';
@@ -27,13 +28,14 @@ export function Root({ back }: { back: string }) {
     setState({ at: 'open', signIn: back ? await finishSignIn(back) : null });
   };
   useEffect(() => {
+    onLock(() => flushSync(() => setState({ at: 'starting' })));
     exclusive(start)
       .then(s => (s === 'locked' ? setState({ at: 'locked' }) : enter()))
       .catch(failed);
   }, []);
   useAutoLock(state.at === 'open');
   if (state.at === 'open') return <App signIn={state.signIn} />;
-  if (state.at === 'locked') return <LockScreen onOpen={() => void enter().catch(failed)} />;
+  if (state.at === 'locked') return <LockScreen stay={!!back} onOpen={() => void enter().catch(failed)} />;
   if (state.at === 'failed') return <Failed error={state.error} />;
   return <Starting />;
 }

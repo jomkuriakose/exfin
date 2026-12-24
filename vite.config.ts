@@ -40,6 +40,13 @@ const serviceWorker = () => ({
       type: 'asset',
       fileName: 'sw.js',
       source: `
+// What a message from the server was about, if it was an account. Reminders and shared bills are known without asking.
+const WHY = {
+  ask: ['Someone asks for an account on your ExFin server. Open it to decide.', 'admin'],
+  yes: ['You were approved. Open ExFin to move everything online.', 'account'],
+  no: ['Your request for an ExFin account was not approved. You can go on using ExFin offline.', 'account'],
+};
+const why = () => fetch('/api/push/why', { method: 'POST', headers: { 'X-ExFin': '1' }, signal: AbortSignal.timeout(4000) }).then(r => r.json()).then(r => WHY[r.why], () => undefined);
 const CACHE = 'exfin-${version}', FILES = ${JSON.stringify(files)}, FIRST = '${first}';
 self.addEventListener('install', e => e.waitUntil((async () => {
   for (let left = 4; ; left--) {
@@ -69,15 +76,24 @@ self.addEventListener('push', e => e.waitUntil((async () => {
   const open = (await self.clients.matchAll({ type: 'window' })).filter(c => c.visibilityState === 'visible'), inUse = open.some(c => c.focused);
   const c = await caches.open('wake'), now = Date.now(), at = (await (await c.match('./at'))?.json()) ?? [], due = at.some(t => t <= now);
   if (due) await c.put('./at', new Response(JSON.stringify(at.filter(t => t > now))));
-  const tag = due ? 'reminder' : 'news', body = due ? 'You have a reminder. Open ExFin to see it.' : 'There is something new in the bills you share.';
-  await self.registration.showNotification('ExFin', { body, tag, icon: './icon-192.png', silent: inUse, renotify: !inUse });
-  open.forEach(c => c.postMessage(tag));
+  const asked = await why(), list = [
+    ...(asked ? [['access', asked[0], asked[1]]] : []),
+    ...(due ? [['reminder', 'You have a reminder. Open ExFin to see it.']] : []),
+  ];
+  if (!list.length) list.push(['news', 'There is something new in the bills you share.']);
+  for (const [tag, body, data] of list) await self.registration.showNotification('ExFin', { body, tag, data, icon: './icon-192.png', silent: inUse, renotify: !inUse });
+  for (const [tag] of list) open.forEach(c => c.postMessage(tag));
   if (!inUse) return;
-  (await self.registration.getNotifications({ tag })).forEach(n => n.close());
+  for (const [tag] of list) (await self.registration.getNotifications({ tag })).forEach(n => n.close());
 })()));
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(cs => (cs[0] ? cs[0].focus() : self.clients.openWindow('./#/notices'))));
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(cs => {
+    const go = e.notification.data;
+    if (!cs[0]) return self.clients.openWindow('./#/' + (go || 'notices'));
+    if (go) cs[0].postMessage({ go });
+    return cs[0].focus();
+  }));
 });`,
     });
   },

@@ -4,6 +4,7 @@
  * @module
  */
 import { coded, newKeys, PAGE, Refused, whole, type Database, type FileStore, type Statement } from './common';
+import { accessName, askers, decide, hideAddress, IN, tellAdmins, waiting, WAITING } from './access';
 import { admin, serverState } from './admin';
 import { limit } from './limit';
 import { push, tell, wake } from './push';
@@ -38,6 +39,8 @@ interface Session {
   email: string | null;
   /** Paused by whoever runs the server. */
   blocked: number;
+  /** Whether this person was let in (access.ts). */
+  access: number;
   /** The message, during maintenance. */
   closed: string | null;
 }
@@ -99,10 +102,16 @@ const people = (env: Env) => Number(env.MAX_USERS || 100);
 /** Whether this session is of someone who runs the server. Google confirmed the address, and the device has the key. */
 async function runsServer(env: Env, me: Session) {
   if (!me.email || !me.joined) return false;
-  for (const a of (env.ADMIN_EMAILS ?? '').split(','))
-    if (a.includes('@') && (await emailHash(env, a)) === me.email) return true;
-  return false;
+  return (await admins(env)).includes(me.email);
 }
+/** The addresses of those who run the server, scrambled like everyone's. */
+const admins = (env: Env) =>
+  Promise.all(
+    (env.ADMIN_EMAILS ?? '')
+      .split(',')
+      .filter(a => a.includes('@'))
+      .map(a => emailHash(env, a)),
+  );
 const isLocal = (u: URL) => u.hostname === 'localhost' || u.hostname === '127.0.0.1';
 /** Browsers accept a `__Host-` cookie only over HTTPS, which this computer's own address does not have. */
 const cookieName = (u: URL, n: string) => (u.protocol === 'https:' ? `__Host-exfin-${n}` : `exfin-${n}`);
@@ -157,7 +166,7 @@ export async function handle(req: Request, env: Env, later?: (work: Promise<unkn
     }
     if (at === 'GET /auth/google') return startSignIn(url, env);
     if (at === 'GET /auth/drive') return startDrive(url, env);
-    if (at === 'GET /auth/callback') return driveReturn(req, url) ?? (await finishSignIn(req, url, env, db));
+    if (at === 'GET /auth/callback') return driveReturn(req, url) ?? (await finishSignIn(req, url, env, db, later));
 
     // Asked by a clock every few minutes (wake/). It is safe for anyone to ask: only what is due goes out, once.
     if (at === 'POST /wake') return json(await wake(db, env, url));
@@ -173,7 +182,8 @@ export async function handle(req: Request, env: Env, later?: (work: Promise<unkn
     if (at === 'GET /me') {
       const email = readCookie(req, url, 'email'),
         user =
-          me && (await db.prepare('SELECT proof FROM users WHERE id = ?').bind(me.user).first<{ proof: string }>());
+          me && (await db.prepare('SELECT proof FROM users WHERE id = ?').bind(me.user).first<{ proof: string }>()),
+        runs = !!me && (await runsServer(env, me));
       return json(
         {
           ready: true,
@@ -185,7 +195,10 @@ export async function handle(req: Request, env: Env, later?: (work: Promise<unkn
           operator: env.OPERATOR || undefined,
           coffee: /^[\w.-]{1,60}$/.test(env.COFFEE ?? '') ? env.COFFEE : undefined,
           closed: (me ? me.closed : (await serverState(db)).closed) ?? undefined,
-          admin: (!!me && (await runsServer(env, me))) || undefined,
+          admin: runs || undefined,
+          access: me ? accessName(me.access) : undefined,
+          asks: runs ? await waiting(db) : undefined,
+          asksFirst: (!me && (await asksFirst(env, db))) || undefined,
         },
         200,
         email ? [cookie(url, 'email', '', 0)] : [],
@@ -207,6 +220,16 @@ export async function handle(req: Request, env: Env, later?: (work: Promise<unkn
       if (me.blocked)
         throw new Refused(423, 'This account was paused by whoever runs this server. Your data stays on this device.');
     }
+    // Someone who waits, or was not let in, can only hear the answer and take the request back.
+    if (/^\/push(\/why)?$/.test(path) && (me.access !== IN || path === '/push/why'))
+      return json((await push(at, () => body(req), me, db, env, url)) ?? {});
+    if (me.access !== IN && at !== 'DELETE /account')
+      throw new Refused(
+        423,
+        me.access === WAITING
+          ? 'Whoever runs this server has not let you in yet.'
+          : 'Whoever runs this server did not let you in.',
+      );
     if (at === 'GET /account') {
       const u = await db.prepare('SELECT lock FROM users WHERE id = ?').bind(me.user).first<{ lock: string | null }>();
       return json({ lock: u?.lock ? JSON.parse(u.lock) : null });
@@ -278,7 +301,8 @@ export async function handle(req: Request, env: Env, later?: (work: Promise<unkn
     }
     // Possible without the key, for someone who has lost their words. It reveals nothing.
     if (at === 'DELETE /account') {
-      if (Date.now() - me.created > FRESH) throw new Refused(428, 'Sign in again first, to show it is you.');
+      if (me.access === IN && Date.now() - me.created > FRESH)
+        throw new Refused(428, 'Sign in again first, to show it is you.');
       await removeUser(env, db, me.user);
       return json({}, 200, [cookie(url, 'session', '', 0)]);
     }
@@ -321,17 +345,17 @@ export async function handle(req: Request, env: Env, later?: (work: Promise<unkn
     if (path.startsWith('/admin')) {
       const r =
         runs &&
-        (await admin(
-          at,
-          () => body(req),
-          me.user,
-          db,
-          people(env),
-          id => removeUser(env, db, id),
-        ));
+        (await admin(at, () => body(req), me.user, db, people(env), {
+          remove: id => removeUser(env, db, id),
+          decide: b => decide(db, env, url, b, me.user),
+          ask: db => askers(db, env),
+        }));
       if (r) return json(r);
     }
-    if (at === 'POST /sync') return json(await sync(db, me, await body(req)));
+    if (at === 'POST /sync') {
+      const answer = await sync(db, me, await body(req));
+      return json((await runsServer(env, me)) ? { ...answer, asks: await waiting(db) } : answer);
+    }
     const news = await push(at, () => body(req), me, db, env, url);
     if (news) return json(news);
     const changed: string[] = [];
@@ -381,7 +405,10 @@ async function startSignIn(url: URL, env: Env) {
   });
   return redirect(`${google(url, env).start}?${q}`, [cookie(url, 'start', `${state}.${verifier}.${nonce}`, 600)]);
 }
-async function finishSignIn(req: Request, url: URL, env: Env, db: Database) {
+/** Whether someone new has to be let in. Only where somebody can do that. */
+const asksFirst = async (env: Env, db: Database) =>
+  (env.ADMIN_EMAILS ?? '').includes('@') && !(await serverState(db)).open;
+async function finishSignIn(req: Request, url: URL, env: Env, db: Database, later?: (work: Promise<unknown>) => void) {
   const done = [cookie(url, 'start', '', 0)],
     problem = (p: string) => redirect(`/#/account?problem=${p}`, done);
   const [state, verifier, nonce] = (readCookie(req, url, 'start') ?? '').split('.');
@@ -423,24 +450,40 @@ async function finishSignIn(req: Request, url: URL, env: Env, db: Database) {
   )
     return problem('google');
 
-  const hash = await keyedHash(env.AUTH_SECRET!, `google/${who.sub}`),
-    now = Date.now();
-  let user = await db.prepare('SELECT id FROM users WHERE google = ?').bind(hash).first<{ id: string }>();
-  if (!user) {
-    if ((await serverState(db)).full) return problem('full');
-    const n = await db.prepare('SELECT count(*) AS n FROM users').first<{ n: number }>();
-    if ((n?.n ?? 0) >= people(env)) return problem('full');
-    await db
-      .prepare('INSERT INTO users (id, google, created) VALUES (?, ?, ?) ON CONFLICT (google) DO NOTHING')
-      .bind(crypto.randomUUID(), hash, now)
-      .run();
-    user = (await db.prepare('SELECT id FROM users WHERE google = ?').bind(hash).first<{ id: string }>())!;
-  }
   // Only as a scrambled hash, to tell whether an invitation from a friend is for this person.
   const confirmed =
     typeof who.email === 'string' && (who.email_verified === true || who.email_verified === 'true')
       ? await emailHash(env, who.email)
       : null;
+  const hash = await keyedHash(env.AUTH_SECRET!, `google/${who.sub}`),
+    now = Date.now();
+  const boss = await admins(env),
+    mayUse = (!!confirmed && boss.includes(confirmed)) || !(await asksFirst(env, db));
+  type User = { id: string; access: number };
+  const find = () => db.prepare('SELECT id, access FROM users WHERE google = ?').bind(hash).first<User>();
+  let user = await find();
+  // Whoever runs the server is always in. The others are if new people don't have to ask any more.
+  if (user && user.access !== IN && mayUse && (user.access === WAITING || boss.includes(confirmed ?? '')))
+    await db.prepare(`UPDATE users SET access = ${IN}, who = NULL WHERE id = ?`).bind(user.id).run();
+  if (!user) {
+    if ((await serverState(db)).full) return problem('full');
+    const n = await db.prepare('SELECT count(*) AS n FROM users').first<{ n: number }>();
+    if ((n?.n ?? 0) >= people(env)) return problem('full');
+    const address = confirmed && !mayUse ? await hideAddress(env, (who.email as string).slice(0, 320)) : null,
+      made = await db
+        .prepare(
+          `INSERT INTO users (id, google, created, access, who) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT (google) DO NOTHING RETURNING id`,
+        )
+        .bind(crypto.randomUUID(), hash, now, mayUse ? IN : WAITING, address)
+        .first();
+    user = (await find())!;
+    if (made && !mayUse) {
+      const work = tellAdmins(db, env, url, boss).catch(() => {});
+      if (later) later(work);
+      else await work;
+    }
+  }
   // Signing in again on the same device replaces its earlier session.
   const old = readCookie(req, url, 'session'),
     was = old ? await sha256(old) : '',
@@ -551,7 +594,7 @@ async function session(req: Request, url: URL, db: Database): Promise<Session | 
   const now = Date.now(),
     s = await db
       .prepare(
-        `SELECT s.id, s.user, s.joined, s.created, s.seen, s.email, u.blocked,
+        `SELECT s.id, s.user, s.joined, s.created, s.seen, s.email, u.blocked, u.access,
            (SELECT v FROM state WHERE k = 'closed') AS closed
          FROM sessions s JOIN users u ON u.id = s.user WHERE s.hash = ?`,
       )

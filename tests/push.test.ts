@@ -98,7 +98,7 @@ it('a stolen database shows no address and no key to send with', async () => {
   expect(all).not.toContain('bob-secret-address');
   expect(all).not.toContain('googleapis');
   expect(all).not.toContain('"d"');
-  expect(JSON.parse((server.sql.prepare('SELECT v FROM state').get() as { v: string }).v)).toEqual({
+  expect(JSON.parse((server.sql.prepare("SELECT v FROM state WHERE k = 'push'").get() as { v: string }).v)).toEqual({
     open: expect.any(String),
     box: expect.any(String),
   });

@@ -4,6 +4,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import type { Tx } from './lib/types';
+import { TOUR } from './lib/links';
 import { CURRENCIES } from './lib/money';
 import { cleanReceipts, postDue } from './data/actions';
 import { change, DEFAULT_SETTINGS, getData, local, refresh, uid, useStore } from './data/store';
@@ -16,6 +17,7 @@ import { useScreens } from './ui/screens';
 import { MenuSearch } from './ui/MenuSearch';
 import { ToTop } from './ui/ToTop';
 import type { TxPreset } from './ui/TxForm';
+import { watchAccess } from './sync/access';
 import { startSync, syncNow, useSync } from './sync/engine';
 import { network, setNetwork } from './data/network';
 import { showsAll, showsPage } from './lib/features';
@@ -146,9 +148,11 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
     };
   }, []);
   useEffect(startSync, []);
+  useEffect(watchAccess, []);
   // While someone is using ExFin, the notification itself is not shown, so say it here.
   useEffect(() => {
     const say = (e: MessageEvent) => {
+      if (e.data?.go) return go(e.data.go);
       if (!document.hasFocus()) return;
       if (e.data === 'news') toast('There is something new in the bills you share.');
       if (e.data === 'reminder') toast('You have a reminder. See Notifications.');
@@ -329,6 +333,24 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
               <button onClick={() => go('security')}>Set up</button>
             </div>
           )}
+          {data.device.asks > 0 && data.device.account && page !== 'admin' && (
+            <div className="banner">
+              <span>
+                {data.device.asks === 1 ? 'Someone asks' : `${data.device.asks} people ask`} for an account on your
+                server.
+              </span>
+              <button onClick={() => go('admin')}>Look</button>
+            </div>
+          )}
+          {data.device.asked === 'yes' && !data.device.account && page !== 'account' && (
+            <div className="banner">
+              <span>You were approved. You can now move everything on this device online.</span>
+              <button onClick={() => go('account')}>Move it online</button>
+              <button className="link" onClick={() => void local.del('asked')}>
+                Not now
+              </button>
+            </div>
+          )}
           {data.device.invite && page !== 'join' && page !== 'account' && (
             <div className="banner">
               <span>You have an invitation to share bills.</span>
@@ -486,7 +508,8 @@ function Welcome() {
     [tags, setTags] = useState(true),
     [all, setAll] = useState(false);
   const [login, setLogin] = useState(false),
-    invited = !!useStore().device.invite;
+    { invite, asked } = useStore().device,
+    invited = !!invite;
   useEffect(
     () =>
       void whoAmI().then(
@@ -540,6 +563,9 @@ function Welcome() {
         <a href="#/about">About ExFin</a>
         <a href="#/help">How it works</a>
         <a href="#/privacy">Where your data is kept</a>
+        <a href={TOUR} target="_blank" rel="noopener">
+          See what ExFin can do, on its website
+        </a>
       </section>
       <div className="setup">
         <h2>Set up in a moment</h2>
@@ -581,11 +607,22 @@ function Welcome() {
             </button>
           </div>
         </form>
-        {login && (
-          <div className="row wrap">
-            <span>Already use ExFin on another device?</span>
-            <button onClick={signInWithGoogle}>Sign in with Google</button>
-          </div>
+        {asked ? (
+          <p role="status">
+            {asked === 'waiting'
+              ? 'Your request for an account is with the administrator. You can start offline meanwhile.'
+              : asked === 'refused'
+                ? 'Your request for an account was not approved. You can use ExFin offline.'
+                : 'You were approved. Set up ExFin first, then move it online on the Account page.'}{' '}
+            <a href="#/account">Account</a>
+          </p>
+        ) : (
+          login && (
+            <div className="row wrap">
+              <span>Already use ExFin on another device?</span>
+              <button onClick={signInWithGoogle}>Sign in with Google</button>
+            </div>
+          )
         )}
       </div>
     </main>

@@ -80,7 +80,11 @@ export const PLACES: Record<string, Place[]> = {
     at('App lock', 'passphrase password pin fingerprint face'),
     at('What is protected', 'encryption'),
   ],
-  account: [at('Sign in', 'google login'), at('Your devices', 'lost sign out phone'), at('Sign-in history', 'login')],
+  account: [
+    at('Sign in', 'google login approval request'),
+    at('Your devices', 'lost sign out phone'),
+    at('Sign-in history', 'login'),
+  ],
   settings: [
     at('Currency', 'exchange rate money rupee commas number format lakh crore million'),
     at('Calendar', 'week month starts payday'),

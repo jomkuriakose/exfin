@@ -847,6 +847,22 @@ th {
 .page-head:not(:has(.lock)) {
   padding-right: 0;
 }
+.page-head:has(.coffee) {
+  padding-right: 140px;
+}
+.page-head:has(.coffee):not(:has(.bell)) {
+  padding-right: 96px;
+}
+/* The logo of Buy Me a Coffee, on their yellow. The part to press is larger than what shows. */
+.coffee {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: content-box #fd0;
+  padding: 4px;
+  border-radius: 14px;
+}
 .corner {
   position: absolute;
   top: 0;

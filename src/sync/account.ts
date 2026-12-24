@@ -56,7 +56,7 @@ async function signedIn(me: Me, lock?: SealedLock) {
   await change(w => {
     w.put('device', { id: 'user', value: me.user });
     w.put('device', { id: 'account', value: me.user });
-    w.remove('device', 'expired');
+    w.remove('device', 'expired', 'asked', 'askedAs');
     if (me.email) w.put('device', { id: 'email', value: me.email });
     if (lock) w.put('device', { id: 'sentLock', value: lock.box });
   });

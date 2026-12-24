@@ -20,6 +20,7 @@ import {
   type Device,
   type Login,
 } from '../sync/account';
+import { noteAccess } from '../sync/access';
 import { signIn as connectDrive } from '../backup/drive';
 import { syncNow, useSync } from '../sync/engine';
 import { changeAccountKey } from '../sync/newkey';
@@ -27,6 +28,7 @@ import { Card, Confirm, count, fail, Field, go, Logo, Page, Sheet, toast, useRou
 import { startOver } from '../ui/history';
 import { News } from '../ui/News';
 import { WordsSheet } from '../ui/Words';
+import { Access } from './access';
 
 const PROBLEM: Record<string, string> = {
   denied: 'Google sign-in was cancelled.',
@@ -57,6 +59,8 @@ export function AccountPage() {
       const m = await whoAmI();
       // Back from Google on a device that already holds the key: nothing more to ask.
       if (m.user && m.account && !on) setNeedKey(!(await rejoin(m)));
+      if (m.user) m.email ??= getData().device.askedAs;
+      await noteAccess(m);
       setMe(m);
     } catch (e) {
       setErr(
@@ -66,7 +70,9 @@ export function AccountPage() {
       );
     }
   };
-  useEffect(() => void look(), [on]);
+  // Again when the request was answered.
+  const asked = d.device.asked;
+  useEffect(() => void look(), [on, asked]);
   const task = async (f: () => Promise<unknown>) => {
     setBusy(true);
     try {
@@ -111,8 +117,14 @@ export function AccountPage() {
               Sign in with Google
             </button>
           </div>
-          <small>You can also go on using ExFin without an account.</small>
+          <small>
+            {me.asksFirst &&
+              'New here? The administrator of this server has to approve you first, and sees your Google address to decide. '}
+            You can also go on using ExFin without an account.
+          </small>
         </Card>
+      ) : me.access ? (
+        <Access me={me} again={() => void look()} />
       ) : me.account && needKey ? (
         <Join me={me} />
       ) : !me.account ? (

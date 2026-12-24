@@ -252,6 +252,7 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
         title: 'Use ExFin on several devices',
         points: [
           'On **Account**, press **Sign in with Google**, then **Save words and turn on**.',
+          'Is the account new? The administrator of the server may have to approve you first. Until then, press **Continue offline** and use ExFin on this device.',
           'On the next device, sign in with the same Google account and type your 12 recovery words once.',
           'Lost a phone? Press **I lost a device** on another one. You get new words, and the lost phone is shut out.',
         ],
@@ -276,7 +277,7 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
         title: 'Lock ExFin',
         points: [
           '**Turn on app lock** asks for a passphrase of at least 8 characters. Fingerprint or face can be added where the browser allows it. On Android this saves a passkey: choose Google Password Manager if your phone asks where.',
-          'Leaving your screen? Press the lock at the top of any page. ExFin locks at once, and opens again on the same page.',
+          'Leaving your screen? Press the lock at the top of any page. ExFin locks at once, and opens again on the same page. On an Android phone, Back then closes it.',
           'Forgot the passphrase? Your 12 recovery words let you choose a new one.',
         ],
         to: ['security', 'Security'],
