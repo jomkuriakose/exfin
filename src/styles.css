@@ -2278,6 +2278,10 @@ form.stack {
   margin-top: 6px;
 }
 @media (max-width: 420px) {
+  /* With larger text, the choices that don't fit go on a second row instead of out of sight. */
+  .seg {
+    flex-wrap: wrap;
+  }
   .seg button {
     padding-inline: 9px;
   }

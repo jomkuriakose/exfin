@@ -1008,14 +1008,19 @@ test('on a phone no button stays lit after a tap, and what gets the focus is not
     return out;
   });
   expect(under).toEqual([]);
-  // All choices of a bar are in sight.
-  for (const p of ['forecast', 'notices', 'insights', 'transactions']) {
-    await open(page, p);
-    const cut = await page
-      .locator('main .seg')
-      .evaluateAll(all => all.filter(s => s.scrollWidth > s.clientWidth + 1).map(s => s.textContent));
-    expect(cut, p).toEqual([]);
+  // All choices of a bar are in sight, also with larger text.
+  for (const size of ['', '21px']) {
+    await page.evaluate(s => (document.documentElement.style.fontSize = s), size);
+    for (const p of ['forecast', 'notices', 'insights', 'transactions']) {
+      await open(page, p);
+      await expect(page.locator('main h1').first()).toBeVisible();
+      const cut = await page
+        .locator('main .seg')
+        .evaluateAll(all => all.filter(s => s.scrollWidth > s.clientWidth + 1).map(s => s.textContent));
+      expect(cut, `${p} ${size}`).toEqual([]);
+    }
   }
+  await page.evaluate(() => (document.documentElement.style.fontSize = ''));
   // Every look for a mouse over something is kept from phones.
   const loose = await page.evaluate(() => {
     const out: string[] = [],
