@@ -317,7 +317,7 @@ export function Bars({
   cur,
   onPick,
 }: {
-  rows: { key: string; name: string; value: number; note?: string; pick?: boolean }[];
+  rows: { key: string; name: string; mark?: string; value: number; note?: string; pick?: boolean }[];
   cur: string;
   onPick?: (key: string) => void;
 }) {
@@ -327,7 +327,10 @@ export function Bars({
       {rows.map(r => {
         const inner = (
           <>
-            <span className="bar-name">{r.name}</span>
+            <span className="bar-name">
+              {r.mark && <span aria-hidden="true">{r.mark} </span>}
+              {r.name}
+            </span>
             <span className="num">{fmt(r.value, cur)}</span>
             <span className="bar-track">
               <i style={{ width: `${(Math.max(0, r.value) / max) * 100}%` }} />

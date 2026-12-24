@@ -3,6 +3,7 @@
  * @module
  */
 import type { Account, Rule, RuleFilter, Settings, Tx, TxStatus, TxType } from './types';
+import { accountsOf } from './ledger';
 import { convert, parseAmount } from './money';
 
 /** The comparisons on offer for each field, with their names on screen. */
@@ -67,7 +68,7 @@ export function matches(tx: Tx, f: RuleFilter): boolean {
     return f.op === 'eq' ? tx.amount === n : f.op === 'gt' ? tx.amount > n : tx.amount < n;
   }
   if (f.field === 'date') return !!f.value && (f.op === 'after' ? tx.date > f.value : tx.date < f.value);
-  if (f.field === 'account') return tx.accountId === f.value || tx.toAccountId === f.value;
+  if (f.field === 'account') return accountsOf(tx).includes(f.value);
   return tx.type === f.value;
 }
 /** Returns a changed copy, or the same object when no rule applies. */
@@ -101,7 +102,14 @@ export function applyRules(tx: Tx, rules: Rule[], accounts: Account[], s: Settin
         if (conv == null) continue;
         out =
           a.kind === 'setTo'
-            ? { ...out, type: 'transfer', toAccountId: other.id, toAmount: conv, tagSplits: undefined }
+            ? {
+                ...out,
+                type: 'transfer',
+                toAccountId: other.id,
+                toAmount: conv,
+                tagSplits: undefined,
+                accountSplits: undefined,
+              }
             : {
                 ...out,
                 type: 'transfer',
@@ -111,6 +119,7 @@ export function applyRules(tx: Tx, rules: Rule[], accounts: Account[], s: Settin
                 toAmount: out.amount,
                 currency: other.currency,
                 tagSplits: undefined,
+                accountSplits: undefined,
               };
       }
     }

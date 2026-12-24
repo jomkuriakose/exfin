@@ -174,10 +174,18 @@ test('several payers, friend pays, group, settle, archive', async ({ page }) => 
   d = dlg(page);
   await d.getByLabel('Amount', { exact: true }).fill('90');
   await d.getByRole('button', { name: 'Ana also paid' }).click();
+  const paid = (n: string) => d.getByLabel(`${n} paid`, { exact: true }).and(d.locator('input'));
+  await d.getByRole('button', { name: 'Everyone paid the same' }).click();
+  await expect(paid('Ana')).toHaveValue('45.00');
+  await paid('Ana').fill('20');
   await d.getByLabel('You paid').fill('60');
+  await expect(d.getByText('£10.00 still to account for')).toBeVisible();
   await d.getByRole('button', { name: 'Add transaction' }).click();
   await expect(d.getByRole('alert')).toContainText('must add up');
-  await d.getByLabel('Ana paid', { exact: true }).and(d.locator('input')).fill('30');
+  // An emptied box gets what the others leave over.
+  await paid('Ana').fill('');
+  await paid('Ana').blur();
+  await expect(paid('Ana')).toHaveValue('30.00');
   await saveTx(page);
   await expect(page.locator('main')).toContainText('Bo pays you');
   await page.getByRole('button', { name: 'Settle' }).first().click();
@@ -375,6 +383,179 @@ test('receipt: deciding against it leaves the form as it was', async ({ page }) 
   await page.goBack();
   await same();
   await saveTx(page);
+});
+test('one payment from several accounts, also for my part of a shared bill', async ({ page }) => {
+  await start(page);
+  for (const n of ['Bank', 'Wallet', 'Card']) await addAccount(page, n, '1000');
+  let d = await newTx(page);
+  await d.getByLabel('Amount', { exact: true }).fill('100');
+  await d.getByLabel('Description').fill('Bicycle repair');
+  await d.getByRole('button', { name: 'Split across several accounts' }).click();
+  await d.getByLabel('Account 2', { exact: true }).selectOption({ label: 'Wallet (GBP)' });
+  await expect(d.getByLabel('Account 1 amount')).toHaveValue('100.00');
+  await d.getByLabel('Account 2 amount').fill('30');
+  await expect(d.getByLabel('Account 1 amount')).toHaveValue('70.00');
+  await d.getByLabel('Account 1 amount').fill('80');
+  await expect(d.getByText('£10.00 too much')).toBeVisible();
+  await d.getByRole('button', { name: 'Add transaction' }).click();
+  await expect(d.getByRole('alert')).toContainText('must add up');
+  await d.getByLabel('Account 1 amount').fill('70');
+  await d.getByLabel('Account 2', { exact: true }).selectOption({ label: 'Bank (GBP)' });
+  await expect(d.getByRole('alert')).toContainText('different account');
+  await d.getByLabel('Account 2', { exact: true }).selectOption({ label: 'Wallet (GBP)' });
+  await saveTx(page);
+  const holds = async (name: string, v: string) => {
+    await open(page, 'accounts');
+    await expect(page.getByRole('button', { name: new RegExp('^' + name) })).toContainText(v);
+  };
+  await holds('Bank', '£930.00');
+  await holds('Wallet', '£970.00');
+  await open(page, 'transactions');
+  await expect(page.getByRole('button', { name: /Bicycle repair/ })).toContainText('Bank + Wallet');
+
+  // Three people, two of them pay, and I pay my part from two accounts.
+  d = await newTx(page, 'Shared bill');
+  await d.getByLabel('Amount', { exact: true }).fill('300');
+  await d.getByLabel('Description').fill('Hotel');
+  await person(page, 'Ana');
+  await person(page, 'Bo');
+  await d.getByRole('button', { name: 'Ana also paid' }).click();
+  await d.getByLabel('Ana paid', { exact: true }).and(d.locator('input')).fill('100');
+  await expect(d.getByLabel('You paid')).toHaveValue('200.00');
+  await d.getByRole('button', { name: 'Amounts', exact: true }).click();
+  await d.getByLabel('You amount').fill('50');
+  await d.getByLabel('Ana amount').fill('150');
+  await d.getByLabel('Bo amount').fill('100');
+  await expect(d.getByText('Only you can see which accounts you used.')).toBeVisible();
+  await d.getByRole('button', { name: 'Split across several accounts' }).click();
+  await d.getByLabel('Account 2', { exact: true }).selectOption({ label: 'Card (GBP)' });
+  await d.getByLabel('Account 2 amount').fill('150');
+  await expect(d.getByLabel('Account 1 amount')).toHaveValue('50.00');
+  if (process.env.SHOTS && test.info().project.name !== 'iphone-webkit')
+    await page.screenshot({ path: `${process.env.SHOTS}/accounts-${test.info().project.name}.png` });
+  await saveTx(page);
+  await holds('Bank', '£880.00');
+  await holds('Card', '£850.00');
+  await open(page, 'shared');
+  await expect(page.getByRole('button', { name: /^Bo/ })).toContainText('owes you £100.00');
+  await expect(page.getByRole('button', { name: /^Ana/ })).toContainText('owes you £50.00');
+  // It opens as it was saved.
+  await open(page, 'transactions');
+  await page.getByRole('button', { name: /Hotel/ }).click();
+  await expect(dlg(page).getByLabel('Account 2 amount')).toHaveValue('150.00');
+  await expect(dlg(page).getByLabel('Ana paid', { exact: true }).and(dlg(page).locator('input'))).toHaveValue('100.00');
+  await saveTx(page);
+  await holds('Card', '£850.00');
+  // Without the account, the other part stays where it was.
+  await page.getByRole('button', { name: /^Card/ }).click();
+  await page.getByRole('button', { name: 'Delete' }).click();
+  await dlg(page).getByRole('button', { name: 'Delete account' }).click();
+  await holds('Bank', '£880.00');
+});
+test('someone who has no part in a bill can have paid it', async ({ page }) => {
+  await start(page);
+  const d = await newTx(page, 'Shared bill');
+  await d.getByLabel('Amount', { exact: true }).fill('40');
+  await d.getByLabel('Description').fill('Cinema');
+  await d.getByText('Someone outside the split paid').click();
+  await d.getByLabel('Add who paid').fill('Dad');
+  await d.getByLabel('Add who paid').press('Enter');
+  await d.getByRole('button', { name: 'Remove You as payer' }).click();
+  await saveTx(page);
+  await open(page, 'shared');
+  await expect(page.getByRole('button', { name: /^Dad/ })).toContainText('you owe £40.00');
+});
+test('tags have symbols: by their name, chosen, typed or none', async ({ page }) => {
+  await start(page);
+  await open(page, 'tags');
+  const row = (n: string) => page.locator('main .rows li').filter({ hasText: n });
+  await page.getByRole('button', { name: 'Add tag' }).click();
+  let d = dlg(page);
+  await d.getByLabel('Name').fill('Sushi bar');
+  await expect(d.getByRole('button', { name: 'By its name' })).toContainText('🍻');
+  await d.getByRole('button', { name: 'Symbol 🍕' }).click();
+  if (process.env.SHOTS && test.info().project.name !== 'iphone-webkit')
+    await page.screenshot({ path: `${process.env.SHOTS}/symbols-${test.info().project.name}.png` });
+  await d.getByRole('button', { name: 'Add tag' }).click();
+  await expect(row('Sushi bar')).toContainText('🍕');
+  const change = async (f: () => Promise<void>) => {
+    await row('Sushi bar').getByRole('button').click();
+    d = dlg(page);
+    await f();
+    await d.getByRole('button', { name: 'Save tag' }).click();
+    await expect(d).toBeHidden();
+  };
+  await change(() => d.getByLabel('Or any other').fill('🍣 and more'));
+  await expect(row('Sushi bar')).toContainText('🍣');
+  await change(() => d.getByRole('button', { name: 'None', exact: true }).click());
+  await expect(row('Sushi bar')).not.toContainText('🍣');
+  await change(() => d.getByRole('button', { name: 'By its name' }).click());
+  await expect(row('Sushi bar')).toContainText('🍻');
+});
+test('tax: what has the tag Tax is gathered by tax year', async ({ page }) => {
+  await start(page, 'INR');
+  await addAccount(page, 'Bank', '100000');
+  await open(page, 'tax');
+  await page.getByRole('button', { name: 'Make the tag Tax' }).click();
+  await expect(page.getByText('Nothing with the tag Tax in this year.')).toBeVisible();
+  await expect(page.getByLabel('The tax year begins on')).toHaveValue('04-01');
+  const add = async (type: string, amount: string, name: string, tags: string[]) => {
+    const d = await newTx(page, type);
+    await d.getByLabel('Amount', { exact: true }).fill(amount);
+    await d.getByLabel('Description').fill(name);
+    for (const t of tags) {
+      await d.getByLabel('Tags', { exact: true }).fill(t);
+      await d.getByLabel('Tags', { exact: true }).press('Enter');
+      await expect(d.getByRole('button', { name: `Remove ${t}`, exact: true })).toBeVisible();
+    }
+    await saveTx(page);
+  };
+  await add('Income', '5000', 'Bank interest', ['Tax']);
+  await add('Expense', '1200', 'Health cover', ['Health', 'Tax / Insurance']);
+  await add('Expense', '99', 'Lunch', ['Food']);
+  const main = page.locator('main');
+  await expect(main.locator('.hero')).toHaveText([/5,000/, /1,200/]);
+  await expect(main).toContainText('Tax / Insurance');
+  await expect(main).not.toContainText('Lunch');
+  if (process.env.SHOTS && test.info().project.name !== 'iphone-webkit')
+    await page.screenshot({ path: `${process.env.SHOTS}/tax-${test.info().project.name}.png` });
+  const f = await download(page, page.getByRole('button', { name: 'Export for a spreadsheet' })),
+    text = readFileSync(f.path, 'utf8');
+  expect(text).toContain('Health cover,Tax / Insurance,1200,1200,INR');
+  expect(text).not.toContain('Lunch');
+  await page.getByRole('button', { name: /Health cover/ }).click();
+  await expect(dlg(page).getByLabel('Description')).toHaveValue('Health cover');
+  await saveTx(page);
+  await page.getByLabel('The tax year begins on').selectOption('01-01');
+  await expect(main).toContainText(/1 Jan \d{4} to 31 Dec/);
+});
+test('activity: a whole group joins at once', async ({ page }) => {
+  await start(page);
+  await open(page, 'shared');
+  const make = async (what: string, name: string, who: string[]) => {
+    await page.getByRole('button', { name: `Add ${what}` }).click();
+    const d = dlg(page);
+    await d.getByLabel(`${what[0].toUpperCase()}${what.slice(1)} name`).fill(name);
+    for (const n of who) await person(page, n);
+    return d;
+  };
+  let d = await make('group', 'Flatmates', ['Ana', 'Bo']);
+  await d.getByRole('button', { name: 'Add group' }).click();
+  await open(page, 'shared');
+  d = await make('activity', 'Goa', ['Ana']);
+  const box = d.getByLabel('Add a person or a whole group');
+  await box.fill('flat');
+  await expect(d.getByRole('button', { name: 'Everyone in Flatmates' })).toContainText('Ana, Bo');
+  await d.getByRole('button', { name: 'Everyone in Flatmates' }).click();
+  for (const n of ['Ana', 'Bo']) await expect(d.getByRole('button', { name: `Remove ${n}` })).toHaveCount(1);
+  // Everyone is in already, so the group is not offered again.
+  await box.click();
+  await expect(d.getByRole('button', { name: 'Everyone in Flatmates' })).toHaveCount(0);
+  await person(page, 'Cy');
+  await d.getByRole('button', { name: 'Add activity' }).click();
+  await open(page, 'shared');
+  await expect(page.getByRole('button', { name: /^Goa/ })).toContainText('4 people');
+  await expect(page.getByRole('button', { name: /^Flatmates/ })).toContainText('3 people');
 });
 test('tag split: room for every box, follows the total, lines can go', async ({ page }) => {
   await start(page);

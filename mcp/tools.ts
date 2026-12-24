@@ -19,6 +19,7 @@ import {
   savingsOf,
   subtree,
   sumLines,
+  accountsOf,
   tagPath,
 } from '../src/lib/ledger';
 import { digits } from '../src/lib/money';
@@ -69,6 +70,12 @@ function row(t: Tx, d: Data) {
       tag_amounts: t.tagSplits.map(s => ({ tag: tagPath(d.tags, s.tagId), amount: m(s.amount) })),
     }),
     account: accountName(d, t.accountId),
+    ...(t.accountSplits && {
+      account_amounts: t.accountSplits.map(s => ({
+        account: accountName(d, s.accountId) ?? 'none',
+        amount: m(s.amount),
+      })),
+    }),
     ...(t.toAccountId && { to_account: accountName(d, t.toAccountId) }),
     ...(t.shared && {
       paid_by: Object.entries(t.shared.payers).map(([p, v]) => ({ who: person(d, p), amount: m(v) })),
@@ -139,7 +146,7 @@ export function search(d: Data, q: Search) {
       (!q.to || t.date <= q.to) &&
       (!q.type || t.type === q.type) &&
       (!tags || t.tags.some(id => tags.has(id))) &&
-      (!account || t.accountId === account || t.toAccountId === account) &&
+      (!account || accountsOf(t).includes(account)) &&
       (!who || (!!t.shared && (who in t.shared.payers || who in t.shared.shares))) &&
       (q.min === undefined || v >= q.min) &&
       (q.max === undefined || v <= q.max) &&

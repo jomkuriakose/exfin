@@ -15,17 +15,34 @@ export const inRange = (tx: Tx, r: Range) => tx.date >= r.from && tx.date <= r.t
 export const toBase = (n: number, cur: string, s: Settings) =>
   convert(n, cur, s.baseCurrency, s.baseCurrency, s.rates) ?? 0;
 
+/** What a transaction moves in or out of my own accounts, whichever they are. For a transfer: what leaves. */
+export function moved(tx: Tx): number {
+  if (tx.type === 'income' || tx.type === 'refund') return tx.amount;
+  if (tx.type === 'investment') return tx.action === 'buy' ? -tx.amount : tx.amount;
+  if (tx.type === 'shared') return -(tx.shared?.payers[ME] ?? 0) || 0;
+  if (tx.type === 'loan' || tx.type === 'settlement')
+    return (tx.shared?.shares[ME] ?? 0) - (tx.shared?.payers[ME] ?? 0);
+  return -tx.amount;
+}
+/** Every account a transaction touches, each once. */
+export const accountsOf = (tx: Pick<Tx, 'accountId' | 'accountSplits' | 'toAccountId'>): ID[] => [
+  ...new Set(
+    [tx.accountId, ...(tx.accountSplits ?? []).map(x => x.accountId), tx.toAccountId].filter((x): x is ID => !!x),
+  ),
+];
 /** How a transaction moves one account, in that account's currency. */
 export function accountDelta(tx: Tx, id: ID): number {
   let d = 0;
-  if (tx.accountId === id) {
-    if (tx.type === 'income' || tx.type === 'refund') d += tx.amount;
-    else if (tx.type === 'investment') d += tx.action === 'buy' ? -tx.amount : tx.amount;
-    else if (tx.type === 'shared') d -= tx.shared?.payers[ME] ?? 0;
-    else if (tx.type === 'loan' || tx.type === 'settlement')
-      d += (tx.shared?.shares[ME] ?? 0) - (tx.shared?.payers[ME] ?? 0);
-    else d -= tx.amount;
-  }
+  if (tx.accountSplits?.length && tx.type !== 'transfer') {
+    // By weight, so that the parts always add up to what moved.
+    const parts = distribute(
+      moved(tx),
+      tx.accountSplits.map(x => x.amount),
+    );
+    tx.accountSplits.forEach((x, i) => {
+      if (x.accountId === id) d += parts[i];
+    });
+  } else if (tx.accountId === id) d += moved(tx);
   if (tx.type === 'transfer' && tx.toAccountId === id) d += tx.toAmount ?? tx.amount;
   return d;
 }
@@ -178,9 +195,7 @@ export function balances(d: Data, asOf = today()): Record<ID, number> {
   const out: Record<ID, number> = Object.fromEntries(d.accounts.map(a => [a.id, a.openingBalance]));
   for (const tx of d.transactions)
     if (tx.date <= asOf) {
-      if (tx.accountId! in out) out[tx.accountId!] += accountDelta(tx, tx.accountId!);
-      if (tx.toAccountId && tx.toAccountId !== tx.accountId && tx.toAccountId in out)
-        out[tx.toAccountId] += accountDelta(tx, tx.toAccountId);
+      for (const id of accountsOf(tx)) if (id in out) out[id] += accountDelta(tx, id);
     }
   // Accounts with holdings are worth what the holdings are worth.
   const held: Record<ID, number> = {};

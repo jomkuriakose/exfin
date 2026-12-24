@@ -4,8 +4,8 @@
  */
 import { ensurePerson } from '../data/actions';
 import { useRef, useState } from 'react';
-import { ME, type ID, type SplitItem, type SplitMode } from '../lib/types';
-import { computeSplit, type SplitResult } from '../lib/split';
+import { ME, type Group, type ID, type SplitItem, type SplitMode } from '../lib/types';
+import { computeSplit, distribute, type SplitResult } from '../lib/split';
 import { fmt, rescale } from '../lib/money';
 import { Amount, fail, Icon, keepFocus, personName, Seg, useData } from './common';
 
@@ -16,9 +16,10 @@ export interface SplitState {
   mode: SplitMode;
   inputs: Record<ID, number>;
   items: SplitItem[];
-  /** One payer pays everything; several payers each have an amount. */
+  /** One payer pays everything. Of several, the first without an amount of their own pays what the others leave. */
   payers: ID[];
-  paid: Record<ID, number>;
+  /** The amounts that were typed. Undefined: the box was emptied a moment ago. */
+  paid: Record<ID, number | undefined>;
 }
 /** A split with only you in it. */
 export const newSplit = (): SplitState => ({
@@ -52,7 +53,7 @@ export const rescaleSplit = (s: SplitState, from: string, to: string): SplitStat
     Object.fromEntries(Object.entries(o).map(([k, v]) => [k, rescale(v, from, to)]));
   return {
     ...s,
-    paid: each(s.paid),
+    paid: Object.fromEntries(Object.entries(s.paid).map(([k, v]) => [k, rescale(v, from, to)])),
     inputs: s.mode === 'exact' || s.mode === 'adjust' ? each(s.inputs) : s.inputs,
     items: s.items.map(i => ({ ...i, amount: rescale(i.amount, from, to) })),
   };
@@ -69,23 +70,60 @@ export function resolvePayers(
   total: number,
 ): { payers: Record<ID, number>; error?: string; left: number } {
   if (s.payers.length === 1) return { payers: { [s.payers[0]]: total }, left: 0 };
-  const payers = Object.fromEntries(s.payers.map(p => [p, s.paid[p] ?? 0])),
+  const typed = s.payers.reduce((a, p) => a + (s.paid[p] ?? 0), 0),
+    rest = s.payers.find(p => !(p in s.paid)),
+    payers = Object.fromEntries(
+      s.payers.map(p => [p, p === rest ? Math.max(0, total - typed) : (s.paid[p] ?? 0)] as const),
+    ),
     left = total - Object.values(payers).reduce((a, b) => a + b, 0);
-  return { payers, left, error: left ? 'What each person paid must add up to the bill.' : undefined };
+  return {
+    payers,
+    left,
+    error: left
+      ? 'What each person paid must add up to the bill.'
+      : Object.values(payers).some(v => !v)
+        ? 'Enter what each person paid.'
+        : undefined,
+  };
 }
-/** Finds or adds a person by name. */
-export function PersonPicker({ exclude, onPick, label }: { exclude: ID[]; onPick: (id: ID) => void; label: string }) {
+/**
+ * Finds or adds a person by name. With `groups`, a group can be chosen too, for everyone in it at once.
+ */
+export function PersonPicker({
+  exclude,
+  onPick,
+  label,
+  groups = [],
+  onGroup,
+}: {
+  exclude: ID[];
+  onPick: (id: ID) => void;
+  label: string;
+  groups?: Group[];
+  onGroup?: (g: Group) => void;
+}) {
   const d = useData(),
     [q, setQ] = useState(''),
     [open, setOpen] = useState(false);
   const opts = [{ id: ME, name: 'You' }, ...d.people.filter(p => !p.archived)].filter(
     p => !exclude.includes(p.id) && p.name.toLowerCase().includes(q.trim().toLowerCase()),
   );
-  const exact = [...d.people.map(p => p.name), 'You', 'Me'].some(n => n.toLowerCase() === q.trim().toLowerCase());
+  // A group whose people are all there already has nothing to add.
+  const teams = groups.filter(
+    g => g.memberIds.some(p => !exclude.includes(p)) && g.name.toLowerCase().includes(q.trim().toLowerCase()),
+  );
+  const exact = [...d.people.map(p => p.name), ...groups.map(g => g.name), 'You', 'Me'].some(
+    n => n.toLowerCase() === q.trim().toLowerCase(),
+  );
   const now = useRef(onPick);
   now.current = onPick; // the latest, because adding a new person takes a moment
   const pick = (id: ID) => {
     now.current(id);
+    setQ('');
+    setOpen(false);
+  };
+  const pickTeam = (g: Group) => {
+    onGroup?.(g);
     setQ('');
     setOpen(false);
   };
@@ -111,7 +149,10 @@ export function PersonPicker({ exclude, onPick, label }: { exclude: ID[]; onPick
           if (e.key === 'Enter') {
             e.preventDefault();
             if (!q.trim()) return;
-            if (opts.length) pick(opts[0].id);
+            const named = teams.find(g => g.name.toLowerCase() === q.trim().toLowerCase());
+            if (named) pickTeam(named);
+            else if (opts.length) pick(opts[0].id);
+            else if (teams.length) pickTeam(teams[0]);
             else if (!exact) void create();
           }
           if (e.key === 'Escape' && open) {
@@ -121,11 +162,17 @@ export function PersonPicker({ exclude, onPick, label }: { exclude: ID[]; onPick
           }
         }}
       />
-      {open && (opts.length > 0 || (q.trim() && !exact)) && (
+      {open && (opts.length > 0 || teams.length > 0 || (q.trim() && !exact)) && (
         <div className="pop" onMouseDown={keepFocus}>
           {opts.map(o => (
             <button type="button" key={o.id} onClick={() => pick(o.id)}>
               {o.name}
+            </button>
+          ))}
+          {teams.map(g => (
+            <button type="button" key={g.id} onClick={() => pickTeam(g)}>
+              Everyone in {g.name}
+              <small>{g.memberIds.map(p => personName(d, p)).join(', ')}</small>
             </button>
           ))}
           {q.trim() && !exact && (
@@ -175,6 +222,7 @@ export function SplitEditor({
       items: s.items.map(i => ({ ...i, people: i.people.filter(x => x !== p) })),
     });
   };
+  const alsoPaid = (p: ID) => set({ ...s, payers: [...s.payers, p], paid: s.payers.length > 1 ? s.paid : {} });
   const input = (p: ID, v: number | undefined) => set({ ...s, inputs: { ...s.inputs, [p]: v ?? 0 } });
   const item = (i: number, o: Partial<SplitItem>) =>
     set({ ...s, items: s.items.map((x, k) => (k === i ? { ...x, ...o } : x)) });
@@ -220,8 +268,14 @@ export function SplitEditor({
               <Amount
                 aria-label={`${personName(d, p)} paid`}
                 cur={cur}
-                value={s.paid[p]}
-                onChange={v => set({ ...s, paid: { ...s.paid, [p]: v ?? 0 } })}
+                value={p in s.paid ? s.paid[p] : pay.payers[p] || undefined}
+                placeholder="0"
+                onChange={v => set({ ...s, paid: { ...s.paid, [p]: v } })}
+                onBlur={() => {
+                  if (!(p in s.paid) || s.paid[p] !== undefined) return;
+                  const { [p]: _, ...paid } = s.paid;
+                  set({ ...s, paid });
+                }}
               />
             ) : (
               <span className="num">{fmt(total, cur)}</span>
@@ -231,7 +285,10 @@ export function SplitEditor({
                 type="button"
                 className="icon"
                 aria-label={`Remove ${personName(d, p)} as payer`}
-                onClick={() => set({ ...s, payers: s.payers.filter(x => x !== p) })}
+                onClick={() => {
+                  const { [p]: _, ...paid } = s.paid;
+                  set({ ...s, payers: s.payers.filter(x => x !== p), paid });
+                }}
               >
                 <Icon n="x" size={16} />
               </button>
@@ -243,19 +300,13 @@ export function SplitEditor({
             .filter(p => !s.payers.includes(p))
             .map(p => (
               <span key={p} className="row tight">
-                <button type="button" className="chip" onClick={() => set({ ...s, payers: [p] })}>
+                <button type="button" className="chip" onClick={() => set({ ...s, payers: [p], paid: {} })}>
                   {personName(d, p)} paid
                 </button>
                 <button
                   type="button"
                   className="chip"
-                  onClick={() =>
-                    set({
-                      ...s,
-                      payers: [...s.payers, p],
-                      paid: s.payers.length === 1 ? { [s.payers[0]]: total } : s.paid,
-                    })
-                  }
+                  onClick={() => alsoPaid(p)}
                   aria-label={`${personName(d, p)} also paid`}
                 >
                   + also paid
@@ -263,6 +314,27 @@ export function SplitEditor({
               </span>
             ))}
         </div>
+        {s.payers.length > 1 && (
+          <div className="row wrap">
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                const parts = distribute(
+                  total,
+                  s.payers.map(() => 1),
+                );
+                set({ ...s, paid: Object.fromEntries(s.payers.map((p, i) => [p, parts[i]])) });
+              }}
+            >
+              Everyone paid the same
+            </button>
+          </div>
+        )}
+        <details className="also">
+          <summary>Someone outside the split paid</summary>
+          <PersonPicker exclude={[...s.payers, ...s.people]} label="Add who paid" onPick={alsoPaid} />
+        </details>
         {s.payers.length > 1 && pay.left !== 0 && (
           <small>
             {fmt(Math.abs(pay.left), cur)} {pay.left > 0 ? 'still to account for' : 'too much'}

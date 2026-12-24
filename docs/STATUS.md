@@ -11,7 +11,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | **Published at** | https://exfin.pages.dev, for phones and computers, also without internet |
 | **Features** | All 27 parts of the list of 22 December are built |
 | **Waiting for one step** | Receipts in file storage |
-| **Tests** | 251 unit tests and 433 browser tests, run on this computer and by GitHub after every push |
+| **Tests** | 259 unit tests and 453 browser tests, run on this computer and by GitHub after every push |
 | **Not tried yet** | Real phones, and a few things that need real accounts. See [Not tried for real](#not-tried-for-real) |
 | **Costs** | Nothing: Cloudflare's free plan, and Google sign-in |
 
@@ -29,6 +29,8 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | Home: net worth, this month, alerts, what comes next | Live |
 | Accounts of ten types, in any currency | Live |
 | Transactions of eight types, tags, one amount over several tags, search and filters | Live |
+| Symbols for tags: by their name, chosen, typed or none | Live |
+| One payment from several accounts | Live |
 | Transactions as a list or a calendar, with a heat map of nine things | Live |
 | Receipts: take a photo, crop, turn, make smaller; or a PDF | Live |
 | Rules that tag and clean up transactions | Live |
@@ -38,7 +40,9 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 
 | Feature | Status |
 |---|---|
-| Splitting in six ways, people, groups, settling up | Live |
+| Splitting in six ways, several payers with different amounts, people, groups, settling up | Live |
+| Your accounts stay hidden from friends, also when you use several | Live |
+| Adding a whole group to an activity | Live |
 | Activities, such as a trip, with dates and a budget; a copy as PDF or web page for people without ExFin | Live |
 | Sharing with a friend's own ExFin: both can edit, earlier versions, bringing back | Live, partly tried: two real people have not used it yet |
 
@@ -51,6 +55,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | Forecast and Insights | Live |
 | Investments, Retirement, FIRE | Live. Prices are typed in |
 | GST: rate, numbers, totals and CSV. It files nothing | Live |
+| Tax: everything with the tag Tax, by tax year, with a file for a spreadsheet | Live. It gathers the figures and works out no tax |
 
 ### Notifications
 
@@ -87,6 +92,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | Questions from an AI app (MCP), on your own computer | Built. Not tried inside a real AI app |
 | Hosting without Cloudflare, also with Docker | Built. The server is tested; Docker itself was not run |
 | A public page that shows ExFin to others, in its own repository (`exfin-site`) | Live at https://exfinapp.pages.dev |
+| Link to the code on GitHub, on the About page | Live. It opens for others once the repository is public; nothing has to change in ExFin then |
 | Buy Me a Coffee link | Live on the About page since 23 December |
 
 ## Offline and online
@@ -116,6 +122,7 @@ These work in tests, with stand-ins or simulators:
 
 **2. Before inviting many people**
 
+- Making the repository public, so that the link on the About page opens for everyone
 - A security check by someone from outside
 - A lawyer's look at the privacy page (India's DPDP Act, GDPR)
 - An own web address, which costs money. Google asks for one before everybody may sign in

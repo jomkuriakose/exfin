@@ -33,5 +33,6 @@ export { Rules } from './pages/rules';
 export { SecurityPage } from './pages/security';
 export { SettingsPage } from './pages/settings';
 export { SharedPage } from './pages/shared';
+export { TaxPage } from './pages/tax';
 export { Tags } from './pages/tags';
 export { Transactions } from './pages/transactions';

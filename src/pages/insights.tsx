@@ -5,11 +5,12 @@
 import { useMemo, useState } from 'react';
 import { type ID, type Period } from '../lib/types';
 import { fmt } from '../lib/money';
+import { tagIcon } from '../lib/tagicons';
 import { balances, inRange, sumLines, tagPath, toBase } from '../lib/ledger';
 import { breakdown, comparable, cumulative, monthlyTrend, movers, worthHistory } from '../lib/planning';
 import { regularPayments, safety, topPlaces } from '../lib/reports';
 import { addDays, daysBetween, fmtDate, freqLabel, parse, periodLabel, periodRange, today } from '../lib/dates';
-import { Card, Empty, go, Page, Seg, useData, useRoute, Stepper } from '../ui/common';
+import { Card, Empty, go, Page, Seg, TagMark, useData, useRoute, Stepper } from '../ui/common';
 import { Bars, ColumnChart, LineChart } from '../ui/charts';
 import { ACCOUNT_TYPES, monthName } from '../ui/TxList';
 
@@ -149,6 +150,7 @@ export function Insights() {
               rows={v.slices.map(x => ({
                 key: x.tagId ?? '',
                 name: x.tagId === parent && parent ? `${name(parent)} (no sub-tag)` : name(x.tagId),
+                mark: tagIcon(d.tags, x.tagId),
                 value: x.amount,
                 pick: true,
                 note: v.total > 0 ? `${Math.round((x.amount / v.total) * 100)}%` : undefined,
@@ -165,6 +167,7 @@ export function Insights() {
                 <li key={m.tagId ?? ''}>
                   <div>
                     <span>
+                      <TagMark id={m.tagId} />
                       {name(m.tagId)}
                       <small>
                         {fmt(m.before, cur)} to {fmt(m.now, cur)}

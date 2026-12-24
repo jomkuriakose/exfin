@@ -7,7 +7,7 @@ There are two sets:
 | Set | Folder | Tests | Time | What it does |
 |---|---|---|---|---|
 | **Unit tests** | `tests/` | 248 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
-| **Browser tests** | `e2e/` | 433, plus 11 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
+| **Browser tests** | `e2e/` | 453, plus 11 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
 
 ## Run them
 
@@ -129,12 +129,12 @@ Helpers: `helpers.ts` (common steps such as adding an account), `local.mjs` (the
 
 ## Latest results
 
-Last full run: 23 December 2026, on version 1.1.0 with everything in the [change log](../CHANGELOG.md).
+Last full run: 24 December 2026, on version 1.1.0 with everything in the [change log](../CHANGELOG.md).
 
 | Where | Passed | Skipped | Failed |
 |---|---|---|---|
-| Unit tests | 248 | 0 | 0 |
-| Chrome at desktop, Android and iPhone size, and Safari's engine | 433 | 11 | 0 |
+| Unit tests | 259 | 0 | 0 |
+| Chrome at desktop, Android and iPhone size, and Safari's engine | 453 | 11 | 0 |
 | Android 16 emulator, real Chrome 134 | 65 | 9 | 0 |
 | iPhone 17 simulator (iOS 27.3), real Safari | 70 | 5 | 0 |
 
@@ -145,6 +145,8 @@ An earlier iPhone run found a fault: Back sometimes went one page too far after 
 **One failure without an explanation:** in the full run before the latest one, the test "when Google ends the access, ExFin says so and connects again" (`android`) did not see its message within 6 seconds. It then passed 92 times in repeats and in the next full run, with the message after 3 to 4 seconds each time that was measured. If it fails again, look at the automatic backup check in `src/App.tsx`.
 
 **On GitHub** on 23 December, two tests passed only on the second try. One was a receipt that got lost when saving quickly, a real fault that is fixed now. The other, "app lock: wrong passphrase, right one, forgotten one" (`desktop`), waited more than 6 seconds for the lock to open. It then passed 36 times out of 36 on this computer; the cause was not found, and GitHub's slower machines are only a guess.
+
+**On 24 December** the test "a window that is only left open asks for news less often" failed for `android` and `iphone-webkit` in the full run. The fault was in the test: it went on after 60 ms, whether the server had answered or not. It now waits for the answer, and passed 48 times out of 48. ExFin itself did not change.
 
 **Another one:** in a trial of the automatic run, "login: two devices stay in step" (`iphone-webkit`) stood still for 8 seconds after pressing Continue on the stand-in for Google. It passed on the second try, and then 24 times out of 24. The cause was not found: it could be the stand-in, the server's answer or the browser engine.
 

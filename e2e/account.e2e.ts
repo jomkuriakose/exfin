@@ -112,16 +112,29 @@ test('login: a window that is only left open asks for news less often', async ({
   await page.clock.install();
   await page.reload();
   await expect(page.getByText(/^Up to date/)).toBeVisible();
-  let asked = 0;
-  page.on('request', r => void (r.url().endsWith('/api/sync') && asked++));
+  let asked = 0,
+    open = 0;
+  const sync = (r: { url(): string }) => r.url().endsWith('/api/sync');
+  page.on('request', r => {
+    if (sync(r)) (asked++, open++);
+  });
+  for (const e of ['requestfinished', 'requestfailed'] as const)
+    page.on(e as 'requestfinished', r => void (sync(r) && open--));
+  // The answer comes in real time. ExFin does not ask again before it has the last one.
+  const answered = async () => {
+    await page.waitForTimeout(100);
+    await expect.poll(() => open).toBeLessThanOrEqual(0);
+    await page.waitForTimeout(50);
+  };
   const pass = async (minutes: number) => {
     asked = 0;
     for (let i = 0; i < minutes; i++) {
       await page.clock.runFor(60_000);
-      await page.waitForTimeout(60); // the answer comes in real time
+      await answered();
     }
     return asked;
   };
+  await answered();
   await page.mouse.click(600, 5);
   expect(await pass(2)).toBe(2); // in use
   await pass(10);

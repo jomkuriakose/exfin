@@ -1269,6 +1269,53 @@ dialog.sheet form .actions {
   padding: 0;
   justify-content: center;
 }
+.also summary {
+  color: var(--accent);
+  font-weight: 600;
+  min-height: 34px;
+  align-content: center;
+  cursor: pointer;
+}
+/* A group in the list of people, with who is in it below its name. */
+.pop button small {
+  flex: 1;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.symbols {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 12px 14px 14px;
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  min-width: 0;
+}
+.symbols legend {
+  font-weight: 600;
+  padding: 0 6px;
+}
+.symbol-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: 4px;
+  max-height: 212px;
+  overflow: auto;
+}
+.symbol-grid button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  justify-content: center;
+  font-size: 1.3rem;
+  border-color: transparent;
+}
+.symbol-grid button[aria-pressed='true'] {
+  background: var(--accent-wash);
+  border-color: var(--accent);
+}
 .split {
   border: 1px solid var(--line);
   border-radius: var(--r);

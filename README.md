@@ -72,7 +72,7 @@ File names are inside `src/`.
 
 **Transactions** (`pages/transactions.tsx`, `ui/TxForm.tsx`)
 - Eight types: expense, income, refund, transfer, investment (buy, sell, dividend), shared bill, loan and settlement.
-- Tags, a split of one amount over several tags, a note, a link, a receipt, and a status: cleared, pending or reconciled.
+- Tags, a split of one amount over several tags or several accounts (`accountSplits`), a note, a link, a receipt, and a status: cleared, pending or reconciled.
 - Receipts: take a photo or choose one, or a PDF. Crop and turn a photo before it is saved. ExFin makes it smaller (at most 2,000 pixels; WebP, or JPEG in Safari, which can't make WebP) and leaves out what the camera adds, such as the place and time. A receipt can be shown inside the form.
 - Transfers between currencies suggest the amount that arrives, from your exchange rate.
 - Tags are suggested from your rules, or from the last transaction with the same description.
@@ -81,6 +81,7 @@ File names are inside `src/`.
 - **List or calendar.** The calendar (`ui/HeatCalendar.tsx`, `lib/heat.ts`) shows a month or a year, with each day coloured by spending, income, income less spending, number of transactions, biggest expense, your part of shared bills, what you paid for friends, repeating payments or money invested. Pressing a day lists its transactions; + adds one for that day. Search and filters apply.
 
 **Tags** (`pages/tags.tsx`)
+- Each has a symbol: one that fits its name, one you choose from a list or type, or none (`lib/tagicons.ts`). Friends never see it.
 - Nested, such as Food / Groceries. Deleting one moves its sub-tags up and removes it from transactions and rules, along with its budgets.
 
 **Rules** (`pages/rules.tsx`, `lib/rules.ts`)
@@ -92,10 +93,13 @@ File names are inside `src/`.
 
 **Splitting** (`ui/SplitEditor.tsx`, `lib/split.ts`)
 - Six ways: equally, by amount, percent, shares, adjustment, or item by item. With items, tax and tip are spread in proportion.
-- Several people can pay one bill. Shared bills can repeat, such as rent.
+- Several people can pay one bill, each a different amount, also someone who has no part in it. What people paid and what they owe are independent.
+- Your own payment can come from several accounts. Friends see how much you paid, never from which account or that there were several.
+- Shared bills can repeat, such as rent.
 
 **People and groups** (`pages/shared.tsx`)
 - Friends don't need an account. Add a name, and ExFin tracks who owes what, in each currency.
+- A new group or activity can take in everyone from another group at once. Later changes to that group don't follow.
 - Groups show each person's balance and the suggested payments that settle everyone.
 - **Settle up** fills in the payment for you. Send a reminder or a summary as text.
 
@@ -127,6 +131,7 @@ File names are inside `src/`.
 | **Retirement** | Projects savings year by year in today's money, with tax, return, inflation and one-off costs. Says if the money runs out | `pages/retirement.tsx` |
 | **FIRE** | What to save each month to stop working at a chosen age, from your pay. Plays the plan through 1,000 possible futures with good and bad years; counts inflation, raises, costs, tax, pension, big expenses and an emergency fund. An example of how to spread the savings, now and later | `pages/fire.tsx`, `lib/fire.ts` |
 | **GST** | Off until turned on in Settings. Rate, invoice and GST number on incomes, expenses and refunds; totals for a month, quarter or April to March; CSV. Records only: it files nothing | `pages/gst.tsx`, `lib/gst.ts` |
+| **Tax** | Gathers everything with the tag Tax (or Taxes, or Income tax) and the tags inside it, by tax year: income, payments and investments, with totals by tag, and CSV. The year begins when it usually does for your main currency, or on a day you choose. It works out no tax | `pages/tax.tsx`, `lib/tax.ts` |
 
 The other calculations are in `lib/planning.ts`. None of this is financial or tax advice, and the pages say so.
 
@@ -253,7 +258,8 @@ src/
     sharing.ts        Which part of a bill is shared, with whom, and how two changes are merged
     planning.ts       Budgets, forecast, insights, retirement, alerts
     money.ts dates.ts Currencies, amounts, calendar periods
-    reports.ts fire.ts invest.ts gst.ts   The figures behind Insights, FIRE, Investments and GST
+    reports.ts fire.ts invest.ts gst.ts tax.ts   The figures behind Insights, FIRE, Investments, GST and Tax
+    tagicons.ts       Symbols of tags
     features.ts       What the basic view leaves out
     trip.ts pdf.ts    An activity as a report and web page; writing a PDF file
     colours.ts wada.ts   The sets of colours with a name; the whole book
@@ -311,7 +317,7 @@ If opening takes more than 5 seconds, ExFin shows **Still opening** and asks you
 | `accounts` | Name, type, currency, starting balance, limits |
 | `transactions` | Type, date, amount, currency, accounts, tags, status, note, link, receipt, and for shared bills who paid and who owes |
 | `people`, `groups` | Friends and the groups they are in |
-| `tags`, `budgets`, `rules` | Tag tree, limits and targets, conditions and actions |
+| `tags`, `budgets`, `rules` | Tag tree and symbols, limits and targets, conditions and actions |
 | `recurring` | A transaction to copy, how often, and how far it has been added |
 | `holdings` | Investment account, symbol, quantity, price, cost |
 | `attachments` | Receipt name and type. The file is stored apart |
@@ -440,11 +446,11 @@ This cannot erase the lost device. What is on it is protected only by app lock a
 
 | Friends see | Only you see |
 |---|---|
-| Type, date, description, amount, currency, who paid, who owes, how it was split | Your account, tags, status, note, link and receipt |
+| Type, date, description, amount, currency, who paid, who owes, how it was split | Your accounts and how you split the money over them, tags and their symbols, status, note, link and receipt |
 | The group's name and members | Everything that is not a shared bill |
 
 - **Both change a bill at once:** changes to different parts are both kept. If both changed the money, the one saved first stands, and the other person sees it on Home with a **Use mine** button.
-- **A friend adds a bill you paid:** Home asks which account it was.
+- **A friend adds a bill you paid:** Home asks which account it was. It also asks when a friend changes what you paid and you had used several accounts; until you answer, the new amount is spread over them as before.
 - **A friend changes a bill you had reconciled:** Home tells you.
 - **Mistakes:** open a bill to see who changed it last and restore any of its last 10 versions. **Shared > Deleted shared bills** brings one back for 30 days.
 - **People without ExFin** can still be in a shared group, by name.
@@ -597,9 +603,9 @@ Open http://localhost:5199. To try the real build, including offline use, run `n
 npm run check
 ```
 
-This runs formatting, type checks and the 251 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
+This runs formatting, type checks and the 259 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
 
-On 23 December 2026 all 251 unit tests and 433 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 24 December 2026 all 259 unit tests and 453 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 

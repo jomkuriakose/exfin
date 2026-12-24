@@ -9,6 +9,19 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 **Changed** (built, but switched off on the published site until R2 file storage is turned on; receipts stay encrypted in the database until then)
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
+## 24 December 2026: tax, symbols, and several accounts
+
+**Added**
+- Tags have symbols, such as 🛒 for Groceries. ExFin picks one that fits the name. On the Tags page you can choose another, type any emoji, or have none.
+- One payment can come from several accounts, such as part cash and part card. This works for expenses, income, refunds, loans, settling up, and what you paid of a shared bill. Friends see how much you paid, never from which accounts.
+- A Tax page. Give a transaction the tag Tax, or a tag inside it such as Tax / Insurance, and it is gathered there by tax year, with totals and a file for a spreadsheet. It works out no tax.
+- When you add an activity or a group, you can add everyone from another group at once.
+- Someone who has no part in a bill can have paid it.
+- The About page links to ExFin's code on GitHub. The link opens for others once the code is public.
+
+**Changed**
+- When several people paid a bill, you type what one of them paid and ExFin fills in the rest. One button says that everyone paid the same.
+
 ## 24 December 2026: a public page
 
 **Added**

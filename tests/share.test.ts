@@ -84,12 +84,27 @@ it('earlier and new bills appear for the friend, from their side', async () => {
   await ann.app.store.put('people', { id: 'b', name: 'Bob' });
   await put(
     ann,
-    bill('old', { me: 100 }, { me: 40, b: 60 }, { accountId: 'chk', tags: ['food'], memo: 'secret memo' }),
+    bill(
+      'old',
+      { me: 100 },
+      { me: 40, b: 60 },
+      {
+        accountId: 'chk',
+        accountSplits: [
+          { accountId: 'chk', amount: 70 },
+          { accountId: 'sav', amount: 30 },
+        ],
+        tags: ['food'],
+        memo: 'secret memo',
+      },
+    ),
   );
   await befriend(ann, bob, 'b', 'bob@example.com', 'Ann', 'Bobby');
   expect(get(bob, 'old')).toMatchObject({ amount: 100, tags: [], description: 'old', status: 'cleared' });
   expect(get(bob, 'old').accountId).toBeUndefined();
   expect(get(bob, 'old').memo).toBeUndefined();
+  // Not even that there were two accounts, in the bill or in what came from the server.
+  expect(JSON.stringify([get(bob, 'old'), bob.app.shared.mirrorOf(get(bob, 'old'))])).not.toMatch(/account|chk|sav/i);
   expect([bal(ann, 'Bob'), bal(bob, 'Ann')]).toEqual([60, -60]);
   expect(ann.data.people[0]).toMatchObject({ name: 'Bob', goesBy: 'Bobby' }); // my own name for him stays
   await put(bob, bill('new', { me: 30 }, { [who(bob, 'Ann')]: 30 }));
@@ -106,6 +121,7 @@ it('earlier and new bills appear for the friend, from their side', async () => {
   );
   await settle(bob, ann);
   expect(get(ann, 'old')).toMatchObject({ amount: 200, accountId: 'chk', tags: ['food'], memo: 'secret memo' });
+  expect(get(ann, 'old').check).toBe('account'); // she paid 200 now, and only she knows from where
   expect(get(bob, 'old').tags).toEqual(['fun']);
   expect(bal(ann, 'Bob')).toBe(-bal(bob, 'Ann'));
   const m = ann.app.shared.mirrorOf(get(ann, 'old'))!;

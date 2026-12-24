@@ -62,6 +62,8 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
         points: [
           'Type an amount and a description. The other boxes are optional.',
           'Tags say what the money was for, such as Food. Tags can be inside each other, such as Food / Groceries.',
+          'Each tag has a symbol that fits its name. To change it, open the tag on **Tags**.',
+          '**Split across several accounts** is for one payment from two places, such as part cash and part card.',
           '**Split across several tags** divides one amount, for example a shop with both food and medicine.',
           'A transfer between your own accounts is neither spending nor income.',
           '**Add several** enters many at once. **Filters** and the search box find old ones.',
@@ -128,7 +130,9 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
         title: 'Split a bill',
         points: [
           'Press **Split a bill** on **Shared**. Friends don’t need ExFin: add a name.',
-          'Split equally, by amount, percent, shares, adjustment, or item by item. Several people can have paid.',
+          'Split equally, by amount, percent, shares, adjustment, or item by item.',
+          'Several people can have paid, each a different amount: press **+ also paid** beside a name. Someone with no part in the bill can have paid too.',
+          'Did you pay from two accounts? **Split across several accounts** keeps them apart. Friends see how much you paid, never from which account.',
           '**Settle up** records that someone paid you back. ExFin does not move any money.',
           '**Send reminder** and **Share summary** write a message for you to send.',
         ],
@@ -140,6 +144,7 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
         points: [
           'Use **Add group** for people you often share with, such as flatmates.',
           'Use **Add activity** for something you do together: a trip, a birthday, a course. It can have dates and a budget for all of you, and shows what each day cost.',
+          'Type the name of a group under **Members** to add everyone in it at once.',
           'For people without ExFin, send a copy: **As PDF** or **As web page**. The copy is not encrypted, and has none of your accounts, tags, notes or receipts.',
         ],
         to: ['shared', 'Shared'],
@@ -222,6 +227,17 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
           'The GST page adds it up for a month, quarter or financial year. **Export for a spreadsheet** makes a file for your accountant. ExFin files nothing.',
         ],
         to: ['settings', 'Settings'],
+      },
+      {
+        id: 'tax',
+        title: 'Collect what you need for your tax return',
+        points: [
+          'Give a transaction the tag Tax. It can keep its usual tag too.',
+          'Tags inside it, such as Tax / Insurance, get totals of their own.',
+          'The **Tax** page shows income, payments and investments of each tax year. Choose under **The tax year begins on** when yours starts.',
+          '**Export for a spreadsheet** makes a file for your accountant. ExFin works out no tax and files nothing.',
+        ],
+        to: ['tax', 'Tax'],
       },
     ],
   },

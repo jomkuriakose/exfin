@@ -26,6 +26,7 @@ import {
   Page,
   Seg,
   Sheet,
+  TagMark,
   TagPicker,
   toast,
   useData,
@@ -78,7 +79,10 @@ export function Budgets() {
             return (
               <button key={b.id} className="budget" onClick={() => setForm(b)}>
                 <span className="row">
-                  <b className="grow">{name}</b>
+                  <b className="grow">
+                    <TagMark id={b.tagId} />
+                    {name}
+                  </b>
                   <span>
                     {goal
                       ? st.left <= 0 && way

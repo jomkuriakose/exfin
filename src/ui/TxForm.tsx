@@ -74,20 +74,24 @@ const splitOf = (s: Shared): SplitState => ({
   mode: s.mode,
   inputs: s.inputs ?? s.shares,
   items: s.items ?? [],
-  payers: Object.keys(s.payers),
+  payers: Object.keys(s.payers).filter(p => s.payers[p] > 0 || Object.keys(s.payers).length === 1),
   paid: s.payers,
 });
 
-/** One line of an amount divided over tags. `typed`: its amount was entered, not filled in by ExFin. */
-type TagLine = { tagId: ID; amount?: number; typed?: boolean };
-/** The first line without an amount of its own gets what the others leave over. */
-const fillRest = (lines: TagLine[], total: number) => {
+/** One line of a divided amount. `typed`: its amount was entered, not filled in by ExFin. */
+type Part = { amount?: number; typed?: boolean };
+type TagLine = Part & { tagId: ID };
+/** A part of the money from one account. Empty: an account outside ExFin. */
+type AccountLine = Part & { accountId: ID };
+/** The amounts of the lines. The first without an amount of its own gets what the others leave over. */
+const amounts = (lines: Part[], total: number) => {
   const rest = lines.findIndex(t => !t.typed),
     used = lines.reduce((a, t) => a + (t.typed ? (t.amount ?? 0) : 0), 0);
-  return lines.map(({ tagId, amount, typed }, i) => ({
-    tagId,
-    amount: typed ? (amount ?? 0) : i === rest ? Math.max(0, total - used) : 0,
-  }));
+  return lines.map(({ amount, typed }, i) => (typed ? (amount ?? 0) : i === rest ? Math.max(0, total - used) : 0));
+};
+const fillRest = (lines: TagLine[], total: number) => {
+  const a = amounts(lines, total);
+  return lines.map(({ tagId }, i) => ({ tagId, amount: a[i] }));
 };
 
 /** The form for one transaction, or for a repeating one. */
@@ -111,6 +115,9 @@ export function TxForm({
     src
       ? src.accountId
       : (preset.accountId ?? (preset.currency ? live.find(a => a.currency === preset.currency)?.id : live[0]?.id)),
+  );
+  const [fromLines, setFromLines] = useState<AccountLine[] | undefined>(
+    src?.accountSplits?.map(x => ({ ...x, typed: true })),
   );
   const [toAccountId, setTo] = useState<ID | undefined>(src?.toAccountId ?? live.find(a => a.id !== accountId)?.id);
   const [toAmount, setToAmount] = useState<number | undefined>(src?.toAmount);
@@ -172,6 +179,7 @@ export function TxForm({
     setAmount(v => rescale(v, a, b));
     setSplit(s => rescaleSplit(s, a, b));
     setTagLines(t => t?.map(x => ({ ...x, amount: rescale(x.amount, a, b) })));
+    setFromLines(t => t?.map(x => ({ ...x, amount: rescale(x.amount, a, b) })));
   });
   useCurrencyChange(toAccount?.currency ?? cur, (a, b) => setToAmount(v => rescale(v, a, b)));
   const tagged = type !== 'transfer' && !iou;
@@ -182,6 +190,17 @@ export function TxForm({
   const stopSplit = (l: TagLine[]) => {
     setTags([...new Set(l.map(t => t.tagId))].filter(Boolean));
     setTagLines(undefined);
+  };
+  /** What goes through my own accounts: of a shared bill, only what I paid myself. */
+  const mine = type === 'shared' ? (resolvePayers(split, total).payers[ME] ?? 0) : total,
+    canSplit = usesAccount && type !== 'transfer' && type !== 'investment',
+    lines = canSplit ? fromLines : undefined,
+    parts = lines && amounts(lines, mine),
+    chosen = lines?.map(x => x.accountId).filter(Boolean) ?? [];
+  const changeLines = (l: AccountLine[]) => {
+    const first = l.find(x => x.accountId)?.accountId;
+    setAccount(first);
+    setFromLines(l.length > 1 ? l : undefined);
   };
   const splitLeft = tagSplits ? total - tagSplits.reduce((a, t) => a + t.amount, 0) : 0;
 
@@ -197,6 +216,17 @@ export function TxForm({
             ? 'Choose two different accounts.'
             : cross && !(toAmount ?? suggested)
               ? `Enter how much arrived in ${toAccount.currency}.`
+              : '',
+    accounts: !parts
+      ? ''
+      : parts.reduce((a, v) => a + v, 0) !== mine
+        ? 'The amounts must add up to what you paid or got.'
+        : !chosen.length
+          ? 'Choose an account.'
+          : new Set(chosen).size < chosen.length
+            ? 'Choose a different account for each line.'
+            : parts.some(v => !v)
+              ? 'Enter an amount for each account.'
               : '',
     split:
       type === 'shared'
@@ -277,6 +307,7 @@ export function TxForm({
           amount: total,
           currency: cur,
           accountId: account?.id,
+          accountSplits: lines?.map((x, i) => ({ accountId: x.accountId, amount: parts![i] })),
           description: description.trim(),
           status,
           shared,
@@ -421,7 +452,8 @@ export function TxForm({
               </Field>
             </>
           ) : (
-            usesAccount && (
+            usesAccount &&
+            !lines && (
               <Field
                 label={
                   type === 'income' ||
@@ -461,6 +493,29 @@ export function TxForm({
             </Field>
           )}
         </div>
+        {lines && (
+          <AccountLines
+            lines={lines}
+            parts={parts!}
+            total={mine}
+            cur={cur}
+            error={e('accounts')}
+            filter={sameMoney ?? (id => !account || d.accounts.find(a => a.id === id)?.currency === cur)}
+            onChange={changeLines}
+          />
+        )}
+        {canSplit && !lines && account && live.filter(a => a.currency === cur).length > 1 && (
+          <button
+            type="button"
+            className="link"
+            onClick={() => setFromLines([{ accountId: account.id }, { accountId: '' }])}
+          >
+            Split across several accounts
+          </button>
+        )}
+        {(type === 'shared' || iou) && usesAccount && (
+          <small>Only you can see which accounts you used. The others see how much you paid, not from where.</small>
+        )}
         {type === 'shared' && <SplitEditor s={split} set={setSplit} total={total} cur={cur} showErrors={tried} />}
         {type === 'shared' && tried && errors.split === 'Add someone to split with.' && (
           <small className="err" role="alert">
@@ -635,6 +690,74 @@ export function TxForm({
         </div>
       </form>
     </Sheet>
+  );
+}
+/** The part of the form where the money comes from, or goes to, several accounts. */
+function AccountLines({
+  lines,
+  parts,
+  total,
+  cur,
+  error,
+  filter,
+  onChange,
+}: {
+  lines: AccountLine[];
+  parts: number[];
+  total: number;
+  cur: string;
+  error?: string;
+  filter: (id: ID) => boolean;
+  onChange: (l: AccountLine[]) => void;
+}) {
+  const left = total - parts.reduce((a, b) => a + b, 0),
+    rest = lines.findIndex(x => !x.typed),
+    set = (i: number, c: Partial<AccountLine>) => onChange(lines.map((x, k) => (k === i ? { ...x, ...c } : x)));
+  return (
+    <div className="field">
+      <span>Split across accounts</span>
+      {lines.map((x, i) => (
+        <div className="tagline" key={i}>
+          <AccountSelect
+            label={`Account ${i + 1}`}
+            value={x.accountId || undefined}
+            none="No account"
+            filter={filter}
+            onChange={v => set(i, { accountId: v ?? '' })}
+          />
+          <Amount
+            aria-label={`Account ${i + 1} amount`}
+            cur={cur}
+            value={x.typed ? x.amount : i === rest ? parts[i] : undefined}
+            placeholder="0"
+            onChange={v => set(i, { amount: v, typed: true })}
+            onBlur={() => x.typed && x.amount === undefined && set(i, { typed: false })}
+          />
+          <button
+            type="button"
+            className="icon"
+            aria-label={`Remove account ${i + 1}`}
+            onClick={() => onChange(lines.filter((_, k) => k !== i))}
+          >
+            <Icon n="x" size={16} />
+          </button>
+        </div>
+      ))}
+      <div className="row wrap">
+        <button type="button" onClick={() => onChange([...lines, { accountId: '' }])}>
+          Add account
+        </button>
+        <button type="button" onClick={() => onChange([lines.find(x => x.accountId) ?? lines[0]])}>
+          Use one account
+        </button>
+        {left !== 0 && <small>{left > 0 ? `${fmt(left, cur)} left` : `${fmt(-left, cur)} too much`}</small>}
+      </div>
+      {error && (
+        <small className="err" role="alert">
+          {error}
+        </small>
+      )}
+    </div>
   );
 }
 /** The GST in the amount, and what a return asks for besides. */

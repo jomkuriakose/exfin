@@ -6,10 +6,11 @@ import { useMemo } from 'react';
 import type { TxType } from '../lib/types';
 import { showsAll } from '../lib/features';
 import { fmt } from '../lib/money';
+import { tagIcon } from '../lib/tagicons';
 import { balances, inRange, missingRates, netWorth, personBalances, sumLines, tagPath, toBase } from '../lib/ledger';
 import { alerts, breakdown, budgetName, budgetStatus, isTarget, nextDate, worthHistory } from '../lib/planning';
 import { addDays, fmtDate, periodRange, today } from '../lib/dates';
-import { Card, Empty, go, Icon, Money, Page, useData } from '../ui/common';
+import { Card, Empty, go, Icon, Money, Page, TagMark, useData } from '../ui/common';
 import { Bars, LineChart, Meter } from '../ui/charts';
 import { TYPE_LABEL } from '../ui/TxForm';
 import { useAct } from '../ui/act';
@@ -194,6 +195,7 @@ export function Home() {
                 .map(x => ({
                   key: x.tagId ?? '',
                   name: x.tagId ? tagPath(d.tags, x.tagId) : 'Untagged',
+                  mark: tagIcon(d.tags, x.tagId),
                   value: x.amount,
                 }))}
             />
@@ -221,7 +223,10 @@ export function Home() {
                 return (
                   <div key={b.id} className="budget-mini">
                     <div className="row">
-                      <span className="grow">{name}</span>
+                      <span className="grow">
+                        <TagMark id={b.tagId} />
+                        {name}
+                      </span>
                       <small>
                         {goal
                           ? st.left <= 0

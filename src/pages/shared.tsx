@@ -11,6 +11,7 @@ import { tripDates, tripPage, tripReport, tripSpent } from '../lib/trip';
 import { Bars, ColumnChart, Meter } from '../ui/charts';
 import { tripPdf } from '../ui/tripPdf';
 import { fmt } from '../lib/money';
+import { tagIcon } from '../lib/tagicons';
 import { groupNets, personBalances, personDebts, tagPath, type Debt } from '../lib/ledger';
 import { simplify } from '../lib/split';
 import {
@@ -386,6 +387,7 @@ function TripCard({ g }: { g: Group }) {
             rows={mine.slice(0, 6).map(x => ({
               key: x.tagId ?? '',
               name: x.tagId ? tagPath(d.tags, x.tagId) : 'Untagged',
+              mark: tagIcon(d.tags, x.tagId),
               value: x.amount,
             }))}
           />
@@ -631,7 +633,13 @@ function GroupForm({ g, trip, onClose }: { g?: Group; trip?: boolean; onClose: (
               </button>
             ))}
           </div>
-          <PersonPicker exclude={[ME, ...ids]} label="Add a person" onPick={i => setIds([...ids, i])} />
+          <PersonPicker
+            exclude={[ME, ...ids]}
+            label={d.groups.some(x => !x.archived && x.id !== g?.id) ? 'Add a person or a whole group' : 'Add a person'}
+            onPick={i => setIds([...ids, i])}
+            groups={d.groups.filter(x => !x.archived && x.id !== g?.id)}
+            onGroup={x => setIds([...new Set([...ids, ...x.memberIds])])}
+          />
         </div>
         {ids.some(i => !g?.memberIds.includes(i) && d.people.find(p => p.id === i)?.link) && (
           <p className="note">People who share with you will see every bill in this group, earlier ones too.</p>

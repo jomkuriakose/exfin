@@ -128,7 +128,9 @@ export function ImportPage() {
       t.description,
       amt(t.amount, t.currency),
       t.currency,
-      d.accounts.find(a => a.id === t.accountId)?.name,
+      t.accountSplits
+        ?.map(x => `${d.accounts.find(a => a.id === x.accountId)?.name ?? 'No account'} ${amt(x.amount, t.currency)}`)
+        .join('; ') ?? d.accounts.find(a => a.id === t.accountId)?.name,
       d.accounts.find(a => a.id === t.toAccountId)?.name,
       (t.tagSplits?.map(x => x.tagId) ?? t.tags).map(x => tagPath(d.tags, x)).join('; '),
       t.status,

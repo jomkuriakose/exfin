@@ -56,6 +56,7 @@ const bill = (t: unknown): boolean =>
   str(t.description) &&
   list(t.tags, str) &&
   opt(t.tagSplits, v => list(v, x => obj(x) && str(x.tagId) && int(x.amount))) &&
+  opt(t.accountSplits, v => list(v, x => obj(x) && str(x.accountId) && int(x.amount) && (x.amount as number) >= 0)) &&
   opt(t.toAmount, int) &&
   opt(t.memo, str) &&
   opt(t.accountId, str) &&
@@ -79,7 +80,7 @@ const RECORD: Record<string, (r: Rec) => boolean> = {
   transactions: r => bill(r) && realDate(r.date),
   people: r => str(r.name) && opt(r.contact, str),
   groups: r => str(r.name) && list(r.memberIds, str) && opt(r.trip, t => goodTrip(t, realDate)),
-  tags: r => str(r.name) && opt(r.parentId, str),
+  tags: r => str(r.name) && opt(r.parentId, str) && opt(r.icon, v => str(v) && v.length <= 32),
   budgets: r =>
     KIND.includes(r.kind as string) &&
     PERIOD.includes(r.period as string) &&
@@ -138,6 +139,7 @@ const SETTING: Record<string, (v: unknown) => boolean> = {
   monthStart: v => int(v) && v >= 1 && v <= 28,
   theme: v => ['auto', 'light', 'dark'].includes(v as string),
   gst: v => typeof v === 'boolean',
+  taxStart: v => str(v) && realDate(`2025-${v}`),
   mix: v => obj(v) && Object.values(v).every(percent),
   view: v => v === 'basic' || v === 'all',
   colours: isColours,

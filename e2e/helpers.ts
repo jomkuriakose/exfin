@@ -139,7 +139,7 @@ export function sample(count = 300, long = false) {
     currency: 'GBP',
     accountId: 'a1',
     description: L + 'Dinner',
-    tags: [],
+    tags: ['t4'],
     status: 'cleared',
     createdAt: 1,
     shared: { payers: { me: 9000 }, shares: { me: 3000, p1: 3000, p2: 3000 }, mode: 'equal', groupId: 'g1' },
@@ -174,6 +174,8 @@ export function sample(count = 300, long = false) {
         { id: 't0', name: L + 'Food' },
         { id: 't1', name: 'Lunch', parentId: 't0' },
         { id: 't2', name: 'Travel' },
+        { id: 't3', name: 'Tax', icon: '🏛️' },
+        { id: 't4', name: L + 'Insurance', parentId: 't3' },
       ],
       budgets: [
         {
@@ -364,6 +366,7 @@ export const PAGES = [
   'retirement',
   'fire',
   'gst',
+  'tax',
   'rules',
   'tags',
   'import',

@@ -2,7 +2,7 @@
  * Changes that involve more than one record.
  * @module
  */
-import type { ID } from '../lib/types';
+import type { ID, Tx } from '../lib/types';
 import { dueDates, recurringTx } from '../lib/planning';
 import { change, getData, local, records, uid } from './store';
 
@@ -48,6 +48,16 @@ export async function cleanReceipts() {
       }
     if (JSON.stringify(still) !== JSON.stringify(loose)) w.put('device', { id: 'loose', value: still });
   });
+}
+/** Takes a deleted account out of a transaction. The parts from other accounts stay as they were. */
+export function dropAccount(t: Pick<Tx, 'accountId' | 'toAccountId' | 'accountSplits'>, id: ID) {
+  if (t.accountSplits?.some(x => x.accountId === id)) {
+    t.accountSplits = t.accountSplits.map(x => (x.accountId === id ? { ...x, accountId: '' } : x));
+    t.accountId = t.accountSplits.find(x => x.accountId)?.accountId;
+    if (!t.accountId) delete t.accountSplits;
+  }
+  if (t.accountId === id || !t.accountId) delete t.accountId;
+  if (t.toAccountId === id) delete t.toAccountId;
 }
 /** Deletes a tag. Tags inside it move up; transactions, budgets and rules let go of it. */
 export const deleteTag = (id: ID) =>

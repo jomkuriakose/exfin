@@ -47,6 +47,9 @@ const common = (a: Common, b: Common) => [
 /** What differs between two versions of my own transaction, a line for each. Empty if nothing a person would see. */
 export function txChanges(a: Tx, b: Tx, d: Names): string[] {
   const account = (id?: ID) => d.accounts.find(x => x.id === id)?.name ?? '',
+    from = (t: Tx) =>
+      t.accountSplits?.map(x => `${account(x.accountId) || 'No account'} ${fmt(x.amount, t.currency)}`).join(', ') ??
+      account(t.accountId),
     tags = (t: Tx) =>
       (
         t.tagSplits?.map(x => `${tagPath(d.tags, x.tagId)} ${fmt(x.amount, t.currency)}`) ??
@@ -59,7 +62,7 @@ export function txChanges(a: Tx, b: Tx, d: Names): string[] {
   return [
     ...change('Type', kind(a), kind(b)),
     ...common(a, b),
-    ...change('Account', account(a.accountId), account(b.accountId)),
+    ...change('Account', from(a), from(b)),
     ...change('To account', account(a.toAccountId), account(b.toAccountId)),
     ...change('Tags', tags(a), tags(b)),
     ...change('Status', a.status, b.status),

@@ -6,7 +6,7 @@ import { DateBox } from '../ui/DateBox';
 import { useMemo, useState } from 'react';
 import { type ID } from '../lib/types';
 import { fmt } from '../lib/money';
-import { myExpense, myIncome, subtree, tagPath, toBase } from '../lib/ledger';
+import { accountsOf, myExpense, myIncome, subtree, tagPath, toBase } from '../lib/ledger';
 import {
   AccountSelect,
   Card,
@@ -61,7 +61,7 @@ export function Transactions() {
       const ids = [...t.tags, ...(t.tagSplits ?? []).map(x => x.tagId)];
       if (
         (type && t.type !== type) ||
-        (account && t.accountId !== account && t.toAccountId !== account) ||
+        (account && !accountsOf(t).includes(account)) ||
         (from && t.date < from) ||
         (to && t.date > to) ||
         (status && t.status !== status)
@@ -82,7 +82,7 @@ export function Transactions() {
         (t.amount / 100).toFixed(2),
         ...ids.map(x => tagPath(d.tags, x)),
         ...who.map(p => personName(d, p)),
-        d.accounts.find(a => a.id === t.accountId)?.name,
+        ...accountsOf(t).map(id => d.accounts.find(a => a.id === id)?.name),
         d.groups.find(g => g.id === t.shared?.groupId)?.name,
       ]
         .join(' ')

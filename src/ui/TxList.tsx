@@ -2,13 +2,13 @@
  * Lists of transactions, and the actions every page can start.
  * @module
  */
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { ME, type AccountType, type ID, type Tx } from '../lib/types';
 import { fmt } from '../lib/money';
-import { accountDelta, myExpense, owedToMe, tagPath } from '../lib/ledger';
+import { accountDelta, moved, myExpense, owedToMe, tagPath } from '../lib/ledger';
 import { fmtDate, parse, today } from '../lib/dates';
 import { useAct } from './act';
-import { Money, personName, useData } from './common';
+import { Money, personName, TagMark, useData } from './common';
 import { TYPE_LABEL } from './TxForm';
 
 /** The names of the kinds of account. */
@@ -68,10 +68,10 @@ export function TxList({
                   ? `${acct(t.accountId) ?? 'Outside'} to ${acct(t.toAccountId) ?? 'outside'}`
                   : t.shared
                     ? sharedNote(d, t)
-                    : acct(t.accountId);
-              const tagText = (t.tagSplits ? t.tagSplits.map(x => x.tagId) : t.tags)
-                .map(id => tagPath(d.tags, id))
-                .join(', ');
+                    : t.accountSplits
+                      ? t.accountSplits.map(x => acct(x.accountId) ?? 'No account').join(' + ')
+                      : acct(t.accountId);
+              const tagIds = t.tagSplits ? t.tagSplits.map(x => x.tagId) : t.tags;
               const v = accountId
                 ? accountDelta(t, accountId)
                 : t.type === 'transfer'
@@ -79,8 +79,10 @@ export function TxList({
                   : t.shared
                     ? myExpense(t)
                       ? -myExpense(t)
-                      : accountDelta(t, t.accountId ?? '')
-                    : accountDelta({ ...t, accountId: 'x' }, 'x');
+                      : t.accountId
+                        ? moved(t)
+                        : 0
+                    : moved(t);
               const between = !accountId && t.shared && !(ME in t.shared.payers) && !(ME in t.shared.shares);
               const cur = accountId ? d.accounts.find(a => a.id === accountId)!.currency : t.currency;
               return (
@@ -96,7 +98,18 @@ export function TxList({
                   <button className="tx" onClick={() => act.edit(t)}>
                     <span className="tx-main">
                       <b>{t.description || TYPE_LABEL[t.type]}</b>
-                      <small>{[where, tagText, t.status === 'pending' && 'Pending'].filter(Boolean).join(' · ')}</small>
+                      <small>
+                        {where}
+                        {where && tagIds.length > 0 && ' · '}
+                        {tagIds.map((id, i) => (
+                          <Fragment key={i}>
+                            {i > 0 && ', '}
+                            <TagMark id={id} />
+                            {tagPath(d.tags, id)}
+                          </Fragment>
+                        ))}
+                        {t.status === 'pending' && `${where || tagIds.length ? ' · ' : ''}Pending`}
+                      </small>
                     </span>
                     <span className="tx-amt">
                       <Money

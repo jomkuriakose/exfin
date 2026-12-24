@@ -72,6 +72,11 @@ export interface Tx {
   description: string;
   tags: ID[];
   tagSplits?: { tagId: ID; amount: number }[];
+  /**
+   * Set when my money went through several accounts, all in the bill's currency. Adds up to what I paid or got.
+   * `accountId` is then the first of them, for older versions. An empty account is one outside ExFin.
+   */
+  accountSplits?: { accountId: ID; amount: number }[];
   status: TxStatus;
   memo?: string;
   url?: string;
@@ -123,6 +128,8 @@ export interface Tag {
   id: ID;
   name: string;
   parentId?: ID;
+  /** The symbol chosen for it. Empty: none. Missing: one that fits its name, see `lib/tagicons.ts`. */
+  icon?: string;
 }
 /** The length of a budget. */
 export type Period = 'week' | 'month' | 'year';
@@ -272,6 +279,8 @@ export interface Settings {
   view?: 'basic' | 'all';
   /** Keeps GST records: a page, and fields in the form. */
   gst?: boolean;
+  /** The day the tax year begins, such as 04-01. Missing: what is usual where the main currency is used. */
+  taxStart?: string;
   /** The mix of investments aimed at, in percent. */
   mix?: Partial<Record<HoldingKind, number>>;
   bigTx: number;

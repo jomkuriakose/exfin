@@ -13,6 +13,12 @@ import { logoNow, onLook } from '../ui/look';
 /** The public page, which shows ExFin to people who don't have it yet. Its files are in a repository of their own. */
 const TOUR = 'https://exfinapp.pages.dev/';
 
+/**
+ * Where ExFin's code is. The address stays the same when the repository becomes public, so nothing has to change here.
+ * Until then GitHub shows its "not found" page to everybody else, which the card explains.
+ */
+const CODE = 'https://github.com/jomkuriakose/exfin';
+
 /** The About page. */
 export function AboutPage() {
   const { ready } = useStore(),
@@ -50,6 +56,17 @@ export function AboutPage() {
         <div className="row wrap">
           <a className="button" href={TOUR} target="_blank" rel="noopener noreferrer">
             Open the public page
+          </a>
+        </div>
+      </Card>
+      <Card title="Source code">
+        <p>
+          ExFin’s code is on GitHub. Once it is open to everyone, you can read there how your data is protected, report
+          a fault, or run your own copy. If GitHub says that the page was not found, it isn’t open yet.
+        </p>
+        <div className="row wrap">
+          <a className="button" href={CODE} target="_blank" rel="noopener noreferrer">
+            Code on GitHub
           </a>
         </div>
       </Card>

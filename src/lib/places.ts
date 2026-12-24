@@ -63,8 +63,9 @@ export const PLACES: Record<string, Place[]> = {
     at('How this is worked out', 'assumes inflation'),
   ],
   gst: [],
+  tax: [at('How it works', 'year begins april deduction income return calculation')],
   rules: [at('Add rule', 'automatic tag new')],
-  tags: [at('Add tag', 'category new')],
+  tags: [at('Add tag', 'category new symbol emoji icon')],
   import: [
     at('Import a bank statement', 'csv ofx qif file upload'),
     at('Export', 'csv spreadsheet excel download save'),
@@ -104,6 +105,7 @@ export const PLACES: Record<string, Place[]> = {
   about: [
     at('What ExFin promises'),
     at('Show ExFin to others', 'public page website tour features tell a friend link'),
+    at('Source code', 'github open source program'),
     at('Logo'),
     at('Colours', 'brand'),
     at('Licence', 'license open source mit'),

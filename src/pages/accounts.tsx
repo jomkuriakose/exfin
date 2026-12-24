@@ -3,9 +3,9 @@
  * @module
  */
 import { useMemo, useState } from 'react';
-import { type Account, type AccountType, type ID } from '../lib/types';
+import { type Account, type AccountType } from '../lib/types';
 import { CURRENCIES, fmt, rescale } from '../lib/money';
-import { balances, LIABILITY, toBase } from '../lib/ledger';
+import { accountsOf, balances, LIABILITY, toBase } from '../lib/ledger';
 import { today } from '../lib/dates';
 import {
   Amount,
@@ -26,6 +26,7 @@ import {
 } from '../ui/common';
 import { Num } from '../ui/SplitEditor';
 import { put, update, change, uid } from '../data/store';
+import { dropAccount } from '../data/actions';
 import { useAct } from '../ui/act';
 import { TxList, ACCOUNT_TYPES } from '../ui/TxList';
 
@@ -103,7 +104,7 @@ function AccountDetail({ a, balance }: { a: Account; balance: number }) {
     [edit, setEdit] = useState(false),
     [fix, setFix] = useState(false),
     [del, setDel] = useState(false);
-  const txs = d.transactions.filter(t => t.accountId === a.id || t.toAccountId === a.id),
+  const txs = d.transactions.filter(t => accountsOf(t).includes(a.id)),
     held = d.holdings.some(h => h.accountId === a.id);
   return (
     <Page
@@ -170,12 +171,8 @@ function AccountDetail({ a, balance }: { a: Account; balance: number }) {
           }
           onYes={async () => {
             await change(w => {
-              const clear = (t: { accountId?: ID; toAccountId?: ID }) => {
-                if (t.accountId === a.id) delete t.accountId;
-                if (t.toAccountId === a.id) delete t.toAccountId;
-              };
-              w.edit('transactions', clear);
-              w.edit('recurring', r => clear(r.template));
+              w.edit('transactions', t => dropAccount(t, a.id));
+              w.edit('recurring', r => dropAccount(r.template, a.id));
               w.remove(
                 'holdings',
                 ...w
@@ -247,7 +244,7 @@ function FixBalance({ a, balance, onClose }: { a: Account; balance: number; onCl
 }
 function AccountForm({ a, onClose }: { a?: Account; onClose: () => void }) {
   const d = useData(),
-    used = !!a && d.transactions.some(t => t.accountId === a.id || t.toAccountId === a.id);
+    used = !!a && d.transactions.some(t => accountsOf(t).includes(a.id));
   const [f, set] = useState<Partial<Account>>(a ?? { type: 'checking', currency: d.settings.baseCurrency, name: '' });
   const owes = LIABILITY.includes(f.type!),
     cur = f.currency!;

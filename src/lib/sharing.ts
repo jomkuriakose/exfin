@@ -2,11 +2,11 @@
  * Rules for bills shared with friends who use ExFin. Calculations only: no storage, no network.
  *
  * A bill has a shared part (Content), the same for everyone in it, and a private part that stays in your own
- * record: account, tags, status, note, link and receipt. In the shared part people go by their account's ID,
+ * record: accounts, tags, status, note, link and receipt. In the shared part people go by their account's ID,
  * or by a record ID if they have no account, so that "me" never leaves this device.
  * @module
  */
-import { accountDelta } from './ledger';
+import { moved } from './ledger';
 import { distribute } from './split';
 import {
   ME,
@@ -167,8 +167,6 @@ export const groupOut = (g: Group, out: Map1): GroupContent => ({
   members: [ME, ...g.memberIds].map(out).sort(),
   trip: g.trip && tidyTrip(g.trip),
 });
-/** What my account gained or lost, if anything of mine moved. */
-const moved = (t: Tx) => accountDelta({ ...t, accountId: 'x' }, 'x');
 /** Puts a friend's version into your record. Everything private stays as it was. */
 export function billIn(
   old: Tx | undefined,
@@ -205,11 +203,20 @@ export function billIn(
   const now = moved(t),
     account = accounts.find(a => a.id === t.accountId);
   if (account && account.currency !== t.currency) delete t.accountId;
+  if (!t.accountId || !now) delete t.accountSplits;
   if (!now) {
     delete t.accountId;
     if (t.check === 'account') delete t.check;
   } else if (!t.accountId && (!old || !moved(old) || account)) t.check = 'account';
-  else if (old && old.status === 'reconciled' && now !== moved(old)) t.check = 'changed';
+  else if (old && t.accountSplits && now !== moved(old)) {
+    // Spread as before. Only I know which account it really was, so I am asked to look.
+    const parts = distribute(
+      Math.abs(now),
+      t.accountSplits.map(x => x.amount),
+    );
+    t.accountSplits = t.accountSplits.map((x, i) => ({ ...x, amount: parts[i] }));
+    t.check = 'account';
+  } else if (old && old.status === 'reconciled' && now !== moved(old)) t.check = 'changed';
   return t;
 }
 

@@ -5,9 +5,10 @@
 import { useMemo, useState } from 'react';
 import { type ID, type Tag } from '../lib/types';
 import { subtree, tagPath } from '../lib/ledger';
-import { Card, Confirm, Empty, fail, Field, go, Page, Sheet, useData } from '../ui/common';
+import { Card, Confirm, Empty, fail, Field, go, Page, Sheet, TagMark, useData } from '../ui/common';
 import { put, uid } from '../data/store';
 import { deleteTag } from '../data/actions';
+import { firstSymbol, tagIcon, TAG_ICONS } from '../lib/tagicons';
 
 /** The Tags page. */
 export function Tags() {
@@ -27,7 +28,10 @@ export function Tags() {
           .flatMap(t => [
             <li key={t.id}>
               <button style={{ paddingLeft: depth * 22 }} onClick={() => setForm(t)}>
-                <span>{t.name}</span>
+                <span>
+                  <TagMark id={t.id} />
+                  {t.name}
+                </span>
                 <small>{count[t.id] ?? 0}</small>
               </button>
             </li>,
@@ -57,6 +61,7 @@ function TagForm({ t, onClose }: { t?: Tag; onClose: () => void }) {
   const d = useData(),
     [name, setName] = useState(t?.name ?? ''),
     [parentId, setParent] = useState(t?.parentId ?? ''),
+    [icon, setIcon] = useState(t?.icon),
     [del, setDel] = useState(false),
     own = t ? subtree(d.tags, t.id) : new Set<ID>();
   const clash = d.tags.some(
@@ -83,6 +88,7 @@ function TagForm({ t, onClose }: { t?: Tag; onClose: () => void }) {
               id: t?.id ?? uid(),
               name: name.trim().replace(/\//g, '-'),
               parentId: parentId || undefined,
+              icon,
             });
             onClose();
           } catch (x) {
@@ -105,6 +111,11 @@ function TagForm({ t, onClose }: { t?: Tag; onClose: () => void }) {
               ))}
           </select>
         </Field>
+        <SymbolField
+          value={icon}
+          fits={tagIcon([...d.tags, { id: '?', name, parentId: parentId || undefined }], '?')}
+          onChange={setIcon}
+        />
         <div className="actions">
           <button className="primary" disabled={clash}>
             {t ? 'Save tag' : 'Add tag'}
@@ -122,5 +133,63 @@ function TagForm({ t, onClose }: { t?: Tag; onClose: () => void }) {
         </div>
       </form>
     </Sheet>
+  );
+}
+/**
+ * Chooses the symbol of a tag.
+ * @param value undefined: the one that fits the name; empty: none
+ */
+function SymbolField({
+  value,
+  fits,
+  onChange,
+}: {
+  value?: string;
+  fits: string;
+  onChange: (icon: string | undefined) => void;
+}) {
+  const own = !!value && !TAG_ICONS.includes(value);
+  return (
+    <fieldset className="symbols">
+      <legend>Symbol</legend>
+      <div className="row wrap">
+        <button
+          type="button"
+          className={value === undefined ? 'chip on' : 'chip'}
+          aria-pressed={value === undefined}
+          onClick={() => onChange(undefined)}
+        >
+          {fits && <span aria-hidden="true">{fits} </span>}By its name
+        </button>
+        <button
+          type="button"
+          className={value === '' ? 'chip on' : 'chip'}
+          aria-pressed={value === ''}
+          onClick={() => onChange('')}
+        >
+          None
+        </button>
+      </div>
+      <div className="symbol-grid">
+        {TAG_ICONS.map(s => (
+          <button
+            type="button"
+            key={s}
+            aria-label={`Symbol ${s}`}
+            aria-pressed={value === s}
+            onClick={() => onChange(s)}
+          >
+            {s}
+          </button>
+        ))}
+      </div>
+      <Field label="Or any other" hint="Type or paste an emoji from your keyboard.">
+        <input
+          value={own ? value : ''}
+          autoComplete="off"
+          onChange={e => onChange(firstSymbol(e.target.value) || undefined)}
+        />
+      </Field>
+    </fieldset>
   );
 }

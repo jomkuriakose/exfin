@@ -19,6 +19,7 @@ import type { Data, ID } from '../lib/types';
 import { ME } from '../lib/types';
 import { digits, fmt, parseAmount, toInput } from '../lib/money';
 import { tagPath } from '../lib/ledger';
+import { tagIcon } from '../lib/tagicons';
 import { ensureTag, normalTag as normal } from '../data/actions';
 import { dialogOpened, go } from './history';
 import { COIN, SLICE } from './look';
@@ -581,6 +582,7 @@ export function TagPicker({
             onClick={() => onChange(value.filter(x => x !== id))}
             aria-label={`Remove ${tagPath(d.tags, id)}`}
           >
+            <TagMark id={id} />
             {tagPath(d.tags, id)} <Icon n="x" size={12} />
           </button>
         ))}
@@ -614,6 +616,7 @@ export function TagPicker({
           <div className="pop" onMouseDown={keepFocus}>
             {opts.slice(0, 40).map(o => (
               <button type="button" key={o.id} onClick={() => pick(o.id)}>
+                <TagMark id={o.id} />
                 {o.path}
               </button>
             ))}
@@ -628,21 +631,29 @@ export function TagPicker({
     </div>
   );
 }
+/** The symbol of a tag, before its name. Screen readers skip it, as the name says the same. */
+export function TagMark({ id }: { id?: ID | null }) {
+  const icon = tagIcon(useData().tags, id);
+  return icon ? <span aria-hidden="true">{icon} </span> : null;
+}
 /** Chooses an account. */
 export const AccountSelect = ({
   value,
   onChange,
   none,
   filter,
+  label,
 }: {
   value?: ID;
   onChange: (id: ID | undefined) => void;
   none?: string;
   filter?: (id: ID) => boolean;
+  /** Its name for screen readers, where no visible label belongs to it. */
+  label?: string;
 }) => {
   const d = useData();
   return (
-    <select value={value ?? ''} onChange={e => onChange(e.target.value || undefined)}>
+    <select aria-label={label} value={value ?? ''} onChange={e => onChange(e.target.value || undefined)}>
       {none !== undefined && <option value="">{none}</option>}
       {d.accounts
         .filter(a => (!a.archived || a.id === value) && (!filter || filter(a.id)))
