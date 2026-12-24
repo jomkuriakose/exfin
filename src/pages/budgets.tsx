@@ -167,6 +167,7 @@ export function Budgets() {
 /** Accounts to save in. */
 const KEEPS = ['checking', 'savings', 'cash', 'wallet', 'other'];
 function BudgetForm({ b, target, onClose }: { b?: Budget; target: boolean; onClose: () => void }) {
+  const [newId] = useState(uid);
   const d = useData(),
     cur = d.settings.baseCurrency,
     [f, set] = useState<Partial<Budget>>(
@@ -195,7 +196,7 @@ function BudgetForm({ b, target, onClose }: { b?: Budget; target: boolean; onClo
           if (!ok) return;
           try {
             await put('budgets', {
-              id: b?.id ?? uid(),
+              id: b?.id ?? newId,
               kind: f.kind!,
               period: f.period!,
               amount: f.amount!,

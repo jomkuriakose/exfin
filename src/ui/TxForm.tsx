@@ -876,6 +876,7 @@ function PersonField({ label, value, set, other }: { label: string; value?: ID; 
 export function BulkForm({ onClose }: { onClose: () => void }) {
   const d = useData(),
     blank = () => ({
+      id: uid(),
       description: '',
       amount: undefined as number | undefined,
       income: false,
@@ -894,7 +895,7 @@ export function BulkForm({ onClose }: { onClose: () => void }) {
       await put(
         'transactions',
         ...(good.map((r, i) => ({
-          id: uid(),
+          id: r.id,
           type: r.income ? 'income' : 'expense',
           date: r.date,
           amount: r.amount!,

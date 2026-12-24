@@ -61,7 +61,6 @@ export function taxLines(d: Data, r: Range): TaxLine[] {
     };
   return d.transactions
     .filter(t => inRange(t, r))
-    .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt)
     .flatMap(tx => {
       const [side, own] = worth(tx),
         all = toBase(own, tx.currency, d.settings);
@@ -76,7 +75,8 @@ export function taxLines(d: Data, r: Range): TaxLine[] {
       }
       const tagId = tx.tags.filter(id => on.has(id)).sort((a, b) => depth(b) - depth(a))[0];
       return tagId && all ? [{ tx, side, tagId, amount: all }] : [];
-    });
+    })
+    .sort(({ tx: a }, { tx: b }) => (a.date === b.date ? a.createdAt - b.createdAt : a.date < b.date ? -1 : 1));
 }
 /** Totals by side, and by tag in each. The largest first. */
 export function taxTotals(lines: TaxLine[]) {

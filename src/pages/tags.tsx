@@ -58,6 +58,7 @@ export function Tags() {
   );
 }
 function TagForm({ t, onClose }: { t?: Tag; onClose: () => void }) {
+  const [newId] = useState(uid);
   const d = useData(),
     [name, setName] = useState(t?.name ?? ''),
     [parentId, setParent] = useState(t?.parentId ?? ''),
@@ -85,7 +86,7 @@ function TagForm({ t, onClose }: { t?: Tag; onClose: () => void }) {
           if (!name.trim() || clash) return;
           try {
             await put('tags', {
-              id: t?.id ?? uid(),
+              id: t?.id ?? newId,
               name: name.trim().replace(/\//g, '-'),
               parentId: parentId || undefined,
               icon,

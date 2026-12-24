@@ -199,6 +199,7 @@ function AccountDetail({ a, balance }: { a: Account; balance: number }) {
 }
 function FixBalance({ a, balance, onClose }: { a: Account; balance: number; onClose: () => void }) {
   const [v, setV] = useState<number | undefined>(balance),
+    [newId] = useState(uid),
     diff = (v ?? balance) - balance;
   return (
     <Sheet title="Correct balance" onClose={onClose}>
@@ -208,7 +209,7 @@ function FixBalance({ a, balance, onClose }: { a: Account; balance: number; onCl
           try {
             if (diff)
               await put('transactions', {
-                id: uid(),
+                id: newId,
                 type: 'transfer',
                 date: today(),
                 amount: Math.abs(diff),
@@ -243,6 +244,7 @@ function FixBalance({ a, balance, onClose }: { a: Account; balance: number; onCl
   );
 }
 function AccountForm({ a, onClose }: { a?: Account; onClose: () => void }) {
+  const [newId] = useState(uid);
   const d = useData(),
     used = !!a && d.transactions.some(t => accountsOf(t).includes(a.id));
   const [f, set] = useState<Partial<Account>>(a ?? { type: 'savings', currency: d.settings.baseCurrency, name: '' });
@@ -263,7 +265,7 @@ function AccountForm({ a, onClose }: { a?: Account; onClose: () => void }) {
           try {
             await put('accounts', {
               ...f,
-              id: a?.id ?? uid(),
+              id: a?.id ?? newId,
               name: f.name.trim(),
               type: f.type!,
               currency: cur,

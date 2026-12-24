@@ -1,7 +1,7 @@
 {
   "name": "ExFin", "short_name": "ExFin", "id": "./", "start_url": "./", "scope": "./", "display": "standalone",
   "description": "Accounts, budgets and shared bills, kept on your device.",
-  "background_color": "#f4f6f5", "theme_color": "#12594a", "categories": ["finance", "productivity"],
+  "background_color": "#f4f6f5", "categories": ["finance", "productivity"],
   "icons": [
     { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png" },

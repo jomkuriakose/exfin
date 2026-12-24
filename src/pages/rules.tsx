@@ -116,13 +116,14 @@ function RuleForm({ r, preset, onClose }: { r?: Rule; preset: string; onClose: (
   const d = useData(),
     [filters, setF] = useState<RuleFilter[]>(r?.filters ?? [{ field: 'description', op: 'contains', value: preset }]),
     [actions, setA] = useState<RuleAction[]>(r?.actions ?? [{ kind: 'addTags', value: '' }]),
-    [past, setPast] = useState(false);
+    [past, setPast] = useState(false),
+    [newId] = useState(uid);
   const ok =
     filters.length > 0 &&
     filters.every(f => f.value.trim()) &&
     actions.length > 0 &&
     actions.every(a => a.value.trim());
-  const rule: Rule = { id: r?.id ?? uid(), filters, actions, order: r?.order ?? Date.now() };
+  const rule: Rule = { id: r?.id ?? newId, filters, actions, order: r?.order ?? Date.now() };
   const hits = ok ? d.transactions.filter(t => filters.every(f => matches(t, f))) : [];
   const setf = (i: number, o: Partial<RuleFilter>) => setF(filters.map((f, k) => (k === i ? { ...f, ...o } : f))),
     seta = (i: number, o: Partial<RuleAction>) => setA(actions.map((a, k) => (k === i ? { ...a, ...o } : a)));

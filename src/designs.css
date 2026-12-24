@@ -1121,8 +1121,10 @@
   [data-design='bento'] .card {
     transition: translate 0.25s;
   }
-  [data-design='bento'] .card:hover {
-    translate: 0 -2px;
+  @media (hover: hover) {
+    [data-design='bento'] .card:hover {
+      translate: 0 -2px;
+    }
   }
   :is([data-design='material'], [data-design='craft'], [data-design='fluent']) :is(button, .button, .side a) {
     transition: background 0.12s;

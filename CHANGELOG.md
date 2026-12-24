@@ -14,6 +14,10 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 - On an iPhone, a button could need several taps: iOS drops a tap made while it is still busy with the one before. ExFin now notices such a tap and presses the button itself. Buttons also show that they are pressed.
 - On newer iPhones, the bar above the keyboard could cover the button at the bottom of a form. ExFin now leaves room for it.
 - On a phone, a message at the bottom no longer blocks the buttons under it.
+- Pressing Save twice in a row could add a group, an activity, a holding or a balance correction twice.
+- On Android, the strip at the very bottom of the installed app stayed green, whatever design you had chosen. It is now light or dark, as your phone is. Android changes this by itself some time after the update, which can take a few days.
+- On a phone, a button no longer stays lit after a tap, and boxes and buttons reached with a keyboard or a screen reader no longer hide under the bar at the bottom.
+- The Tax page opens faster with many transactions.
 
 ## 24 December 2026: people, and a lock that knows when you are away
 

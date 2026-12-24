@@ -16,6 +16,7 @@ import {
   restore,
   sample,
   saveTx,
+  person,
   start,
   test,
   setDate,
@@ -137,6 +138,9 @@ test('installable', async ({ page, request }) => {
   await page.goto('/');
   const m = await (await request.get('/manifest.webmanifest')).json();
   expect(m.display).toBe('standalone');
+  // Android would paint the strip under an installed app in it, whatever design is chosen. Without it, that strip is
+  // light or dark as the phone is.
+  expect(m.theme_color).toBeUndefined();
   for (const i of m.icons) expect((await request.get('/' + i.src)).ok()).toBe(true);
   test.skip(!!process.env.E2E_WEBKIT && test.info().project.name === 'iphone-webkit');
   const c = await page.context().newCDPSession(page);
@@ -926,6 +930,96 @@ test('every press counts: a hand that moves, a form just closed, a message in th
       return !!document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest('.toasts');
     }),
   ).toBe(false);
+});
+test('pressing Save twice saves once', async ({ page }) => {
+  test.slow();
+  await start(page);
+  await addAccount(page, 'Broker', '1000', { type: 'Investment' });
+  const d = dlg(page),
+    twice = async (add: string, fill: () => Promise<void>, found: string, at: string, save = add) => {
+      await open(page, at);
+      await page.locator('main').getByRole('button', { name: add, exact: true }).first().click();
+      await fill();
+      // Both presses in one go, faster than any form can close.
+      await d.getByRole('button', { name: save, exact: true }).evaluate((b: HTMLElement) => {
+        b.click();
+        b.click();
+      });
+      await expect(d).toBeHidden();
+      await page.waitForFunction(() => !history.state?.dialog);
+      await open(page, 'home');
+      await open(page, at);
+      await expect(page.locator('main li').filter({ hasText: found }), add).toHaveCount(1);
+    },
+    name = (n: string) => () => d.getByLabel('Name').first().fill(n);
+  await twice('Add account', name('Twice bank'), 'Twice bank', 'accounts');
+  await twice('Add person', name('Twice person'), 'Twice person', 'people');
+  await twice('Add tag', name('Twice tag'), 'Twice tag', 'tags');
+  for (const what of ['group', 'activity'])
+    await twice(
+      `Add ${what}`,
+      async () => {
+        await name(`Twice ${what}`)();
+        await person(page, 'Sam');
+      },
+      `Twice ${what}`,
+      'shared',
+    );
+  await twice(
+    'Add holding',
+    async () => {
+      await d.getByLabel('Name or symbol').fill('TWICE');
+      await d.getByLabel('Quantity').fill('2');
+      await d.getByLabel(/^Price/).fill('3');
+    },
+    'TWICE2 ×',
+    'investments',
+  );
+  await open(page, 'accounts');
+  await page.getByRole('button', { name: /^Twice bank/ }).click();
+  await page.getByRole('button', { name: 'Correct balance' }).click();
+  await d.getByLabel('Actual balance').fill('1200');
+  await d.getByRole('button', { name: 'Save correction' }).evaluate((b: HTMLElement) => {
+    b.click();
+    b.click();
+  });
+  await expect(d).toBeHidden();
+  await expect(page.locator('main').getByText('Balance correction')).toHaveCount(1);
+});
+test('on a phone no button stays lit after a tap, and what gets the focus is not under the bar', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, 'only phones have the bar');
+  await start(page);
+  await open(page, 'settings');
+  const under = await page.evaluate(async () => {
+    const top = document.querySelector('nav.tabs')!.getBoundingClientRect().top,
+      out: string[] = [];
+    for (const e of document.querySelectorAll<HTMLElement>('main button, main select, main input')) {
+      e.scrollIntoView({ block: 'nearest' });
+      await new Promise(requestAnimationFrame);
+      const b = e.getBoundingClientRect();
+      if (b.height && b.bottom > top + 1) out.push(e.textContent || e.tagName);
+    }
+    return out;
+  });
+  expect(under).toEqual([]);
+  // Every look for a mouse over something is kept from phones.
+  const loose = await page.evaluate(() => {
+    const out: string[] = [],
+      walk = (rules: CSSRuleList) => {
+        for (const r of rules) {
+          if (r instanceof CSSMediaRule && /hover/.test(r.conditionText)) continue;
+          if (r instanceof CSSStyleRule && /:hover/.test(r.selectorText) && !/fab/.test(r.selectorText))
+            out.push(r.selectorText);
+          if ('cssRules' in r) walk(r.cssRules as CSSRuleList);
+        }
+      };
+    for (const s of document.styleSheets) walk(s.cssRules);
+    return out;
+  });
+  expect(loose).toEqual([]);
 });
 test('on an iPhone a tap counts even when iOS makes no click of it, and never counts twice', async ({
   page,

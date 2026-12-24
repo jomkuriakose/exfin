@@ -415,14 +415,15 @@ function GroupForm({ g, trip, onClose }: { g?: Group; trip?: boolean; onClose: (
     word = t ? 'activity' : 'group',
     wrong = !!t?.from && !!t.to && t.to < t.from,
     [name, setName] = useState(g?.name ?? ''),
-    [ids, setIds] = useState<ID[]>(g?.memberIds ?? []);
+    [ids, setIds] = useState<ID[]>(g?.memberIds ?? []),
+    [newId] = useState(uid);
   return (
     <Sheet title={`${g ? 'Edit' : 'Add'} ${word}`} onClose={onClose}>
       <form
         onSubmit={async e => {
           e.preventDefault();
           if (!name.trim() || !ids.length || wrong) return;
-          const id = g?.id ?? uid();
+          const id = g?.id ?? newId;
           try {
             await put('groups', { ...g, id, name: name.trim(), memberIds: ids, trip: t });
             onClose();

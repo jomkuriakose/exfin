@@ -327,7 +327,9 @@ function HoldingForm({ h, onClose }: { h?: Holding; onClose: () => void }) {
   const d = useData(),
     [f, set] = useState<Partial<Holding>>(
       h ?? { kind: 'stock', symbol: '', accountId: d.accounts.find(a => a.type === 'investment' && !a.archived)?.id },
-    );
+    ),
+    // One for the whole form, so that pressing Save twice does not add it twice. The same in the other forms.
+    [newId] = useState(uid);
   const cur = d.accounts.find(a => a.id === f.accountId)?.currency ?? d.settings.baseCurrency,
     ok = f.symbol?.trim() && f.accountId && f.quantity! > 0 && f.price !== undefined;
   useCurrencyChange(cur, (a, b) => set(o => ({ ...o, price: rescale(o.price, a, b), cost: rescale(o.cost, a, b) })));
@@ -339,7 +341,7 @@ function HoldingForm({ h, onClose }: { h?: Holding; onClose: () => void }) {
           if (!ok) return;
           try {
             await put('holdings', {
-              id: h?.id ?? uid(),
+              id: h?.id ?? newId,
               accountId: f.accountId!,
               symbol: f.symbol!.trim(),
               kind: f.kind!,

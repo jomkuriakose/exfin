@@ -182,13 +182,19 @@ button,
 button:where(.tile) {
   background: var(--surface);
 }
-button:hover,
-.button:hover {
-  background: var(--wash);
+/* Only for a mouse: a finger has nothing to hover with, and the look would stay on after the press. */
+@media (hover: hover) {
+  button:hover,
+  .button:hover {
+    background: var(--wash);
+  }
 }
 /* Shows at once that a press was noticed, also when what it opens takes a moment. */
 button:active:not(:disabled),
-.button:active {
+.button:active,
+:is(.tabs, .side) a:active,
+[role='option']:active,
+summary:active {
   opacity: 0.6;
 }
 button:disabled {
@@ -204,8 +210,10 @@ button.primary {
   border-color: var(--accent);
   color: var(--on-accent);
 }
-button.primary:hover:not(:disabled) {
-  filter: brightness(1.1);
+@media (hover: hover) {
+  button.primary:hover:not(:disabled) {
+    filter: brightness(1.1);
+  }
 }
 button.danger {
   color: var(--neg);
@@ -218,8 +226,10 @@ button.link {
   text-align: left;
   min-height: 32px;
 }
-button.link:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  button.link:hover {
+    text-decoration: underline;
+  }
 }
 button.icon {
   background: none;
@@ -536,8 +546,10 @@ div.tile {
   font-weight: 450;
   min-height: 48px;
 }
-.rows > li > button:hover {
-  background: var(--wash);
+@media (hover: hover) {
+  .rows > li > button:hover {
+    background: var(--wash);
+  }
 }
 .rows span > small,
 .bars small {
@@ -893,9 +905,11 @@ th {
   border: 0;
   background: none;
 }
-.bell:hover,
-.icon.lock:hover {
-  background: var(--wash);
+@media (hover: hover) {
+  .bell:hover,
+  .icon.lock:hover {
+    background: var(--wash);
+  }
 }
 .bell > b {
   position: absolute;
@@ -939,8 +953,10 @@ th {
   text-align: left;
   font-weight: 400;
 }
-.notices li > button:hover {
-  background: var(--wash);
+@media (hover: hover) {
+  .notices li > button:hover {
+    background: var(--wash);
+  }
 }
 .notices span {
   display: grid;
@@ -1064,10 +1080,14 @@ button.heat-add {
   border-color: transparent;
   opacity: 0;
 }
-.heat-cell:hover .heat-add,
 .heat-add:focus-visible,
 .heat-day[aria-pressed='true'] + .heat-add {
   opacity: 1;
+}
+@media (hover: hover) {
+  .heat-cell:hover .heat-add {
+    opacity: 1;
+  }
 }
 @media (hover: none) {
   .heat-day:not([aria-pressed='true']) + .heat-add {
@@ -1226,9 +1246,13 @@ dialog.sheet form .actions {
   text-align: left;
   font-weight: 450;
 }
-.pop button:hover,
 .pop button:focus {
   background: var(--wash);
+}
+@media (hover: hover) {
+  .pop button:hover {
+    background: var(--wash);
+  }
 }
 /* A popover, so it is above the form and not cut off by it. DateBox.tsx puts it beside its box. */
 .pop.daypick {
@@ -1517,8 +1541,10 @@ dialog.sheet form .actions {
   text-decoration: none;
   font-weight: 500;
 }
-.side a:hover {
-  background: var(--wash);
+@media (hover: hover) {
+  .side a:hover {
+    background: var(--wash);
+  }
 }
 .side a[aria-current] {
   background: var(--accent-wash);
@@ -1627,6 +1653,10 @@ label:has(> .sr) {
   }
   .welcome {
     padding-top: 12vh;
+  }
+  /* What gets the focus, or is searched for, stops above the bar and not under it. */
+  html {
+    scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom));
   }
   .tabs {
     position: fixed;
@@ -1982,8 +2012,10 @@ form.stack {
   background: rgb(255 255 255 / 0.09);
   border-color: transparent;
 }
-.hero-card .tile:hover {
-  background: rgb(255 255 255 / 0.16);
+@media (hover: hover) {
+  .hero-card .tile:hover {
+    background: rgb(255 255 255 / 0.16);
+  }
 }
 .hero-card .tiles {
   grid-template-columns: repeat(3, minmax(0, 1fr));
