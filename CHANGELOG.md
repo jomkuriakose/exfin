@@ -13,6 +13,7 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 - Commas appear by themselves while you type an amount. ExFin writes 1,00,00,000 unless you choose 10,000,000 under **Settings**, **Currency**, **Commas in amounts**. The choice holds for every amount on screen, whatever the language of the device.
 
 **Changed**
+- Splitting a bill by amounts or percent: type what one person owes, and the rest is shared by those you have not typed anything for. What you typed stays as it is.
 - Savings is already chosen when you add an account.
 
 **Fixed**

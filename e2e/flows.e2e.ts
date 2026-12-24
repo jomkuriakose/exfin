@@ -1282,3 +1282,62 @@ test('amounts: commas appear while typing, the Indian way or in thousands; a new
   await saveTx(page);
   await expect(page.locator('main')).toContainText('₹8,765,433.50');
 });
+
+test('split by amount or percent: the rest goes to those not typed, and typed ones stay', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Bank', '1000');
+  let d = await newTx(page, 'Shared bill');
+  await d.getByLabel('Amount', { exact: true }).fill('90');
+  await d.getByLabel('Description').fill('Dinner');
+  await person(page, 'Ana');
+  await person(page, 'Bo');
+  const all = async (kind: string, ...v: string[]) => {
+    for (const [i, n] of ['You', 'Ana', 'Bo', 'Cy'].slice(0, v.length).entries())
+      await expect(d.getByLabel(`${n} ${kind}`, { exact: true }), n).toHaveValue(v[i]);
+  };
+  const box = (n: string, kind = 'amount') => d.getByLabel(`${n} ${kind}`, { exact: true });
+  await d.getByRole('button', { name: 'Amounts', exact: true }).click();
+  await all('amount', '30.00', '30.00', '30.00');
+  await box('You').fill('50');
+  await all('amount', '50', '20.00', '20.00');
+  await box('Ana').fill('10');
+  await all('amount', '50', '10', '30.00');
+  // The bill itself changes: only the one not typed follows.
+  await d.getByLabel('Amount', { exact: true }).fill('100');
+  await all('amount', '50', '10', '40.00');
+  // Someone new takes part of the rest.
+  await person(page, 'Cy');
+  await all('amount', '50', '10', '20.00', '20.00');
+  // Emptied, it is filled in again.
+  await box('Ana').fill('');
+  await box('Ana').blur();
+  await all('amount', '50', '16.67', '16.67', '16.66');
+  await d.getByRole('button', { name: 'Remove Cy', exact: true }).click();
+  await all('amount', '50', '25.00', '25.00');
+  if (process.env.SHOTS && test.info().project.name !== 'iphone-webkit') {
+    await box('Bo').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${process.env.SHOTS}/rest-${test.info().project.name}.png` });
+  }
+  // All typed: nothing moves, and ExFin says what is missing.
+  await box('Ana').fill('20');
+  await box('Bo').fill('20');
+  await all('amount', '50', '20', '20');
+  await expect(d.getByText('£10.00 left to assign')).toBeVisible();
+  await box('Bo').fill('30');
+  await saveTx(page);
+  // Later, changing one lets the others follow in proportion.
+  await open(page, 'transactions');
+  await page.getByRole('button', { name: /^Dinner/ }).click();
+  d = dlg(page);
+  await all('amount', '50.00', '20.00', '30.00');
+  await box('You').fill('60');
+  await all('amount', '60', '16.00', '24.00');
+  await d.getByRole('button', { name: 'Equally', exact: true }).click();
+  await d.getByRole('button', { name: 'Percent', exact: true }).click();
+  await all('percent', '33.34', '33.33', '33.33');
+  await box('You', 'percent').fill('50');
+  await all('percent', '50', '25', '25');
+  await saveTx(page);
+  await open(page, 'shared');
+  await expect(page.getByRole('button', { name: /^Ana/ })).toContainText('owes you £25.00');
+});

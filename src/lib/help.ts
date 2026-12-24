@@ -132,6 +132,7 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
         points: [
           'Press **Split a bill** on **Shared**. Friends don’t need ExFin: add a name.',
           'Split equally, by amount, percent, shares, adjustment, or item by item.',
+          'By amount or percent, type only the ones you know. The rest is shared by the others, and what you typed stays.',
           'Several people can have paid, each a different amount: press **+ also paid** beside a name. Someone with no part in the bill can have paid too.',
           'Did you pay from two accounts? **Split across several accounts** keeps them apart. Friends see how much you paid, never from which account.',
           '**Settle up** records that someone paid you back. ExFin does not move any money.',

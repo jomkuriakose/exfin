@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeSplit, distribute, simplify } from '../src/lib/split';
+import { computeSplit, distribute, fillRest, simplify } from '../src/lib/split';
 import { accountDelta, balances, breakdownOk, groupNets, lines, myExpense, owedToMe, personBalances } from './helpers';
 import { convert, fmt, parseAmount, setGrouping, tidyAmount, toInput } from '../src/lib/money';
 import { addMonths, occurrences, periodRange } from '../src/lib/dates';
@@ -160,6 +160,21 @@ describe('ledger', () => {
     expect(lines(t, 'expense', data().settings).map(l => l.amount)).toEqual([2000, 1000]);
   });
   it('drills into nested tags', () => breakdownOk());
+});
+describe('sharing out the rest', () => {
+  const abc = ['a', 'b', 'c'];
+  it('fills in only what was not typed', () => {
+    expect(fillRest(10000, abc, {})).toEqual({ a: 3334, b: 3333, c: 3333 });
+    expect(fillRest(10000, abc, { a: 4000 })).toEqual({ a: 4000, b: 3000, c: 3000 });
+    expect(fillRest(10000, abc, { a: 4000, b: 5000 })).toEqual({ a: 4000, b: 5000, c: 1000 });
+    // Typed amounts stay, also when they don't add up.
+    expect(fillRest(10000, abc, { a: 4000, b: 5000, c: 2000 })).toEqual({ a: 4000, b: 5000, c: 2000 });
+    expect(fillRest(10000, abc, { a: 9000, b: 5000 })).toEqual({ a: 9000, b: 5000, c: 0 });
+    expect(fillRest(10000, abc, { a: 0 })).toEqual({ a: 0, b: 5000, c: 5000 });
+    expect(fillRest(10000, abc, { a: undefined })).toEqual({ a: 0, b: 5000, c: 5000 });
+  });
+  it('keeps the proportions there were', () =>
+    expect(fillRest(10000, abc, { a: 4000 }, { a: 1, b: 2, c: 1 })).toEqual({ a: 4000, b: 4000, c: 2000 }));
 });
 describe('money', () => {
   it('parses common formats', () => {

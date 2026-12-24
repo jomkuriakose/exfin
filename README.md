@@ -93,6 +93,7 @@ File names are inside `src/`.
 
 **Splitting** (`ui/SplitEditor.tsx`, `lib/split.ts`)
 - Six ways: equally, by amount, percent, shares, adjustment, or item by item. With items, tax and tip are spread in proportion.
+- By amount or percent, whatever the typed ones leave is shared by the others (`fillRest`). Typed ones never change by themselves; an emptied box is filled in again.
 - Several people can pay one bill, each a different amount, also someone who has no part in it. What people paid and what they owe are independent.
 - Your own payment can come from several accounts. Friends see how much you paid, never from which account or that there were several.
 - Shared bills can repeat, such as rent.
@@ -605,7 +606,7 @@ npm run check
 
 This runs formatting, type checks and the 259 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
 
-On 24 December 2026 all 261 unit tests and 461 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 24 December 2026 all 263 unit tests and 465 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 

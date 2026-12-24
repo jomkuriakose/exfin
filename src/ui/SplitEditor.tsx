@@ -5,7 +5,7 @@
 import { ensurePerson } from '../data/actions';
 import { useRef, useState } from 'react';
 import { ME, type Group, type ID, type SplitItem, type SplitMode } from '../lib/types';
-import { computeSplit, distribute, type SplitResult } from '../lib/split';
+import { computeSplit, distribute, fillRest, type SplitResult } from '../lib/split';
 import { fmt, rescale } from '../lib/money';
 import { Amount, fail, Icon, keepFocus, personName, Seg, useData } from './common';
 
@@ -15,6 +15,11 @@ export interface SplitState {
   people: ID[];
   mode: SplitMode;
   inputs: Record<ID, number>;
+  /**
+   * For Amounts and Percent: the shares typed since this way was chosen. The others follow from them, in proportion to
+   * `inputs`. Undefined value: the box was emptied a moment ago. Missing altogether: a saved bill nobody has touched.
+   */
+  typed?: Record<ID, number | undefined>;
   items: SplitItem[];
   /** One payer pays everything. Of several, the first without an amount of their own pays what the others leave. */
   payers: ID[];
@@ -41,8 +46,8 @@ export const MODES: [SplitMode, string][] = [
 ];
 const HINT: Record<SplitMode, string> = {
   equal: 'Everyone here pays the same.',
-  exact: 'Type what each person owes.',
-  percent: 'Type each person’s percentage.',
+  exact: 'Type what someone owes. The rest is shared by those you have not typed an amount for.',
+  percent: 'Type someone’s percentage. The rest is shared by those you have not typed one for.',
   shares: 'Give each person a number of shares, such as 2 for a couple.',
   adjust: 'Split equally, then add or take off an amount for someone.',
   items: 'List the items and who had them. Tax, tip or a discount is shared in proportion.',
@@ -54,13 +59,34 @@ export const rescaleSplit = (s: SplitState, from: string, to: string): SplitStat
   return {
     ...s,
     paid: Object.fromEntries(Object.entries(s.paid).map(([k, v]) => [k, rescale(v, from, to)])),
-    inputs: s.mode === 'exact' || s.mode === 'adjust' ? each(s.inputs) : s.inputs,
+    // With `typed`, the inputs are only proportions, which rounding would spoil.
+    inputs: (s.mode === 'exact' && !s.typed) || s.mode === 'adjust' ? each(s.inputs) : s.inputs,
+    typed:
+      s.mode === 'exact' && s.typed
+        ? Object.fromEntries(Object.entries(s.typed).map(([k, v]) => [k, rescale(v, from, to)]))
+        : s.typed,
     items: s.items.map(i => ({ ...i, amount: rescale(i.amount, from, to) })),
   };
 };
+/** What stands beside each person: typed, or filled in from what the typed ones leave. */
+export function splitInputs(s: SplitState, total: number): Record<ID, number> {
+  if (!s.typed) return s.inputs;
+  if (s.mode === 'exact') return fillRest(total, s.people, s.typed, s.inputs);
+  if (s.mode !== 'percent') return s.inputs;
+  // In thousandths only when someone typed those: 33.33 reads better than 33.333.
+  const typed = Object.entries(s.typed),
+    unit = typed.some(([, v]) => v && Math.abs(v * 100 - Math.round(v * 100)) > 1e-6) ? 1000 : 100,
+    whole = fillRest(
+      100 * unit,
+      s.people,
+      Object.fromEntries(typed.map(([p, v]) => [p, v && Math.round(v * unit)])),
+      s.inputs,
+    );
+  return Object.fromEntries(s.people.map(p => [p, s.typed![p] ?? whole[p] / unit]));
+}
 /** Each person's share from what has been entered. */
 export const resolveSplit = (s: SplitState, total: number): SplitResult =>
-  computeSplit(total, s.mode, s.people, s.inputs, s.items);
+  computeSplit(total, s.mode, s.people, splitInputs(s, total), s.items);
 /**
  * What each person paid, from what has been entered.
  * @returns also what is still missing, or too much
@@ -201,6 +227,8 @@ export function SplitEditor({
 }) {
   const d = useData(),
     res = resolveSplit(s, total),
+    inputs = splitInputs(s, total),
+    fills = s.mode === 'exact' || s.mode === 'percent',
     pay = resolvePayers(s, total);
   const groups = d.groups.filter(g => !g.archived || g.id === s.groupId);
   const chooseGroup = (id: ID) => {
@@ -210,37 +238,51 @@ export function SplitEditor({
       groupId: g?.id,
       people: g ? [ME, ...g.memberIds] : s.people,
       inputs: g ? {} : s.inputs,
+      typed: g ? {} : s.typed,
       items: g ? [] : s.items,
     });
   };
   const remove = (p: ID) => {
-    const { [p]: _, ...inputs } = s.inputs;
+    const { [p]: _, ...inputs } = s.inputs,
+      { [p]: __, ...typed } = s.typed ?? {};
     set({
       ...s,
+      typed: s.typed && typed,
       people: s.people.filter(x => x !== p),
       inputs,
       items: s.items.map(i => ({ ...i, people: i.people.filter(x => x !== p) })),
     });
   };
   const alsoPaid = (p: ID) => set({ ...s, payers: [...s.payers, p], paid: s.payers.length > 1 ? s.paid : {} });
-  const input = (p: ID, v: number | undefined) => set({ ...s, inputs: { ...s.inputs, [p]: v ?? 0 } });
+  const input = (p: ID, v: number | undefined) =>
+    set(fills ? { ...s, typed: { ...s.typed, [p]: v } } : { ...s, inputs: { ...s.inputs, [p]: v ?? 0 } });
+  /** A box left empty is filled in again. */
+  const leave = (p: ID, text: string) => {
+    if (!fills || text.trim() || !s.typed || !(p in s.typed)) return;
+    const { [p]: _, ...typed } = s.typed;
+    set({ ...s, typed });
+  };
+  const add = (id: ID) => {
+    const inputs = { ...s.inputs },
+      had = s.people.map(p => inputs[p] || 0);
+    if (s.mode === 'shares') inputs[id] = 1;
+    // Someone new gets as much of the rest as the others do on average.
+    else if (fills && s.typed) inputs[id] = had.reduce((a, b) => a + b, 0) / (had.length || 1);
+    set({ ...s, people: [...s.people, id], inputs });
+  };
   const item = (i: number, o: Partial<SplitItem>) =>
     set({ ...s, items: s.items.map((x, k) => (k === i ? { ...x, ...o } : x)) });
   const changeMode = (mode: SplitMode) => {
+    if (mode === s.mode) return;
     // Start from the current split, so switching modes means adjusting rather than retyping.
     let inputs: Record<ID, number> = {},
       items = s.items;
-    if (mode === 'exact') inputs = computeSplit(total, s.mode, s.people, s.inputs, s.items).shares;
-    if (mode === 'percent') {
-      const n = s.people.length,
-        each = Math.floor(10000 / n) / 100;
-      inputs = Object.fromEntries(
-        s.people.map((p, i) => [p, i ? each : Math.round((100 - each * (n - 1)) * 100) / 100]),
-      );
-    }
+    // From an equal split nothing is needed: without proportions, everyone gets the same.
+    if (mode === 'exact' && s.mode !== 'equal')
+      inputs = s.mode === 'shares' || s.mode === 'percent' ? splitInputs(s, total) : res.shares;
     if (mode === 'shares') inputs = Object.fromEntries(s.people.map(p => [p, 1]));
     if (mode === 'items' && !items.length) items = [{ name: '', amount: 0, people: [...s.people] }];
-    set({ ...s, mode, inputs, items });
+    set({ ...s, mode, inputs, items, typed: {} });
   };
   const bad = showErrors ? (pay.error ?? res.error) : undefined;
   return (
@@ -343,13 +385,7 @@ export function SplitEditor({
       </div>
       <div className="field">
         <span>Split between</span>
-        <PersonPicker
-          exclude={s.people}
-          label="Add a person"
-          onPick={id =>
-            set({ ...s, people: [...s.people, id], inputs: s.mode === 'shares' ? { ...s.inputs, [id]: 1 } : s.inputs })
-          }
-        />
+        <PersonPicker exclude={s.people} label="Add a person" onPick={add} />
       </div>
       <Seg label="How to split" value={s.mode} options={MODES} onChange={changeMode} />
       <small>{HINT[s.mode]}</small>
@@ -414,15 +450,17 @@ export function SplitEditor({
                 aria-label={`${personName(d, p)} amount`}
                 signed={s.mode === 'adjust'}
                 cur={cur}
-                value={s.inputs[p]}
+                value={fills && s.typed && p in s.typed ? s.typed[p] : inputs[p]}
                 onChange={v => input(p, v)}
+                onBlur={e => leave(p, e.target.value)}
               />
             ) : (
               (s.mode === 'percent' || s.mode === 'shares') && (
                 <Num
                   label={`${personName(d, p)} ${s.mode}`}
-                  value={s.inputs[p]}
+                  value={inputs[p]}
                   onChange={v => input(p, v)}
+                  onBlur={e => leave(p, e.target.value)}
                   suffix={s.mode === 'percent' ? '%' : '×'}
                 />
               )

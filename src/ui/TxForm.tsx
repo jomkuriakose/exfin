@@ -38,6 +38,7 @@ import {
   rescaleSplit,
   resolvePayers,
   resolveSplit,
+  splitInputs,
   SplitEditor,
   type SplitState,
 } from './SplitEditor';
@@ -289,7 +290,7 @@ export function TxForm({
               payers: resolvePayers(split, total).payers,
               shares: resolveSplit(split, total).shares,
               mode: split.mode,
-              inputs: split.inputs,
+              inputs: splitInputs(split, total),
               items: split.mode === 'items' ? split.items : undefined,
               groupId: split.groupId,
             }

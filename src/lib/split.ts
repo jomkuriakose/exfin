@@ -20,6 +20,24 @@ export function distribute(total: number, weights: number[]): number[] {
   for (let k = 0; left > 0; k++, left--) out[order[k % order.length][1]]++;
   return out.map(v => v * sign || 0);
 }
+/**
+ * Gives everyone without a typed value a part of what the typed ones leave, so that all of it is shared out.
+ * A typed value is never changed, also when they add up to too much: the others then get 0.
+ * @param total whole number to share out
+ * @param weights how the rest is divided, such as the amounts from before. Equally when there are none.
+ */
+export function fillRest(
+  total: number,
+  people: ID[],
+  typed: Record<ID, number | undefined>,
+  weights: Record<ID, number> = {},
+): Record<ID, number> {
+  const free = people.filter(p => !(p in typed)),
+    rest = total - people.reduce((a, p) => a + (typed[p] ?? 0), 0),
+    w = free.map(p => Math.max(0, weights[p] || 0)),
+    parts = distribute(Math.max(0, rest), w.some(x => x > 0) ? w : free.map(() => 1));
+  return Object.fromEntries(people.map(p => [p, p in typed ? (typed[p] ?? 0) : parts[free.indexOf(p)]]));
+}
 /** Each person's share, and what is wrong with the entries, if anything. */
 export interface SplitResult {
   shares: Record<ID, number>;
