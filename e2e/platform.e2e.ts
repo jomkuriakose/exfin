@@ -166,31 +166,58 @@ test('a paused tab that keeps the storage to itself is explained, not a blank pa
   await page.evaluate(() => (window as any).release());
   await expect(page.getByLabel('Main currency')).toBeVisible();
 });
-test('a paused tab that holds up saving is explained, and the change is saved once it lets go', async ({ page }) => {
-  await start(page);
-  await addAccount(page, 'Bank', '10');
-  await page.evaluate(
-    () =>
-      new Promise<void>(taken => {
-        void navigator.locks.request('exfin-vault', () => {
-          taken();
-          return new Promise(done => Object.assign(window, { release: done }));
-        });
-      }),
-  );
-  const d = await newTx(page),
-    note = page.getByText('Waiting for another ExFin tab');
-  await d.getByLabel('Amount').first().fill('4');
-  await d.getByRole('button', { name: 'Add transaction' }).click();
-  await expect(note).toBeVisible({ timeout: 9000 });
-  // Shown after the form and in the same layer, so above it.
-  expect(await note.evaluate(e => e.matches(':popover-open'))).toBe(true);
-  await page.evaluate(() => (window as any).release());
-  await expect(note).toBeHidden();
-  await expect(d).toBeHidden();
-  await open(page, 'accounts');
-  await expect(page.locator('main')).toContainText('£6.00');
-});
+for (const what of ['lock', 'storage'] as const)
+  test(`a paused tab that holds up saving (${what}) is explained, and the change is saved once it lets go`, async ({
+    page,
+  }) => {
+    await start(page);
+    await addAccount(page, 'Bank', '10');
+    // Paused while it only reads, a tab has no lock, but nobody can write.
+    if (what === 'storage')
+      await page.evaluate(async () => {
+        for (const { name } of await indexedDB.databases()) {
+          const db = await new Promise<IDBDatabase>((ok, no) => {
+            const r = indexedDB.open(name!);
+            r.onsuccess = () => ok(r.result);
+            r.onerror = () => no(r.error);
+          });
+          if (!db.objectStoreNames.contains('rows')) {
+            db.close();
+            continue;
+          }
+          let on = true;
+          Object.assign(window, { release: () => (on = false) });
+          const rows = db.transaction('rows').objectStore('rows'),
+            read = () => {
+              if (on) rows.count().onsuccess = read;
+              else db.close();
+            };
+          read();
+        }
+      });
+    else
+      await page.evaluate(
+        () =>
+          new Promise<void>(taken => {
+            void navigator.locks.request('exfin-vault', () => {
+              taken();
+              return new Promise(done => Object.assign(window, { release: done }));
+            });
+          }),
+      );
+    const d = await newTx(page),
+      note = page.getByText('Waiting for another ExFin tab');
+    await d.getByLabel('Amount').first().fill('4');
+    await d.getByRole('button', { name: 'Add transaction' }).click();
+    await expect(note).toBeVisible({ timeout: 9000 });
+    // Shown after the form and in the same layer, so above it.
+    expect(await note.evaluate(e => e.matches(':popover-open'))).toBe(true);
+    await page.evaluate(() => (window as any).release());
+    await expect(note).toBeHidden();
+    await expect(d).toBeHidden();
+    await open(page, 'accounts');
+    await expect(page.locator('main')).toContainText('£6.00');
+  });
 const css = (page: Page, name: string) =>
   page.evaluate(n => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name);
 const tabPicture = (page: Page) => page.locator('link[rel="icon"]').getAttribute('href');
@@ -965,7 +992,7 @@ test('a press counts when the form moves under the finger', async ({ page }) => 
   const iPhone = await page.evaluate(() => /iPhone/.test(navigator.userAgent)),
     add = dlg(page).getByRole('button', { name: 'Add person' }),
     /** Moves the form up during the press, as a phone's keyboard does. */
-    press = async (how: { off?: number; covered?: boolean; renamed?: boolean } = {}) => {
+    press = async (how: { off?: number; covered?: boolean; renamed?: boolean; clicked?: boolean } = {}) => {
       const button = (await add.elementHandle())!, // also when its name changes
         b = (await button.boundingBox())!,
         [x, y] = [b.x + 20, b.y + b.height / 2],
@@ -999,8 +1026,11 @@ test('a press counts when the form moves under the finger', async ({ page }) => 
         await page.mouse.down();
       }
       await shift();
-      if (iPhone) await touch('touchend', how.off ?? 0);
-      else {
+      if (iPhone) {
+        await touch('touchend', how.off ?? 0);
+        // Or it does make a click, on what is there now.
+        if (how.clicked) await page.mouse.click(x, y);
+      } else {
         if (how.off) await page.mouse.move(x + how.off, y);
         await page.mouse.up();
       }
@@ -1018,6 +1048,12 @@ test('a press counts when the form moves under the finger', async ({ page }) => 
   await press();
   await expect(dlg(page)).toBeHidden();
   await expect(page.locator('main').getByText('Asha', { exact: true })).toHaveCount(1);
+  if (iPhone) {
+    await form('Chitra');
+    await press({ clicked: true });
+    await expect(dlg(page)).toBeHidden();
+    await expect(page.locator('main').getByText('Chitra', { exact: true })).toHaveCount(1);
+  }
   // Let go elsewhere, covered, or not the same button any more: not pressed.
   for (const how of [{ off: 60 }, { covered: true }, { renamed: true }]) {
     await form('Bala');

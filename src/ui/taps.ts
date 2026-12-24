@@ -178,9 +178,12 @@ export function everyTap(): () => void {
       if (!t) return;
       if (!t.pressed) before(t);
       done(t);
-      if (!t.pressed) return;
+      // iOS clicks what is under the finger now. If the button has moved away from there, that is something else.
+      const missed = !t.pressed && e.target instanceof Node && !t.el.contains(e.target) && slid(t);
+      if (!t.pressed && !missed) return;
       e.preventDefault();
       e.stopImmediatePropagation();
+      if (missed) t.el.click();
     };
   const all: [string, (e: never) => void][] = [
     ['scroll', scroll],

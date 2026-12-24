@@ -136,15 +136,19 @@ const setHeld = (now: boolean) => {
 };
 /** Whether another tab has kept this one waiting for some seconds. An iPhone can pause a tab in the middle of its work. */
 export const useHeld = () => useSyncExternalStore(subscribe, () => held);
+/** Starts to count how long this tab is kept waiting. Call the result when the wait is over; more than once does no harm. */
+const waiting = () => {
+  const long = setTimeout(setHeld, 4000, true);
+  return () => {
+    clearTimeout(long);
+    setHeld(false);
+  };
+};
 /** Runs work alone: nothing else reads or writes the storage meanwhile, in this tab or another. */
 export function exclusive<T>(work: () => Promise<T>): Promise<T> {
   const run = async (): Promise<T> => {
     if (!globalThis.navigator?.locks) return work();
-    const long = setTimeout(setHeld, 4000, true),
-      go = () => {
-        clearTimeout(long);
-        setHeld(false);
-      };
+    const go = waiting();
     try {
       return (await navigator.locks.request('exfin-vault', () => {
         go();
@@ -355,18 +359,23 @@ async function commit(w: Writer, quiet: boolean) {
       return { k, d, v: bytes && (await seal(data, bytes, k)) };
     }),
   );
-  const rev = await vault.transaction('rw', vault.rows, vault.files, vault.meta, async () => {
-    const r = ((await vault.meta.get('rev'))?.value ?? 0) + 1;
-    await vault.meta.put({ key: 'rev', value: r });
-    const old = await vault.rows.bulkGet(rows.map(x => x.k));
-    await vault.rows.bulkPut(rows.map(({ k, v, d }, i) => ({ k, v, d, r, b: old[i]?.b ?? 0 })));
-    // A deleted receipt leaves a note for the server, if there is an account.
-    const tell = !!(await vault.meta.get('sync')),
-      keep = (f: FileRow) => !!f.v || (tell && !!f.d);
-    await vault.files.bulkPut(files.filter(keep));
-    await vault.files.bulkDelete(files.filter(f => !keep(f)).map(f => f.k));
-    return r;
-  });
+  // A tab that was paused while it only read has no lock, but the browser lets nobody write until it is done.
+  const go = waiting();
+  const rev = await vault
+    .transaction('rw', vault.rows, vault.files, vault.meta, async () => {
+      const r = ((await vault.meta.get('rev'))?.value ?? 0) + 1;
+      go();
+      await vault.meta.put({ key: 'rev', value: r });
+      const old = await vault.rows.bulkGet(rows.map(x => x.k));
+      await vault.rows.bulkPut(rows.map(({ k, v, d }, i) => ({ k, v, d, r, b: old[i]?.b ?? 0 })));
+      // A deleted receipt leaves a note for the server, if there is an account.
+      const tell = !!(await vault.meta.get('sync')),
+        keep = (f: FileRow) => !!f.v || (tell && !!f.d);
+      await vault.files.bulkPut(files.filter(keep));
+      await vault.files.bulkDelete(files.filter(f => !keep(f)).map(f => f.k));
+      return r;
+    })
+    .finally(go);
   seen = rev;
   const changed = new Set<Table>();
   ops.forEach((o, i) => {
