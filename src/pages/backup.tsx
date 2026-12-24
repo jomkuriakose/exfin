@@ -48,6 +48,7 @@ export function BackupPage() {
     [then, setThen] = useState<(() => void) | null>(null),
     [plain, setPlain] = useState<string[]>([]),
     [drop, setDrop] = useState(false),
+    [one, setOne] = useState<drive.DriveFile | null>(null),
     [setup, setSetup] = useState(false),
     [server, setServer] = useState(true);
   // Without ExFin's server, for example on your own simple host, Google wants an ID from each person.
@@ -232,6 +233,14 @@ export function BackupPage() {
                           >
                             Restore
                           </button>
+                          <button
+                            className="danger"
+                            disabled={!!busy}
+                            aria-label={`Delete the backup of ${when(f.createdTime)}`}
+                            onClick={() => setOne(f)}
+                          >
+                            Delete
+                          </button>
                         </div>
                       </li>
                     ))}
@@ -358,6 +367,26 @@ export function BackupPage() {
             try {
               await drive.remove(plain);
               toast('Unencrypted backups deleted.');
+            } finally {
+              await refresh();
+            }
+          }}
+        />
+      )}
+      {one && (
+        <Confirm
+          title="Delete this backup?"
+          text={`This permanently deletes the backup of ${when(one.createdTime)} from Google Drive. What is in ExFin stays.${
+            files?.length === 1
+              ? ` It is your only backup in Google Drive.${d.drive?.frequency === 'off' ? '' : ' ExFin makes a new one by itself when it is next due.'}`
+              : ''
+          }`}
+          label="Delete backup"
+          onClose={() => setOne(null)}
+          onYes={async () => {
+            try {
+              await drive.removeOne(one.id);
+              toast('Backup deleted.');
             } finally {
               await refresh();
             }

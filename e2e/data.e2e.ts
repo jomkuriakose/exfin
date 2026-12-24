@@ -374,6 +374,37 @@ test.describe('Google Drive', () => {
     await page.getByRole('button', { name: 'Disconnect' }).click();
     await expect(page.getByRole('button', { name: 'Connect Google Drive' })).toBeVisible();
   });
+  test('Google Drive: one backup can be deleted, also the last one', async ({ page }) => {
+    const files = await fakeGoogle(page);
+    await start(page);
+    await restore(page, sample(20));
+    await getWords(page);
+    await connect(page);
+    await expect.poll(() => files.length).toBe(1);
+    await page.getByLabel('Back up automatically').selectOption('off');
+    await page.getByRole('button', { name: 'Back up now' }).click();
+    await expect.poll(() => files.map(f => f.id)).toEqual(['f2', 'f1']);
+    const del = page.getByRole('button', { name: /^Delete the backup of/ });
+    await expect(del).toHaveCount(2);
+    if (process.env.SHOTS && test.info().project.name !== 'iphone-webkit') {
+      await del.first().scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${process.env.SHOTS}/drive-${test.info().project.name}.png` });
+    }
+    await del.first().click();
+    await dlg(page).getByRole('button', { name: 'Cancel' }).click();
+    expect(files).toHaveLength(2);
+    await del.first().click();
+    await expect(dlg(page)).not.toContainText('only backup');
+    await dlg(page).getByRole('button', { name: 'Delete backup' }).click();
+    await expect.poll(() => files.map(f => f.id)).toEqual(['f1']);
+    await expect(del).toHaveCount(1);
+    await expect(page.getByText(/Last backup/)).toBeVisible();
+    await del.click();
+    await expect(dlg(page)).toContainText('It is your only backup in Google Drive.');
+    await dlg(page).getByRole('button', { name: 'Delete backup' }).click();
+    await expect(page.getByText('No backup yet.')).toBeVisible();
+    expect(files).toHaveLength(0);
+  });
   test('Google Drive: old unencrypted backups can be deleted; erasing disconnects', async ({ page }) => {
     const files = await fakeGoogle(page);
     for (const id of ['old1', 'old2']) {

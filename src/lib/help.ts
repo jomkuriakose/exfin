@@ -260,6 +260,7 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
         points: [
           'Press **Connect Google Drive** on **Backup**. Once is enough for all devices signed in to your account.',
           'Backups are made while ExFin is open, and the newest seven are kept. **Download backup** saves one as a file.',
+          '**Delete** beside a backup in Google Drive removes that one for good.',
           'In Chrome or Edge on a computer, **Choose a folder** puts backups in a folder by themselves, also one that Dropbox, OneDrive or iCloud Drive keeps.',
           'On a phone, **Share backup** hands a backup to Files, a cloud app or an email to yourself.',
           'To go back, press **Restore** beside a backup, or choose a file. You need your 12 recovery words on a new device.',

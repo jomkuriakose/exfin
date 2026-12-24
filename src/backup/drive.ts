@@ -268,6 +268,17 @@ export async function unprotected(files: DriveFile[]): Promise<string[]> {
 export const remove = async (ids: string[]) => {
   for (const id of ids) await call(`${API}/files/${encodeURIComponent(id)}`, { method: 'DELETE' });
 };
+/**
+ * Deletes one backup the person chose. If it was the latest, the one before it counts as the latest from now on, so
+ * that ExFin never speaks of a backup that is gone, and makes a new one when it is due.
+ */
+export async function removeOne(id: string) {
+  const before = await list();
+  await remove([id]);
+  if (before[0]?.id !== id) return;
+  const next = before[1];
+  await setLink({ last: next && { at: Date.parse(next.createdTime), size: Number(next.size ?? 0) } });
+}
 /** Brings this device in step with the account first, so that a backup never leaves out what is on the others. */
 export async function haveEverything() {
   if (!(await local.get('account'))) return;
