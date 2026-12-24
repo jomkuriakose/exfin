@@ -3,6 +3,8 @@
  * rounding.
  * @module
  */
+import type { Grouping } from './types';
+
 /** The currencies on offer. */
 export const CURRENCIES = [
   'INR',
@@ -61,14 +63,49 @@ export function digits(currency: string): number {
     }
   })());
 }
+// The one choice for all amounts. It is set whenever the settings are read, so that no screen has to pass it on.
+let grouping: Grouping = 'indian';
+/** Chooses where the commas go in amounts from now on. */
+export const setGrouping = (g: Grouping = 'indian') => void (grouping = g);
+/** The language rules that write numbers the chosen way. */
+export const numberLocale = () => (grouping === 'indian' ? 'en-IN' : 'en-US');
+/** Adds the commas to a plain number, whose decimals may be unfinished: "-1234567.5" -> "-12,34,567.5". */
+export function group(plain: string): string {
+  const [whole, ...rest] = plain.split('.');
+  const at = grouping === 'indian' ? /\B(?=(\d\d)*\d{3}$)/g : /\B(?=(\d{3})+$)/g;
+  return [whole.replace(at, ','), ...rest].join('.');
+}
+/** Whether the device writes a comma where others write the decimal point. */
+const commaDecimal = () => (1.5).toLocaleString().includes(',');
 /**
- * An amount as text, as written where the device is.
+ * What an amount box shows after a change: only what belongs to a number, with the commas in the right places.
+ * @param text everything in the box now
+ * @param opts signed: a minus is allowed. pasted: it did not come from single keys, so it can be written the way of
+ * another country
+ */
+export function tidyAmount(text: string, opts: { signed?: boolean; pasted?: boolean } = {}): string {
+  let s = text.replace(/[^\d.,()\-\u2212]/g, '');
+  const minus = /^[-\u2212(]/.test(s) || /[-\u2212]$/.test(s);
+  s = s.replace(/[^\d.,]/g, '');
+  if (opts.pasted) {
+    const dot = s.lastIndexOf('.'),
+      comma = s.lastIndexOf(',');
+    if ((dot >= 0 && comma > dot) || /^\d+,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+    else if (/^\d{1,3}(\.\d{3}){2,}$/.test(s)) s = s.replace(/\./g, '');
+  } else if (commaDecimal() && !s.includes('.') && /\d,$/.test(s)) s = s.slice(0, -1) + '.'; // the only such key on some phones
+  s = s.replace(/,/g, '');
+  const dot = s.indexOf('.') + 1;
+  if (dot) s = s.slice(0, dot) + s.slice(dot).replace(/\./g, '');
+  return (minus && opts.signed ? '-' : '') + group(s);
+}
+/**
+ * An amount as text, with the commas as chosen in Settings.
  * @param minor the amount in the smallest unit
  * @param opts sign: also show a plus. compact: short, such as 1.2K
  */
 export function fmt(minor: number, currency: string, opts: { sign?: boolean; compact?: boolean } = {}): string {
   const d = digits(currency);
-  return new Intl.NumberFormat(undefined, {
+  return new Intl.NumberFormat(numberLocale(), {
     style: 'currency',
     currency,
     currencyDisplay: 'narrowSymbol',
@@ -78,9 +115,9 @@ export function fmt(minor: number, currency: string, opts: { sign?: boolean; com
       : { minimumFractionDigits: d, maximumFractionDigits: d }),
   }).format((minor || 0) / 10 ** d);
 }
-/** Minor units to a plain editable string, e.g. 1250 -> "12.50". */
+/** Minor units to an editable string, e.g. 1250 -> "12.50" and 12345678 -> "1,23,456.78". */
 export const toInput = (minor: number | undefined, currency: string) =>
-  minor == null ? '' : (minor / 10 ** digits(currency)).toFixed(digits(currency));
+  minor == null ? '' : group((minor / 10 ** digits(currency)).toFixed(digits(currency)));
 
 /** Keeps the number someone typed when the currency changes: 1000 yen becomes 1000.00 pounds, not 10.00. */
 export const rescale = <T extends number | undefined>(minor: T, from: string, to: string) =>

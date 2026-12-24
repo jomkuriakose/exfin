@@ -15,6 +15,7 @@ import type { Notice } from '../lib/notices';
 import { noteOwn, type Moved } from './note';
 import { track } from './track';
 import { hiddenName, open, seal, text, type Bytes } from '../crypto/box';
+import { setGrouping } from '../lib/money';
 import { DEFAULT_SETTINGS, SORT, TABLES } from './tables';
 import { currentKeys, destroy, isOpen, vault, type FileRow, type Row } from './vault';
 
@@ -94,6 +95,7 @@ function build(changed: Iterable<Table> = ALL, old?: Snapshot): Snapshot {
     const rows = [...(maps[t] as Map<string, any>).values()];
     if (t === 'settings') {
       next.settings = { ...DEFAULT_SETTINGS, ...rows[0] };
+      setGrouping(next.settings.grouping);
       next.ready = rows.length > 0;
     } else if (t === 'device') next.device = Object.fromEntries(rows.map((r: DeviceRow) => [r.id, r.value]));
     else if (t === 'drive') next.drive = rows[0];

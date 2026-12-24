@@ -26,6 +26,7 @@ import {
   toast,
   useData,
   useRoute,
+  typedAmount,
 } from '../ui/common';
 import { TYPE_LABEL } from '../ui/TxForm';
 import { put, remove, uid } from '../data/store';
@@ -189,8 +190,9 @@ function RuleForm({ r, preset, onClose }: { r?: Rule; preset: string; onClose: (
                   className="grow"
                   aria-label="Value"
                   type={f.field === 'date' ? 'date' : 'text'}
+                  inputMode={f.field === 'amount' ? 'decimal' : undefined}
                   value={f.value}
-                  onChange={e => setf(i, { value: e.target.value })}
+                  onChange={e => setf(i, { value: f.field === 'amount' ? typedAmount(e, f.value) : e.target.value })}
                 />
               )}
               {filters.length > 1 && (

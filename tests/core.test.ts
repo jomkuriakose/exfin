@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { computeSplit, distribute, simplify } from '../src/lib/split';
 import { accountDelta, balances, breakdownOk, groupNets, lines, myExpense, owedToMe, personBalances } from './helpers';
-import { convert, parseAmount } from '../src/lib/money';
+import { convert, fmt, parseAmount, setGrouping, tidyAmount, toInput } from '../src/lib/money';
 import { addMonths, occurrences, periodRange } from '../src/lib/dates';
 import { budgetStatus, dueDates, forecast, project, topBudgets } from '../src/lib/planning';
 import { applyRules, matches } from '../src/lib/rules';
@@ -176,6 +176,48 @@ describe('money', () => {
       expect(parseAmount(s, 'USD'), s).toBe(v);
     expect(parseAmount('abc', 'USD')).toBeNaN();
     expect(parseAmount('500', 'JPY')).toBe(500);
+  });
+  it('writes the commas as chosen in Settings, and as someone types', () => {
+    const type = (keys: string) => [...keys].reduce((s, k) => tidyAmount(s + k), '');
+    expect([fmt(1e9, 'INR'), fmt(-123456789, 'USD'), toInput(1e9, 'INR')]).toEqual([
+      '₹1,00,00,000.00',
+      '-$12,34,567.89',
+      '1,00,00,000.00',
+    ]);
+    expect(['1', '100', '1000', '100000', '1234567.5', '1.2.3', '12a3', '1,000'].map(type)).toEqual([
+      '1',
+      '100',
+      '1,000',
+      '1,00,000',
+      '12,34,567.5',
+      '1.23',
+      '123',
+      '1,000',
+    ]);
+    setGrouping('thousands');
+    expect([fmt(1e12, 'INR'), toInput(-1e9, 'USD'), type('1234567.5')]).toEqual([
+      '₹10,000,000,000.00',
+      '-10,000,000.00',
+      '1,234,567.5',
+    ]);
+    // Pasted from elsewhere, also from a country that writes a comma for the decimals.
+    for (const [from, to] of [
+      ['₹2,50,000.00', '250,000.00'],
+      ['1.234,56', '1,234.56'],
+      ['12,5', '12.5'],
+      ['1.234.567', '1,234,567'],
+      ['(4500.00)', '-4,500.00'],
+      ['\u2212300', '-300'],
+    ])
+      expect(tidyAmount(from, { pasted: true, signed: true }), from).toBe(to);
+    expect(tidyAmount('-5')).toBe('5');
+    // What the box shows is always read back as the same amount.
+    for (const g of ['indian', 'thousands'] as const) {
+      setGrouping(g);
+      for (const c of ['INR', 'JPY', 'KWD'])
+        for (const n of [0, 5, -99, 100000, 12345678, -98765432101]) expect(parseAmount(toInput(n, c), c)).toBe(n);
+    }
+    setGrouping();
   });
   it('converts between currencies with different decimals', () => {
     expect(convert(1000, 'JPY', 'USD', 'USD', { JPY: 0.0065 })).toBe(650);

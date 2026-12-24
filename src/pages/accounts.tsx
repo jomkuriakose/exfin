@@ -245,7 +245,7 @@ function FixBalance({ a, balance, onClose }: { a: Account; balance: number; onCl
 function AccountForm({ a, onClose }: { a?: Account; onClose: () => void }) {
   const d = useData(),
     used = !!a && d.transactions.some(t => accountsOf(t).includes(a.id));
-  const [f, set] = useState<Partial<Account>>(a ?? { type: 'checking', currency: d.settings.baseCurrency, name: '' });
+  const [f, set] = useState<Partial<Account>>(a ?? { type: 'savings', currency: d.settings.baseCurrency, name: '' });
   const owes = LIABILITY.includes(f.type!),
     cur = f.currency!;
   // People think of debts as positive numbers, so the form shows what is owed.

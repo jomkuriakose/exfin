@@ -17,7 +17,7 @@ import {
 } from 'react';
 import type { Data, ID } from '../lib/types';
 import { ME } from '../lib/types';
-import { digits, fmt, parseAmount, toInput } from '../lib/money';
+import { digits, fmt, numberLocale, parseAmount, tidyAmount, toInput } from '../lib/money';
 import { tagPath } from '../lib/ledger';
 import { tagIcon } from '../lib/tagicons';
 import { ensureTag, normalTag as normal } from '../data/actions';
@@ -495,7 +495,30 @@ export function useCurrencyChange(cur: string, change: (from: string, to: string
     if (digits(from) !== digits(cur)) change(from, cur);
   }, [cur]);
 }
-/** Text box for an amount. Reports minor units; keeps what was typed. */
+/**
+ * Adds the commas to an amount box after a key press, and keeps the cursor where it was.
+ * @param shown what the box showed before
+ * @returns what it shows now
+ */
+export function typedAmount(e: React.ChangeEvent<HTMLInputElement>, shown: string, signed?: boolean): string {
+  const box = e.target,
+    raw = box.value,
+    { inputType: how = '', data } = e.nativeEvent as InputEvent,
+    pasted = /Paste|Drop/.test(how) || !how || (how === 'insertText' && (data?.length ?? 0) > 1),
+    tidy = tidyAmount(raw, { signed, pasted });
+  if (tidy !== raw) {
+    // The cursor stays behind the same digit, however many commas came or went before it.
+    let left = raw.slice(0, box.selectionStart ?? raw.length).replace(/[^\d.-]/g, '').length,
+      at = 0;
+    while (at < tidy.length && left > 0) if (tidy[at++] !== ',') left--;
+    // Delete was pressed in front of a comma: go past it, so that the next press has something to delete.
+    if (how === 'deleteContentForward' && tidy === shown && tidy[at] === ',') at++;
+    box.value = tidy;
+    if (document.activeElement === box) box.setSelectionRange(at, at);
+  }
+  return tidy;
+}
+/** Text box for an amount. Adds the commas as you type, and reports minor units. */
 export function Amount({
   value,
   cur,
@@ -522,8 +545,9 @@ export function Amount({
       autoComplete="off"
       value={text}
       onChange={e => {
-        setText(e.target.value);
-        let v: number | undefined = parseAmount(e.target.value, cur);
+        const tidy = typedAmount(e, text, signed);
+        setText(tidy);
+        let v: number | undefined = parseAmount(tidy, cur);
         if (Number.isNaN(v)) v = undefined;
         else if (!signed) v = Math.abs(v);
         last.current = v;
@@ -666,7 +690,7 @@ export const AccountSelect = ({
   );
 };
 /** 1 account, 2 accounts. */
-export const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`;
+export const count = (n: number, one: string) => `${n.toLocaleString(numberLocale())} ${one}${n === 1 ? '' : 's'}`;
 /**
  * An installed iPhone app only previews a downloaded file, and closing the preview loses it. The share sheet
  * there has Save to Files. If iOS refuses the share sheet, the preview still has a share button.

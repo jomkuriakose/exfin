@@ -85,6 +85,15 @@ export function SettingsPage({ install, update }: { install: (() => void) | null
             ))}
           </select>
         </Field>
+        <Field label="Commas in amounts" hint="Used wherever ExFin shows an amount, and added as you type one.">
+          <select
+            value={s.grouping ?? 'indian'}
+            onChange={e => void set({ grouping: e.target.value as Settings['grouping'] })}
+          >
+            <option value="indian">1,00,00,000 (lakh and crore)</option>
+            <option value="thousands">10,000,000 (thousand and million)</option>
+          </select>
+        </Field>
         {others.map(c => (
           <div className="row" key={c}>
             <span className="grow">1 {c} is worth</span>

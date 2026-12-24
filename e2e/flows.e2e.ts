@@ -74,7 +74,7 @@ test('changing account keeps the typed amount, whatever the currency', async ({ 
   await d.getByLabel('From account').selectOption({ label: 'Yen (JPY)' });
   await d.getByLabel('Amount').fill('1000');
   await d.getByLabel('From account').selectOption({ label: 'Bank (GBP)' });
-  await expect(d.getByLabel('Amount')).toHaveValue(/^1000(\.00)?$/);
+  await expect(d.getByLabel('Amount')).toHaveValue(/^1,000(\.00)?$/);
   await saveTx(page);
   await open(page, 'accounts');
   await expect(page.locator('main')).toContainText('£4,000.00');
@@ -1241,4 +1241,44 @@ test('the bell: my changes, a reminder and its settings', async ({ page }) => {
   await page.reload();
   await page.waitForTimeout(2500);
   await expect(main.getByText(/^Nothing yet/)).toBeVisible();
+});
+
+test('amounts: commas appear while typing, the Indian way or in thousands; a new account is Savings', async ({
+  page,
+}) => {
+  await start(page, 'INR');
+  await open(page, 'accounts');
+  await page.getByRole('button', { name: 'Add account' }).click();
+  const d = dlg(page),
+    box = d.getByLabel('Balance when you start');
+  await expect(d.getByLabel('Type')).toHaveValue('savings');
+  await d.getByLabel('Name').fill('Bank');
+  await box.pressSequentially('10000000');
+  await expect(box).toHaveValue('1,00,00,000');
+  // A digit in the middle: the cursor stays behind it.
+  const cursor = (at: number) => box.evaluate((x: HTMLInputElement, n) => x.setSelectionRange(n, n), at);
+  await cursor(1);
+  await box.pressSequentially('25');
+  await expect(box).toHaveValue('1,25,00,00,000');
+  await box.press('Backspace');
+  await box.press('Backspace');
+  await expect(box).toHaveValue('1,00,00,000');
+  await cursor(11);
+  await box.pressSequentially('.50');
+  await expect(box).toHaveValue('1,00,00,000.50');
+  await d.getByRole('button', { name: 'Add account' }).click();
+  await expect(d).toBeHidden();
+  await expect(page.locator('main')).toContainText('₹1,00,00,000.50');
+
+  await open(page, 'settings');
+  await page.getByLabel('Commas in amounts').selectOption('thousands');
+  await open(page, 'accounts');
+  await expect(page.locator('main')).toContainText('₹10,000,000.50');
+  const t = await newTx(page),
+    amount = t.getByLabel('Amount');
+  await amount.pressSequentially('1234567');
+  await expect(amount).toHaveValue('1,234,567');
+  await t.getByLabel('Description').fill('Car');
+  await saveTx(page);
+  await expect(page.locator('main')).toContainText('₹8,765,433.50');
 });

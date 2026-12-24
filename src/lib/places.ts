@@ -82,7 +82,7 @@ export const PLACES: Record<string, Place[]> = {
   ],
   account: [at('Sign in', 'google login'), at('Your devices', 'lost sign out phone'), at('Sign-in history', 'login')],
   settings: [
-    at('Currency', 'exchange rate money rupee'),
+    at('Currency', 'exchange rate money rupee commas number format lakh crore million'),
     at('Calendar', 'week month starts payday'),
     at('Alerts', 'low balance large expense warn'),
     at('How much ExFin shows', 'basic everything simple advanced'),

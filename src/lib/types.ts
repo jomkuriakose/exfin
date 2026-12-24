@@ -269,6 +269,8 @@ export interface Settings {
   name?: string;
   baseCurrency: string;
   rates: Record<string, number>;
+  /** Where the commas go in an amount: 1,00,00,000 or 10,000,000. Indian when missing. */
+  grouping?: Grouping;
   weekStart: number;
   monthStart: number;
   theme: 'auto' | 'light' | 'dark';
@@ -292,6 +294,8 @@ export interface Settings {
   /** When to remind of payments and budgets. See `lib/reminders.ts` for what applies when missing. */
   remind?: Remind;
 }
+/** Ways to write a large number: in lakh and crore, or in thousands and millions. */
+export type Grouping = 'indian' | 'thousands';
 /** The person's wishes about reminders. */
 export interface Remind {
   /** How many days before a payment. Below 0: never. */

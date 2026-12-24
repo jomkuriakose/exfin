@@ -24,6 +24,7 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
         points: [
           'Choose your main currency. No account is needed.',
           'On **Accounts**, press **Add account** for your bank, cash or card, with the balance it has now.',
+          'Large amounts are written as 1,00,00,000. For 10,000,000, change **Commas in amounts** in Settings.',
           'Press + (**Add transaction** on a computer) each time you spend or receive money.',
           'On **Security**, press **Get my recovery words** and write the 12 words on paper. Without them, nobody can open your backups or add a new device, not even whoever runs ExFin.',
         ],

@@ -158,7 +158,7 @@ The other calculations are in `lib/planning.ts`. None of this is financial or ta
 - Sync status, a list of your devices with **Sign out** for each, **I lost a device**, and **Delete account**.
 
 **Settings** (`pages/settings.tsx`)
-- Main currency and exchange rates, week start, month start (such as your payday), alert levels, light or dark, colours, install, and erase this device.
+- Main currency and exchange rates, commas in amounts (1,00,00,000 or 10,000,000, also while typing), week start, month start (such as your payday), alert levels, light or dark, colours, install, and erase this device.
 - **Basic or everything** (`lib/features.ts`): Basic leaves forecast, investments, retirement and rules out of the menu, and investments out of the form. Nothing is deleted.
 - **Internet and sync** (`data/network.ts`), for each device: by itself, only on request, or offline. Offline, requests to ExFin's server and Google Drive are refused before they leave the device. Changes wait and are sent later. Two exceptions need a press from you: signing in, and ending ExFin's access at Google.
 - **Version** (`ui/update.ts`): the version in use, and looking for a newer one. A new version is loaded completely first and starts only when you agree. The data is not part of it.
@@ -605,7 +605,7 @@ npm run check
 
 This runs formatting, type checks and the 259 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
 
-On 24 December 2026 all 260 unit tests and 457 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 24 December 2026 all 261 unit tests and 461 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 

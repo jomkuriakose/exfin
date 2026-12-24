@@ -135,6 +135,7 @@ const SETTING: Record<string, (v: unknown) => boolean> = {
   name: str,
   baseCurrency: currency,
   rates: v => obj(v) && Object.entries(v).every(([c, n]) => currency(c) && num(n) && n >= 0),
+  grouping: v => v === 'indian' || v === 'thousands',
   weekStart: v => int(v) && v >= 0 && v <= 6,
   monthStart: v => int(v) && v >= 1 && v <= 28,
   theme: v => ['auto', 'light', 'dark'].includes(v as string),

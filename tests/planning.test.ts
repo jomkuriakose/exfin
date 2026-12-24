@@ -129,7 +129,7 @@ const goal: FireInput = {
 const flat = (r: number) => ({ shares: r, bonds: r, gold: r, cash: r });
 it('estimates are shown without small change', () => {
   expect(about(262_849, 'GBP')).toBe('£2,630');
-  expect(about(-75_510_212, 'GBP')).toBe('-£755,000');
+  expect(about(-75_510_212, 'GBP')).toBe('-£7,55,000');
   expect(about(1234, 'GBP')).toBe('£12');
   expect(about(0, 'GBP')).toBe('£0');
   expect(about(123_456, 'JPY').replace(/\D/g, '')).toBe('123000');

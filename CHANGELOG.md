@@ -9,6 +9,12 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 **Changed** (built, but switched off on the published site until R2 file storage is turned on; receipts stay encrypted in the database until then)
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
+**Added**
+- Commas appear by themselves while you type an amount. ExFin writes 1,00,00,000 unless you choose 10,000,000 under **Settings**, **Currency**, **Commas in amounts**. The choice holds for every amount on screen, whatever the language of the device.
+
+**Changed**
+- Savings is already chosen when you add an account.
+
 **Fixed**
 - Net worth by month showed the amount of a new account in every month of the year. An account now counts from the day you added it, or from its first transaction if that is earlier. The chart begins with the first month ExFin knows about.
 
