@@ -5,6 +5,7 @@
  */
 import Dexie, { type Table as Store } from 'dexie';
 import {
+  b64,
   deviceKey,
   keyFromPassphrase,
   keyFromSecret,
@@ -181,8 +182,9 @@ export async function setPassphrase(passphrase: string, proof?: Proof) {
 export async function turnOffLock(proof: Proof) {
   const account = await accountKey(proof),
     key = await deviceKey(),
-    { passphrase: _, finger: __, ...locks } = (await getLocks())!;
+    { passphrase: _, finger, ...locks } = (await getLocks())!;
   await putLocks({ ...locks, device: { key, box: await lockWith(key, account, 'device') } });
+  if (finger) await forgetPasskey(finger.credential);
 }
 /** Sets after how many minutes in the background ExFin locks. */
 export const setLockAfter = async (lockAfter: number) => putLocks({ ...(await getLocks())!, lockAfter });
@@ -198,6 +200,20 @@ export async function fingerAvailable(): Promise<boolean> {
     return false;
   }
 }
+/**
+ * Android gives the secret only for a passkey, which its password manager keeps. Without asking for one, it makes an
+ * older kind of key that can check a fingerprint but has no secret. Elsewhere there is no need to put ExFin in
+ * someone's list of passkeys.
+ */
+const wantsPasskey = () => /Android/.test(navigator.userAgent);
+/** Tells the password manager that a passkey is of no more use, where the browser can. It may ignore this. */
+async function forgetPasskey(id: Bytes) {
+  const api = globalThis.PublicKeyCredential as unknown as {
+    signalUnknownCredential?: (o: { rpId: string; credentialId: string }) => Promise<void>;
+  };
+  const credentialId = b64(id).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  await api?.signalUnknownCredential?.({ rpId: location.hostname, credentialId }).catch(() => {});
+}
 async function fingerKey(id: Bytes, salt: Bytes): Promise<CryptoKey> {
   const got = (await navigator.credentials.get({
     publicKey: {
@@ -212,7 +228,12 @@ async function fingerKey(id: Bytes, salt: Bytes): Promise<CryptoKey> {
 async function fromFinger(got: PublicKeyCredential | null, salt: Bytes) {
   const secret = (got?.getClientExtensionResults() as { prf?: { results?: { first?: BufferSource } } })?.prf?.results
     ?.first;
-  if (!secret) throw new Error('This browser can’t unlock ExFin with a fingerprint or face. Use your passphrase.');
+  if (!secret)
+    throw new Error(
+      wantsPasskey()
+        ? 'Your phone checked you, but gave ExFin no key to unlock with. Try again, and choose Google Password Manager if it asks where to save the passkey. Otherwise use your passphrase.'
+        : 'This browser can’t unlock ExFin with a fingerprint or face. Use your passphrase.',
+    );
   const bytes = new Uint8Array(secret instanceof ArrayBuffer ? secret : (secret as Uint8Array<ArrayBuffer>));
   return keyFromSecret(bytes, salt, 'exfin/finger');
 }
@@ -232,20 +253,30 @@ export async function addFinger(proof: Proof) {
         { type: 'public-key', alg: -7 },
         { type: 'public-key', alg: -257 },
       ],
-      authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
+      authenticatorSelection: {
+        authenticatorAttachment: 'platform',
+        userVerification: 'required',
+        ...(wantsPasskey() && { residentKey: 'required', requireResidentKey: true }),
+      },
       extensions: { prf: { eval: { first: salt } } } as AuthenticationExtensionsClientInputs,
     },
   })) as PublicKeyCredential | null;
   if (!made) throw new Error('The fingerprint or face was not added.');
-  const credential = new Uint8Array(made.rawId),
-    kek = await fromFinger(made, salt).catch(() => fingerKey(credential, salt)), // some browsers need a second check
-    box = await lockWith(kek, account, 'finger');
-  await putLocks({ ...(await getLocks())!, finger: { credential, salt, box } });
+  const credential = new Uint8Array(made.rawId);
+  try {
+    const kek = await fromFinger(made, salt).catch(() => fingerKey(credential, salt)), // some browsers need a second check
+      box = await lockWith(kek, account, 'finger');
+    await putLocks({ ...(await getLocks())!, finger: { credential, salt, box } });
+  } catch (e) {
+    await forgetPasskey(credential);
+    throw e;
+  }
 }
 /** Removes unlocking by fingerprint or face. */
 export async function removeFinger() {
-  const { finger: _, ...locks } = (await getLocks())!;
+  const { finger, ...locks } = (await getLocks())!;
   await putLocks(locks);
+  if (finger) await forgetPasskey(finger.credential);
 }
 
 /* ---------- Recovery words ---------- */

@@ -114,7 +114,11 @@ export function SecurityPage() {
       {open === 'finger' && (
         <AskSheet
           title="Add fingerprint or face"
-          text="Your device asks for your fingerprint or face next."
+          text={
+            /Android/.test(navigator.userAgent)
+              ? 'Your phone offers to save a passkey for ExFin, and asks for your fingerprint or face. It may ask twice.'
+              : 'Your device asks for your fingerprint or face next.'
+          }
           label="Continue"
           onClose={() => setOpen(null)}
           run={async passphrase => {

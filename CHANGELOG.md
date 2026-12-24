@@ -14,6 +14,7 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 - Changes to shared bills arrive faster while you are on Shared or Notifications.
 
 **Fixed**
+- Fingerprint or face could not be added on Android phones. ExFin now saves a passkey there, because Android gives the key to unlock with only for those.
 - After a friend accepted an invitation, the bills could take minutes to appear unless you refreshed the page. They now come by themselves, usually within half a minute, when both have ExFin open.
 
 ## 24 December 2026: commas in amounts, net worth by month

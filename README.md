@@ -379,7 +379,7 @@ flowchart TD
 
 - Encryption is AES-256-GCM, using only what the browser provides. Each record has its own random nonce and is tied to its name, so records cannot be altered or swapped unnoticed.
 - The separate keys are made from the account key with HKDF-SHA-256. Names are scrambled with HMAC-SHA-256.
-- The passphrase is slowed down with PBKDF2-SHA-256, 600,000 rounds. Fingerprint and face use a secret from the device's reader (WebAuthn PRF).
+- The passphrase is slowed down with PBKDF2-SHA-256, 600,000 rounds. Fingerprint and face use a secret from the device's reader (WebAuthn PRF). Android gives one only for a passkey, so there ExFin saves one in the phone's password manager. The passkey alone opens nothing: the locked key is only on that phone.
 - With app lock off, the key that unlocks the account key is stored in the browser in a form scripts can use but not read out. Turning on app lock deletes it.
 - The 12 words are 128 random bits in the standard BIP-39 form. The last word includes a check, so most typing mistakes are noticed.
 
@@ -606,7 +606,7 @@ npm run check
 
 This runs formatting, type checks and the 259 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
 
-On 24 December 2026 all 264 unit tests and 469 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 24 December 2026 all 264 unit tests and 470 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 

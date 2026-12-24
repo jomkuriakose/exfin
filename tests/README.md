@@ -7,7 +7,7 @@ There are two sets:
 | Set | Folder | Tests | Time | What it does |
 |---|---|---|---|---|
 | **Unit tests** | `tests/` | 248 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
-| **Browser tests** | `e2e/` | 469, plus 11 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
+| **Browser tests** | `e2e/` | 470, plus 11 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
 
 ## Run them
 

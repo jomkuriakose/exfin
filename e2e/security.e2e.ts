@@ -107,10 +107,13 @@ test('app lock: locks by itself after time in the background', async ({ page }) 
   await expect(locked(page)).toBeVisible();
 });
 test('app lock: fingerprint', async ({ page }, info) => {
-  test.skip(info.project.name !== 'desktop', 'Needs a simulated fingerprint reader, which only this browser offers.');
+  test.skip(
+    !['desktop', 'android'].includes(info.project.name),
+    'Needs a simulated fingerprint reader, which only this browser offers.',
+  );
   const c = await page.context().newCDPSession(page);
   await c.send('WebAuthn.enable');
-  await c.send('WebAuthn.addVirtualAuthenticator', {
+  const { authenticatorId } = await c.send('WebAuthn.addVirtualAuthenticator', {
     options: {
       protocol: 'ctap2',
       ctap2Version: 'ctap2_1',
@@ -131,9 +134,14 @@ test('app lock: fingerprint', async ({ page }, info) => {
   await dlg(page).getByLabel('Your passphrase').fill(PASS);
   await dlg(page).getByRole('button', { name: 'Continue' }).click();
   await expect(dlg(page)).toBeHidden();
+  // Real Chrome on Android gives the secret only with a passkey. This reader gives it always, so look at what was made.
+  const { credentials } = await c.send('WebAuthn.getCredentials', { authenticatorId });
+  expect(credentials.map(x => x.isResidentCredential)).toEqual([info.project.name === 'android']);
   await page.reload();
   await page.getByRole('button', { name: 'Use fingerprint or face' }).click();
   await expect(page.getByRole('heading', { name: 'Security', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Remove fingerprint or face' }).click();
+  await expect(page.getByRole('button', { name: 'Add fingerprint or face' })).toBeVisible();
 });
 test('two tabs stay in step, and erasing one clears the other', async ({ page }) => {
   await start(page);
