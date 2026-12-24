@@ -104,8 +104,9 @@ export function tidyAmount(text: string, opts: { signed?: boolean; pasted?: bool
  * @param opts sign: also show a plus. compact: short, such as 1.2K
  */
 export function fmt(minor: number, currency: string, opts: { sign?: boolean; compact?: boolean } = {}): string {
-  const d = digits(currency);
-  return new Intl.NumberFormat(numberLocale(), {
+  const d = digits(currency),
+    amount = (minor || 0) / 10 ** d;
+  const f = new Intl.NumberFormat(numberLocale(), {
     style: 'currency',
     currency,
     currencyDisplay: 'narrowSymbol',
@@ -113,7 +114,13 @@ export function fmt(minor: number, currency: string, opts: { sign?: boolean; com
     ...(opts.compact
       ? { notation: 'compact', maximumFractionDigits: 1, minimumFractionDigits: 0 }
       : { minimumFractionDigits: d, maximumFractionDigits: d }),
-  }).format((minor || 0) / 10 ** d);
+  });
+  if (!opts.compact || grouping !== 'indian') return f.format(amount);
+  // Older browsers write T for thousand in India, which reads as trillion.
+  return f
+    .formatToParts(amount)
+    .map(p => (p.type === 'compact' ? p.value.replace(/^T/, 'K') : p.value))
+    .join('');
 }
 /** Minor units to an editable string, e.g. 1250 -> "12.50" and 12345678 -> "1,23,456.78". */
 export const toInput = (minor: number | undefined, currency: string) =>

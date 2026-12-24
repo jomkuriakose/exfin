@@ -19,6 +19,7 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 - On a phone, a button no longer stays lit after a tap, and boxes and buttons reached with a keyboard or a screen reader no longer hide under the bar at the bottom.
 - On a phone, all choices in the bars on Forecast and Notifications fit on the screen. On Forecast, “1 year” was hidden on an iPhone.
 - On a slow connection, the list of backups in Google Drive could leave out the newest one until the page was opened again. The backup itself was there.
+- On some phones, charts and the calendar wrote T for thousand with Indian commas, as in ₹4T. It is always K now.
 - A link to a topic in Help shows the topic from its title on, also when it is taller than the screen.
 - The Tax page opens faster with many transactions.
 

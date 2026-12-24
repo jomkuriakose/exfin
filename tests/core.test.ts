@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { computeSplit, distribute, fillRest, simplify } from '../src/lib/split';
 import { accountDelta, balances, breakdownOk, groupNets, lines, myExpense, owedToMe, personBalances } from './helpers';
 import { convert, fmt, parseAmount, setGrouping, tidyAmount, toInput } from '../src/lib/money';
@@ -233,6 +233,17 @@ describe('money', () => {
         for (const n of [0, 5, -99, 100000, 12345678, -98765432101]) expect(parseAmount(toInput(n, c), c)).toBe(n);
     }
     setGrouping();
+  });
+  it('short amounts say K for thousand, also in a browser that writes T', () => {
+    expect(fmt(400000, 'INR', { compact: true })).toBe('₹4K');
+    const old = vi.spyOn(Intl.NumberFormat.prototype, 'formatToParts').mockReturnValue([
+      { type: 'currency', value: '₹' },
+      { type: 'integer', value: '4' },
+      { type: 'compact', value: 'T' },
+    ] as Intl.NumberFormatPart[]);
+    expect(fmt(400000, 'INR', { compact: true })).toBe('₹4K');
+    old.mockRestore();
+    expect(fmt(40000000, 'INR', { compact: true })).toBe('₹4L');
   });
   it('converts between currencies with different decimals', () => {
     expect(convert(1000, 'JPY', 'USD', 'USD', { JPY: 0.0065 })).toBe(650);
