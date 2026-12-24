@@ -44,7 +44,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | Your accounts stay hidden from friends, also when you use several | Live |
 | Adding a whole group to an activity | Live |
 | Activities, such as a trip, with dates and a budget; a copy as PDF or web page for people without ExFin | Live |
-| **People** as a page of its own: who owes what, adding people, invitations | Built, not published yet |
+| **People** as a page of its own: who owes what, adding people, invitations | Live |
 | Sharing with a friend's own ExFin: both can edit, earlier versions, bringing back | Live, partly tried: two real people have not used it yet |
 
 ### Planning
@@ -54,7 +54,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | Budgets, and targets for saving and investing | Live |
 | Repeating payments at any interval, and what they cost per week, month, year or another cycle | Live |
 | Forecast and Insights | Live |
-| Investments, Retirement, FIRE | Live. Prices are typed in. FIRE as a part of Retirement: built, not published yet |
+| Investments, Retirement, FIRE | Live. Prices are typed in. FIRE is a part of Retirement |
 | GST: rate, numbers, totals and CSV. It files nothing | Live |
 | Tax: everything with the tag Tax, by tax year, with a file for a spreadsheet | Live. It gathers the figures and works out no tax |
 
@@ -74,7 +74,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | Everything encrypted on the device; the server can't read it | Live. No outside expert has checked it |
 | 12 recovery words, app lock, fingerprint or face | Live |
 | Lock button at the top of each page, for all open tabs | Live |
-| Locks by itself after the chosen time without use; stays open when the page is refreshed | Built, not published yet |
+| Locks by itself after the chosen time without use; stays open when the page is refreshed | Live |
 | Google sign-in, sync between devices, sign-in history, signing out a lost device | Live. Open to everyone with a Google account since 24 December; the administrator approves each new person |
 | Backup to Google Drive | Live, partly tried: a real backup worked, restoring one from the real Drive was not tried |
 | Backup to a file | Live |

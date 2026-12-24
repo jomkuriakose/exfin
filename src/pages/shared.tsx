@@ -69,7 +69,9 @@ export function SharedPage() {
     >
       {d.people.length > 0 && (
         <p>
-          <a href="#/people">See what each person owes</a>
+          <a className="button" href="#/people">
+            See what each person owes
+          </a>
         </p>
       )}
       <GroupList title="Activities" groups={d.groups.filter(x => x.trip && !x.archived)} />
