@@ -167,9 +167,7 @@ function Reminders() {
         <input type="checkbox" checked={w.budgets} onChange={e => set({ budgets: e.target.checked })} /> Remind me of
         budgets and targets
       </label>
-      <small>
-        When 80% of a budget is used, when it is passed, and when a target is not reached shortly before its time is up.
-      </small>
+      <small>At 80% of a budget, when it is passed, and when a target may be missed.</small>
     </Card>
   );
 }

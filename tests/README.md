@@ -6,8 +6,8 @@ There are two sets:
 
 | Set | Folder | Tests | Time | What it does |
 |---|---|---|---|---|
-| **Unit tests** | `tests/` | 248 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
-| **Browser tests** | `e2e/` | 482, plus 11 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
+| **Unit tests** | `tests/` | 270 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
+| **Browser tests** | `e2e/` | 560, plus 16 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
 
 ## Run them
 
@@ -92,7 +92,7 @@ npx playwright test account sharing --grep-invert @alone
 | `core.test.ts` | 36 | Splits, balances, budgets, forecast, repeating entries, rules, statement formats, currencies |
 | `share.test.ts` | 29 | Bills shared with friends: who sees what, two people changing one bill, leaving, new keys, false data from a friend or the server |
 | `sync.test.ts` | 30 | Login and sync: offline work, lost replies, a server that tampers or goes back in time, stolen sign-ins |
-| `crypto.test.ts` | 17 | Recovery words, app lock, nothing readable on disk, moving data from version 1.0, several tabs. Also the [rules about folders](../README.md#folders) |
+| `crypto.test.ts` | 18 | Recovery words, app lock, staying open on a refresh, nothing readable on disk, moving data from version 1.0, several tabs. Also the [rules about folders](../README.md#folders) |
 | `backup.test.ts` | 18 | Backup files, restoring, undo, Google Drive, old formats |
 | `stress.test.ts` | 12 | Thousands of random bills, dates, currencies and files, checked against rules that must always hold |
 | `review.test.ts` | 12 | Flaws found in the [security review](../docs/SECURITY-AND-STRUCTURE-REVIEW.md), by their number there |
@@ -117,7 +117,7 @@ Helpers: `helpers.ts` (sample records), `vault.ts` (a fresh encrypted database),
 | File | Covers |
 |---|---|
 | `flows.e2e.ts` | Everyday use: accounts, transactions, splits, groups, budgets, rules, repeating, search |
-| `platform.e2e.ts` | Screen sizes, accessibility, offline use, installing, updates, Back button, keyboard, hostile text, crash screen, 10,000 transactions, every design and the colours, Find, the search in the menu |
+| `platform.e2e.ts` | Screen sizes, accessibility, offline use, installing, updates, Back button, keyboard, hostile text, crash screen, 10,000 transactions, every design and the colours, the strip below the installed app, the small i, Find, the search in the menu |
 | `data.e2e.ts` | Import, export, backup, restore, Google Drive, the backup folder, the Share button |
 | `security.e2e.ts` | App lock, fingerprint (simulated), moving from version 1.0, two tabs |
 | `account.e2e.ts` | Sign-in, two devices, losing a device, deleting the account |
@@ -129,32 +129,34 @@ Helpers: `helpers.ts` (common steps such as adding an account), `local.mjs` (the
 
 ## Latest results
 
-Last full run: 24 December 2026, on version 1.1.0 with everything in the [change log](../CHANGELOG.md).
+Last full run: 25 December 2026, on version 1.1.0 with everything in the [change log](../CHANGELOG.md).
 
 | Where | Passed | Skipped | Failed |
 |---|---|---|---|
-| Unit tests | 267 | 0 | 0 |
-| Chrome at desktop, Android and iPhone size, and Safari's engine | 457 | 11 | 0 |
-| Android 16 emulator, real Chrome 134 | 65 | 9 | 0 |
-| iPhone 17 simulator (iOS 27.3), real Safari | 70 | 5 | 0 |
+| Unit tests | 270 | 0 | 0 |
+| Chrome at desktop, Android and iPhone size, and Safari's engine | 560 | 16 | 0 |
+| Android 16 emulator, real Chrome | 127 | 11 | 0 |
+| iPhone 17 simulator (iOS 27.3), real Safari | 126 | 18 | 0 |
 
-On the Android emulator, 63 passed in one run and two failed: one while the new phone was busy, one because Google Play services was updating and closed Chrome. Both passed when they were run again.
+**What the iPhone run found:** three faults, all fixed.
+- With app lock on, every refresh asked for the passphrase. Safari on iPhone can't pass a key from a page to its service worker, and says nothing about it. Safari's engine on a computer can, so the tests there passed.
+- When the style file of the screens did not arrive, ExFin stayed at "Opening ExFin…". This happened in every browser. The test before had only stopped the code file.
+- After a failed load, **Try again** could fail as well, because Safari on iPhone remembers for a while that a file failed.
 
-An earlier iPhone run found a fault: Back sometimes went one page too far after a form had opened another page. It is fixed, and the test for it then passed 24 times out of 24. The Android run is from just before that fix.
+**How the iPhone run is counted:** 116 of the 126 passed in one run. The others passed when they were run again, after the fixes above or after the temporary tool had learned something it could not do, such as Backspace. That tool is not part of this project, so the run cannot be repeated with a command from here. It taps by script, not with a finger. The 18 skipped tests need a second tab side by side, a hardware keyboard, a click that Safari itself makes, or something Safari does not have. Two of those things were done by hand instead, with real touches: a held button lights up in its own shape, and the calendar closes when its button is pressed again.
 
-**One failure without an explanation:** in the full run before the latest one, the test "when Google ends the access, ExFin says so and connects again" (`android`) did not see its message within 6 seconds. It then passed 92 times in repeats and in the next full run, with the message after 3 to 4 seconds each time that was measured. If it fails again, look at the automatic backup check in `src/App.tsx`.
+**On the computer** three long tests ran out of time in the full run, while the computer was busy with it: every page in Safari's engine, light and dark, and the strip in every design. Alone they passed in a third of their time or less. They now get more.
 
-**On GitHub** on 23 December, two tests passed only on the second try. One was a receipt that got lost when saving quickly, a real fault that is fixed now. The other, "app lock: wrong passphrase, right one, forgotten one" (`desktop`), waited more than 6 seconds for the lock to open. It then passed 36 times out of 36 on this computer; the cause was not found, and GitHub's slower machines are only a guess.
+**On Android** two tests failed in the full run. Both faults were in the tests: one used a kind of tap that the tool for Android does not have, one gave the lock 3 seconds where that phone needs a little more. The tests of a refresh with app lock, and of loading, were run again on the final version.
 
-**On 24 December** the test "a window that is only left open asks for news less often" failed for `android` and `iphone-webkit` in the full run. The fault was in the test: it went on after 60 ms, whether the server had answered or not. It now waits for the answer, and passed 48 times out of 48. ExFin itself did not change.
+**After a jam in Safari:** the temporary tool erased ExFin's storage many times in a row, and once Safari never finished doing so. ExFin then showed "Still opening" until Safari was closed completely. It was not seen in normal use. The page now says that this helps.
 
-**Another one:** in a trial of the automatic run, "login: two devices stay in step" (`iphone-webkit`) stood still for 8 seconds after pressing Continue on the stand-in for Google. It passed on the second try, and then 24 times out of 24. The cause was not found: it could be the stand-in, the server's answer or the browser engine.
-
-The iPhone run uses a temporary tool that is not part of this project, so it cannot be repeated with a command from here. It taps by script, not with a finger.
+**One failure without an explanation:** "login: two devices stay in step" (`iphone-webkit`) has stood still a few times for 8 seconds after pressing Continue on the stand-in for Google, and then passed every time when it was run again, last 18 times out of 18. The server had answered within a second. The cause could be the stand-in or the browser engine.
 
 **Why tests are skipped:** each needs something that browser doesn't have, such as a simulated fingerprint reader, a phone menu, or a second separate browser.
 
 **By hand, with real taps:**
+- iPhone simulator, on 25 December: setting up, the form for a transaction with its keyboard, an amount with commas and Backspace, the calendar, and a held button.
 - iPhone simulator, on 23 December, version 1.1.0: setting up, the Your data page, adding an account, and an expense with a photo from the gallery, cropped by dragging a corner.
 - Android emulator, on 14 December at `a527ab2`: installed from Chrome with its icon, updated, used in flight mode, restarted, all pages opened, Back button.
 - The published site on the Android emulator, on 14 December, without signing in: 38 browser tests passed in real Chrome and 5 were skipped. The update test failed because it edits a file on this computer, so it cannot apply there. One other failed once through a fault in the test, since fixed. By hand in the installed app: adding an expense, the question before discarding, restarting in flight mode, and reaching Google's page for login and for Drive.

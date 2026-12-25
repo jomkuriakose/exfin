@@ -4,7 +4,7 @@
  * @module
  */
 import { keepLook, lastLook } from '../data/look';
-import type { Design } from '../lib/designs';
+import { installFile, type Design } from '../lib/designs';
 
 /** Everything about how ExFin looks. */
 export interface Look {
@@ -33,9 +33,12 @@ export const logoNow = () => {
   return `data:image/svg+xml,${encodeURIComponent(isDark ? logoFile(deep, beside, '#fff') : logoFile(deep, '#f2f7f5', beside))}`;
 };
 
-/** What the browser shows around the page: the small picture in the tab, and the colour of the bars. */
+/** What is around the page: the small picture in the tab, the colour of the bars, and the strip below the installed app. */
 function around() {
   document.querySelector('link[rel="icon"]')?.setAttribute('href', logoNow());
+  document
+    .querySelector('link[rel="manifest"]')
+    ?.setAttribute('href', './' + installFile(now?.design ?? 'exfin', now?.theme ?? 'auto'));
   const c = getComputedStyle(document.body).backgroundColor;
   document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', c));
   listeners.forEach(f => f());

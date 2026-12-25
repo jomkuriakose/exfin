@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
+import { DESIGNS, installFile, STRIP } from './src/lib/designs.ts';
 import { releases } from './src/lib/releases.ts';
 
 /** Host settings, not app files. Hosts do not serve _headers, and one missing file would stop the whole offline install. */
@@ -27,7 +28,7 @@ const serviceWorker = () => ({
   generateBundle(this: any, _: unknown, bundle: Record<string, any>) {
     const files = [
       './',
-      ...Object.keys(bundle).filter(f => !f.endsWith('.map') && f !== 'index.html'),
+      ...Object.keys(bundle).filter(f => !/\.map$|^index\.html$|^manifest-/.test(f)),
       ...readdirSync('public').filter(f => !NOT_CACHED.includes(f)),
       NOTES,
     ];
@@ -72,19 +73,19 @@ self.addEventListener('install', e => e.waitUntil((async () => {
     }
   }
 })()));
-// The keys of a page that is being refreshed, for a few seconds and in memory only (src/data/lock.ts).
+// What a page needs to stay open while it is refreshed, encrypted, for a few seconds and in memory only (src/data/lock.ts).
 const kept = new Map(), sleep = ms => new Promise(done => setTimeout(done, ms));
 const letGo = t => { const k = kept.get(t); kept.delete(t); k?.done(); return k; };
 self.addEventListener('message', e => {
   const m = e.data;
   if (m === 'update') self.skipWaiting();
   else if (m === 'locked') [...kept.keys()].forEach(letGo);
-  else if (m?.keep) e.waitUntil(new Promise(done => { kept.set(m.keep, { base: m.base, used: m.used, done }); setTimeout(() => letGo(m.keep), 10000); }));
+  else if (m?.keep) e.waitUntil(new Promise(done => { kept.set(m.keep, { box: m.box, used: m.used, done }); setTimeout(() => letGo(m.keep), 10000); }));
   else if (m?.drop) letGo(m.drop);
   else if (m?.take) e.waitUntil((async () => {
     for (let i = 0; i < 10 && !kept.has(m.take); i++) await sleep(100);
     const k = letGo(m.take);
-    e.ports[0].postMessage(k ? { base: k.base, used: k.used } : null);
+    e.ports[0].postMessage(k ? { box: k.box, used: k.used } : null);
   })());
 });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('exfin-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
@@ -119,6 +120,22 @@ self.addEventListener('notificationclick', e => {
     });
   },
 });
+/** An install file for each design, so that the strip below the app on Android has its colour. The rest is the same. */
+const installFiles = () => ({
+  name: 'exfin-install-files',
+  apply: 'build' as const,
+  generateBundle(this: any) {
+    const base = JSON.parse(readFileSync('public/manifest.webmanifest', 'utf8'));
+    for (const d of DESIGNS)
+      (['light', 'dark'] as const).forEach((theme, i) =>
+        this.emitFile({
+          type: 'asset',
+          fileName: installFile(d, theme),
+          source: JSON.stringify({ ...base, theme_color: STRIP[d][i], background_color: STRIP[d][i] }),
+        }),
+      );
+  },
+});
 /** The local preview uses the same security policy as the published app. */
 const policy = readFileSync('public/_headers', 'utf8').match(/Content-Security-Policy: (.*)/)![1];
 /** The day of the last change, so that building the same code twice gives the same files. */
@@ -147,7 +164,7 @@ export default defineConfig({
       },
     },
   },
-  plugins: [react(), serviceWorker()],
+  plugins: [react(), serviceWorker(), installFiles()],
   server: { port: 5199, strictPort: true },
   preview: {
     port: 5198,

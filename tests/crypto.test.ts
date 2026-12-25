@@ -7,7 +7,18 @@ import { change, getData, put, readFile, refresh, remove, update } from '../src/
 import { cleanReceipts, ensurePerson, ensureTag, receipt } from '../src/data/actions';
 import { openData } from '../src/data/migrate';
 import { encodeNow, decode } from '../src/backup/file';
-import { lockState, setPassphrase, setWords, start, turnOffLock, unlock, vault, WrongLock } from '../src/data/vault';
+import {
+  forRefresh,
+  lockState,
+  reopen as reopenWith,
+  setPassphrase,
+  setWords,
+  start,
+  turnOffLock,
+  unlock,
+  vault,
+  WrongLock,
+} from '../src/data/vault';
 import { load } from '../src/data/store';
 import { data, tx } from './helpers';
 import { fresh, giveWords, ids, onDisk, reopen } from './vault';
@@ -104,6 +115,39 @@ it('app lock: opens with the passphrase or the words, and nothing else', async (
   await turnOffLock({ passphrase: 'battery staple' });
   expect(await reopen()).toBe('open');
   expect(ids()).toEqual(['a']);
+});
+it('app lock: a refresh opens again with the two halves together, and with neither alone', async () => {
+  const half = async () => (await vault.meta.get('refresh'))?.value as CryptoKey | undefined;
+  await giveWords();
+  await put('transactions', tx({ id: 'a' }));
+  expect(forRefresh()).toBeNull(); // without app lock there is nothing to pass on
+  await setPassphrase('correct horse');
+  const box = forRefresh()!;
+  expect((await half())!.extractable).toBe(false);
+  expect(await onDisk()).not.toContain(Buffer.from(box).toString('latin1'));
+
+  expect(await reopen()).toBe('locked');
+  expect(forRefresh()).toBeNull();
+  for (const wrong of [null, undefined, random(box.length), box.slice(1), await half()])
+    expect(await reopenWith(wrong)).toBe(false);
+  await expect(load()).rejects.toThrow('locked');
+  expect(await reopenWith(box)).toBe(true);
+  await load();
+  expect(ids()).toEqual(['a']);
+  expect(forRefresh()).toEqual(box); // ready for the next refresh
+
+  // Another tab that unlocks doesn't spoil what this one has.
+  await unlock({ passphrase: 'correct horse' });
+  expect(await reopen()).toBe('locked');
+  expect(await reopenWith(box)).toBe(true);
+
+  await vault.meta.delete('refresh');
+  expect(await reopen()).toBe('locked');
+  expect(await reopenWith(box)).toBe(false);
+  await unlock({ passphrase: 'correct horse' });
+  await turnOffLock({ passphrase: 'correct horse' });
+  expect(forRefresh()).toBeNull();
+  expect(await half()).toBeUndefined();
 });
 it('accented passphrases work from any keyboard', async () => {
   await giveWords();

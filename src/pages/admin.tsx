@@ -127,16 +127,14 @@ export function AdminPage() {
               </li>
             ))}
           </ul>
-          <small>
-            After your answer the server deletes the address. You can approve someone later whom you rejected.
-          </small>
+          <small>The server deletes the address after your answer. You can still approve someone you rejected.</small>
         </Card>
       )}
       <Card title="Maintenance">
         <p role="status">
           {d.closed === undefined
             ? 'The server is open.'
-            : 'The server is closed. Nobody can sync, sign in or share, except you. ExFin goes on working on each device, and changes are sent when you open it again.'}
+            : 'The server is closed. Only you can sync, sign in or share. ExFin goes on working on each device.'}
         </p>
         {d.closed === undefined ? (
           <form
@@ -193,8 +191,8 @@ export function AdminPage() {
         </label>
         {!d.open && (
           <small>
-            Not those you invite yourself: invite someone on <a href="#/people">People</a>, and they can start at once
-            with that address. People whom others invite still have to be approved.
+            Not those you invite yourself on <a href="#/people">People</a>: they can start at once. People whom others
+            invite still have to be approved.
           </small>
         )}
       </Card>
@@ -255,8 +253,8 @@ export function AdminPage() {
           ))}
         </ul>
         <small>
-          The server does not know who these people are: it deletes an address as soon as you have answered. Someone who
-          asks for help finds their account number on their Account page. To remove an account, pause it first.
+          The server does not know who these people are. They find their account number on their Account page. To remove
+          an account, pause it first.
         </small>
       </Card>
       {close && (

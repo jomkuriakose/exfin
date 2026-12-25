@@ -245,7 +245,7 @@
   font-size: 15px;
 }
 [data-design='fluent'] body {
-  background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 7%, var(--bg)), var(--bg) 45%) fixed;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 7%, var(--bg)), var(--bg) 45%) fixed var(--bg);
 }
 [data-design='fluent'] h1 {
   font-size: 1.75rem;

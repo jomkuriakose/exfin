@@ -260,7 +260,7 @@ test('login: working offline by choice, then only on request, then by itself aga
 test('login: a new device without an account is told to set up first', async ({ page }) => {
   await page.goto(SITE);
   await google(page, someone());
-  await expect(page.getByText('If you expected to find your data')).toBeVisible();
+  await expect(page.getByText('If you expected your data here')).toBeVisible();
   await page.getByRole('button', { name: 'Set up ExFin' }).click();
   await expect(page.getByRole('button', { name: 'Start' })).toBeVisible();
 });

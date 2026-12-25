@@ -108,10 +108,10 @@ export function AccountPage() {
         <Card title="Sign in">
           {me.closed !== undefined && <Closed text={me.closed} />}
           <p>
-            Sign in on each of your devices to keep them in step. Everything is encrypted on this device before it is
-            sent, so ExFin’s server and Google can’t read it.
+            Sign in on each of your devices to keep them in step. Your data is encrypted before it is sent: ExFin’s
+            server and Google can’t read it.
           </p>
-          <p>To add another device you also need your 12 recovery words. Google alone can’t unlock your data.</p>
+          <p>Another device also needs your 12 recovery words.</p>
           <div className="row">
             <button className="primary" onClick={signInWithGoogle}>
               Sign in with Google
@@ -119,7 +119,7 @@ export function AccountPage() {
           </div>
           <small>
             {me.asksFirst &&
-              'New here? Unless the administrator of this server invited you, they have to approve you first, and see your Google address to decide. '}
+              'New here? Unless the administrator of this server invited you, they have to approve you first. They see your Google address to decide. '}
             You can also go on using ExFin without an account.
           </small>
         </Card>
@@ -205,9 +205,9 @@ function LoginHistory() {
           </ul>
           <small>
             {strange
-              ? 'If a sign-in was not you, change your Google password. If someone may also know your recovery words, choose I lost a device above.'
+              ? 'Not you? Change your Google password. If someone may know your recovery words too, choose I lost a device above.'
               : 'Not you? Choose I lost a device above, and change your Google password.'}{' '}
-            Device names are encrypted, and ExFin does not record places or addresses.
+            ExFin does not record places or addresses.
           </small>
         </>
       )}
@@ -223,8 +223,8 @@ function NewAccount({ me, busy, create }: { me: Me; busy: boolean; create: () =>
       {!d.ready ? (
         <>
           <p>
-            Set up ExFin on this device first. If you expected to find your data, you may have used another Google
-            account. If you have a backup, choose Set up ExFin, then Restore a backup.
+            Set up ExFin on this device first. To restore a backup, choose Set up ExFin too. If you expected your data
+            here, try another Google account.
           </p>
           <div className="row wrap">
             <button className="primary" onClick={() => go('home')}>
@@ -241,8 +241,7 @@ function NewAccount({ me, busy, create }: { me: Me; busy: boolean; create: () =>
           </p>
           {!d.drive && (
             <p>
-              Google then asks whether ExFin may keep an encrypted backup in your Drive. You can allow or cancel it, and
-              your other devices follow.
+              Google then asks whether ExFin may keep an encrypted backup in your Drive. You can allow it or cancel.
             </p>
           )}
           <div className="row">
@@ -280,12 +279,12 @@ function Join({ me }: { me: Me }) {
         <p>
           {me.email ? `Signed in as ${me.email}.` : 'You are signed in.'}{' '}
           {mine
-            ? 'A device was reported lost, so your account has a new key and new recovery words. Enter the new words. What you changed here in the meantime is kept.'
+            ? 'A device was reported lost, so your account has new recovery words. Enter the new words. What you changed here is kept.'
             : 'Enter your recovery words to unlock your data here.'}
         </p>
         {locked && (
           <p className="err" role="alert">
-            App lock is on. Turn it off on the Security page first. You can turn it on again straight afterwards.
+            App lock is on. Turn it off on the Security page first. You can turn it on again afterwards.
           </p>
         )}
         <form
@@ -354,8 +353,8 @@ function Join({ me }: { me: Me }) {
       </Card>
       <Card title="Lost your words?">
         <p>
-          If another of your devices is signed in, open Security there and choose Make new words. If not, the data in
-          this account can’t be opened by anyone, and you can only start again.
+          On another device that is signed in, open Security and choose Make new words. Without one, nobody can open
+          this account’s data, and you can only start again.
         </p>
         <div className="row">
           <button className="danger" onClick={() => setLost(true)}>
@@ -407,7 +406,7 @@ function LostDevice({ onClose }: { onClose: () => void }) {
     setErr('');
     try {
       if ((await lockState()).on)
-        setErr('App lock is on. Turn it off on the Security page first. You can turn it on again straight afterwards.');
+        setErr('App lock is on. Turn it off on the Security page first. You can turn it on again afterwards.');
       else setAt((await whoAmI()).fresh ? 'words' : 'google');
     } catch (e) {
       setErr((e as Error).message);
@@ -437,16 +436,16 @@ function LostDevice({ onClose }: { onClose: () => void }) {
     );
   return (
     <Sheet title="I lost a device" onClose={onClose}>
-      <p>ExFin makes a new key for your account, so the lost device can’t open anything from now on.</p>
+      <p>Your account gets a new key, so the lost device can’t open anything new.</p>
       <ul>
         <li>You get 12 new recovery words. Have paper ready.</li>
-        <li>All your other devices are signed out. Enter the new words on each one you still have.</li>
-        <li>Google Drive backup stops, so the lost device can’t reach it. Connect it again afterwards.</li>
-        <li>Bills you share with friends get new keys too. Your friends don’t have to do anything.</li>
+        <li>Your other devices are signed out. Enter the new words on each one you still have.</li>
+        <li>Google Drive backup stops. Connect it again afterwards.</li>
+        <li>Shared bills get new keys too. Your friends don’t have to do anything.</li>
       </ul>
       <p>
-        <b>It can’t erase the lost device.</b> What is on it stays there, protected only by app lock and the device’s
-        own lock. Also sign that device out in your Google account’s security settings.
+        <b>It can’t erase the lost device.</b> What is on it is protected only by app lock and the device’s own lock.
+        Also sign it out in your Google account’s security settings.
       </p>
       {err && (
         <p className="err" role="alert">
@@ -487,12 +486,12 @@ function SignedIn() {
       {changed && (
         <Card title="Your key was changed">
           <p>
-            Keep this page open until it says Up to date below. Then enter the new words on your other devices, and turn
-            app lock on again if you use it.
+            Keep this page open until it says Up to date below. Then enter the new words on your other devices. If you
+            use app lock, turn it on again.
           </p>
           <p>
-            Backups you made before still open with your earlier words. If someone may have those, make a new backup and
-            delete the earlier ones.
+            Earlier backups still open with your earlier words. If someone may have those, make a new backup and delete
+            the earlier ones.
           </p>
           <div className="row">
             <button onClick={() => go('backup')}>Go to Backup</button>
@@ -563,7 +562,7 @@ function SignedIn() {
       {list && <LoginHistory />}
       {me?.admin && (
         <Card title="This server">
-          <p>You run this ExFin server. See how much it is used, or close it while you work on it.</p>
+          <p>You run this ExFin server. See its use, approve people, or close it for a while.</p>
           <div className="row">
             <button onClick={() => go('admin')}>Manage the server</button>
           </div>

@@ -43,14 +43,11 @@ export function Connection({ p }: { p: Person }) {
       {p.link ? (
         <>
           <p>
-            {p.name} sees the bills you are both in, and everything in groups you share, and can edit or delete them.
-            Your accounts, tags, notes and receipts stay private.
+            {p.name} can see, edit and delete the bills you are both in, and everything in groups you share. Your
+            accounts, tags, notes and receipts stay private.
           </p>
           {!d.spaces.some(s => s.users.includes(p.user!)) && (
-            <p role="status">
-              No shared bills yet. If {p.name} has some with you, they appear here by themselves once {p.name} has ExFin
-              open.
-            </p>
+            <p role="status">No shared bills yet. Theirs appear here once {p.name} opens ExFin.</p>
           )}
           <div className="row">
             <button onClick={() => setStop(true)}>Stop sharing</button>
@@ -59,14 +56,14 @@ export function Connection({ p }: { p: Person }) {
       ) : open ? (
         <>
           <p>
-            Invitation for {open.email}, open until {day(open.until!)}. Send them the link yourself; ExFin does not send
+            Invitation for {open.email}, open until {day(open.until!)}. Send them the link yourself: ExFin sends no
             email.
           </p>
           {open.asksFirst !== undefined && (
             <p>
               {open.asksFirst
                 ? 'If they are new to ExFin, the administrator of this server has to approve their account first.'
-                : 'You run this server, so they can start at once. You don’t have to approve them.'}
+                : 'You run this server, so they can start at once, without your approval.'}
             </p>
           )}
           <div className="row wrap">
@@ -288,8 +285,8 @@ function Accept({ i, onDrop }: { i: Invitation; onDrop: () => void }) {
         }}
       >
         <p>
-          The bills you are both in will appear for you both, and either of you can edit or delete them. Your accounts,
-          tags, notes and receipts stay private.
+          You both see the bills you are both in, and can edit or delete them. Your accounts, tags, notes and receipts
+          stay private.
         </p>
         {free.length > 0 && (
           <Field

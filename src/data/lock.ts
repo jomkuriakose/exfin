@@ -5,7 +5,7 @@
  */
 import { exclusive, forget } from './store';
 import { b64, random } from '../crypto/box';
-import { currentKeys, forgetKeys, isOpen, lockState, reopen } from './vault';
+import { forgetKeys, forRefresh, lockState, reopen } from './vault';
 
 const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('exfin-lock');
 (channel as unknown as { unref?: () => void } | null)?.unref?.(); // lets the test runner exit
@@ -109,20 +109,22 @@ export function autoLock(): () => void {
 /* ---------- Refreshing the page ---------- */
 /*
  * A refresh empties the page's memory, keys included. The service worker (vite.config.ts) lives on beside the page, so
- * it holds them for those few seconds, in memory only: nothing that opens ExFin is written to the device. It gives
- * them once, to whoever has the ticket, which only this tab has. Without a worker, a refresh asks for the passphrase.
+ * for those few seconds it holds the account key, encrypted (`forRefresh` in src/data/vault.ts), in memory only. It
+ * gives that once, to whoever has the ticket, which only this tab has. Without a worker, a refresh asks for the
+ * passphrase.
  */
 const TICKET = 'refresh';
 let registered: ServiceWorkerRegistration | undefined;
 const worker = () => globalThis.navigator?.serviceWorker?.controller ?? registered?.active;
 function handOver() {
-  if (!isOpen() || !worker()) return;
+  const box = forRefresh();
+  if (!box || !worker()) return;
   const ticket = b64(random(16));
   try {
-    worker()!.postMessage({ keep: ticket, base: currentKeys().base, used });
+    worker()!.postMessage({ keep: ticket, box, used });
     sessionStorage.setItem(TICKET, ticket);
   } catch {
-    // A browser that can't pass keys on. It asks for the passphrase.
+    // A browser that can't pass it on. It asks for the passphrase.
   }
 }
 function drop() {
@@ -150,15 +152,14 @@ export async function stayOpen(locked: boolean): Promise<boolean> {
   await Promise.race([asked, new Promise(done => setTimeout(done, 1000))]);
   const from = worker();
   if (!from) return false;
-  const kept = await new Promise<{ base: CryptoKey; used: number } | null>(done => {
+  const kept = await new Promise<{ box: unknown; used: number } | null>(done => {
     const { port1, port2 } = new MessageChannel();
     port1.onmessage = e => done(e.data);
     setTimeout(() => done(null), 2000); // a worker from an older version doesn't answer
     from.postMessage({ take: ticket }, [port2]);
   });
   if (!kept || Date.now() - kept.used >= allowed((await lockState()).lockAfter)) return false;
-  await reopen(kept.base);
-  return true;
+  return reopen(kept.box);
 }
 /**
  * The Back button of a phone would go through the pages seen before, all behind the lock, and seem to do nothing. So

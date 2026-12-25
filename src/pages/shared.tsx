@@ -391,8 +391,8 @@ function Outside({ g }: { g: Group }) {
   return (
     <Card title="For people without ExFin">
       <p>
-        Send a copy of all bills, everyone’s part and who pays whom. Your accounts, tags, notes and receipts are not in
-        it. The copy is <b>not encrypted</b>: anyone who gets the file can read it.
+        Send a copy with all bills, everyone’s part and who pays whom. Your accounts, tags, notes and receipts are not
+        in it. The copy is <b>not encrypted</b>: anyone who gets the file can read it.
       </p>
       <Field label="Your name in the copy">
         <input value={name} maxLength={60} placeholder="Me" onChange={e => setName(e.target.value)} />

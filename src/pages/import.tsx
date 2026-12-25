@@ -287,8 +287,8 @@ export function ImportPage() {
       </Card>
       <Card title="Export">
         <p>
-          Download every transaction as a spreadsheet file. <b>This file is not encrypted.</b> To move everything to
-          another device, use a backup instead.
+          Download every transaction as a spreadsheet file. <b>This file is not encrypted.</b> To move to another
+          device, use a backup instead.
         </p>
         <div className="row wrap">
           <button disabled={!d.transactions.length} onClick={exportCSV}>

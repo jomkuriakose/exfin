@@ -145,8 +145,7 @@ export function GstPage() {
           {t.other.tax !== 0 && `, ${fmt(t.other.tax, cur)} paid but not claimed`}
         </p>
         <small>
-          These are your own records, not a return or tax advice. Which purchases you may claim, and how CGST, SGST and
-          IGST are set against each other, is for your accountant or the GST portal to settle.
+          Your own records, not a return or tax advice. Your accountant or the GST portal decides what you may claim.
         </small>
       </Card>
       {odd > 0 && (

@@ -41,8 +41,8 @@ export function SecurityPage() {
       <Card title="Recovery words">
         <p>
           {lock.words
-            ? `You have 12 recovery words${saved ? `, saved ${new Date(saved).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}. They open your backups on any device, and unlock ExFin if you forget your passphrase.`
-            : 'You need 12 recovery words before you can make a backup or turn on app lock. Without a backup, losing this device means losing your data.'}
+            ? `You have 12 recovery words${saved ? `, saved ${new Date(saved).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}. They open your backups, and unlock ExFin if you forget your passphrase.`
+            : 'Get your 12 recovery words first. Backups and app lock need them. Without a backup, losing this device means losing your data.'}
         </p>
         <div className="row">
           <button className={lock.words ? '' : 'primary'} onClick={() => setOpen('words')}>
@@ -50,11 +50,19 @@ export function SecurityPage() {
           </button>
         </div>
       </Card>
-      <Card title="App lock">
+      <Card
+        title="App lock"
+        more={
+          <p>
+            Your data is always encrypted on this device. Without app lock, the key is kept here too, so that ExFin can
+            open by itself. With app lock, only your passphrase or your recovery words give the key.
+          </p>
+        }
+      >
         <p>
           {lock.on
-            ? 'ExFin asks for your passphrase when it opens. Without it or your recovery words, the data on this device can’t be read.'
-            : 'App lock is off. Your data is encrypted, but the key is on this device too, so anyone who can open this device can open ExFin.'}
+            ? 'ExFin asks for your passphrase when it opens. Without it or your recovery words, nobody can read the data on this device.'
+            : 'App lock is off: anyone who can open this device can open ExFin.'}
         </p>
         {!lock.on ? (
           <div className="row">
@@ -94,9 +102,11 @@ export function SecurityPage() {
       </Card>
       <Card title="What is protected">
         <ul className="plain">
-          <li>Everything you enter is encrypted before it is saved on this device, receipts included.</li>
-          <li>Every backup is encrypted. Google cannot read it.</li>
-          <li>A CSV export is not encrypted. Delete the file when you have finished with it.</li>
+          <li>Everything you enter is encrypted on this device, receipts too.</li>
+          <li>Every backup is encrypted. Google can’t read it.</li>
+          <li>
+            A CSV export is <b>not</b> encrypted. Delete the file when you no longer need it.
+          </li>
         </ul>
       </Card>
       {open === 'words' && <WordsSheet replace={lock.words} onClose={() => setOpen(null)} onDone={refresh} />}

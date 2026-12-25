@@ -41,7 +41,8 @@ export function Forecast() {
               <li className="warn">
                 <Icon n="alert" size={18} />
                 <span>
-                  {a.name} is expected to reach {fmt(w.balance, a.currency)} on {fmtDate(w.date)}.
+                  {a.name} is expected to reach <span className="num">{fmt(w.balance, a.currency)}</span> on{' '}
+                  {fmtDate(w.date)}.
                 </span>
               </li>
             </ul>
@@ -52,7 +53,8 @@ export function Forecast() {
         <p className="muted">Expected on {fmtDate(end.date)}</p>
         <p className="hero">{fmt(end.value, cur)}</p>
         <p className="muted">
-          {fmt(start.value, cur)} today. Lowest point {fmt(low.value, cur)} on {fmtDate(low.date)}.
+          <span className="num">{fmt(start.value, cur)}</span> today. Lowest point{' '}
+          <span className="num">{fmt(low.value, cur)}</span> on {fmtDate(low.date)}.
         </p>
         <LineChart
           title="Forecast balance"
@@ -62,8 +64,8 @@ export function Forecast() {
           series={[{ name: 'Balance', values: f.points.map(p => p.value), color: 'var(--accent)', area: true }]}
         />
         <small>
-          Everyday accounts and cards together. Built from upcoming and repeating transactions, what is left in your
-          budgets, and savings interest.
+          Everyday accounts and cards, with upcoming and repeating transactions, what is left in your budgets, and
+          savings interest.
         </small>
       </Card>
       {f.events.length ? (

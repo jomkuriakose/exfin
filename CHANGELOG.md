@@ -9,6 +9,25 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 **Changed** (built, but switched off on the published site until R2 file storage is turned on; receipts stay encrypted in the database until then)
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
+## 25 December 2026: shorter texts, a small i, and a strip in your colour
+
+**New**
+- A small **i** beside some headings tells more: hold the mouse over it, or tap it. The pages themselves say less. Warnings, and what happens to your data, stay in sight.
+- On Android, the strip below the installed app takes the colour of your design, not one fixed colour. Choose **Light** or **Dark** for it: with Same as device it is plain white or dark grey. Android looks for this about once a day, so it can take a day or two.
+
+**Changed**
+- Shorter, clearer texts on most pages.
+- If ExFin stays at **Still opening**, the page now also says what helps: close the browser or the app completely, and open ExFin again.
+- On a phone, the buttons below a page's title use the whole line, so Shared, People, a group and a person need one line less.
+
+**Fixed**
+- On an iPhone with app lock on, refreshing the page asked for the passphrase each time. Now ExFin stays open, as on other devices.
+- When the connection dropped just after the first screen, ExFin could stay at “Opening ExFin…” for good. Now it says so and offers **Try again**.
+- A minus sign could stand at the end of a line, with its amount on the next.
+- On an iPhone, a long press on a button marked its words.
+- On a phone, the title of a page with buttons below it was a little higher than the lock and the bell.
+- On a phone, a notice with two buttons squeezed its text into a narrow column. The buttons now go below it.
+
 ## 25 December 2026: taps you can see, a calmer form, quicker invitations
 
 **Fixed**

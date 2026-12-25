@@ -59,6 +59,7 @@ function Starting() {
     <main className="fatal" role="status">
       <h1>Still opening</h1>
       <p>ExFin may be waiting for another tab or window. Close the others, and this page continues by itself.</p>
+      <p>If it doesn’t, close your browser or the ExFin app completely, and open ExFin again.</p>
     </main>
   );
 }

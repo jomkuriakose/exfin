@@ -35,22 +35,19 @@ export function AboutPage() {
         <Logo size={96} label="The ExFin logo: a coin with one slice taken out" />
         <div>
           <p className="hero">Your money, in one private place.</p>
-          <p>ExFin is short for expenses and finance. It keeps your accounts, budgets, shared bills and plans.</p>
+          <p>Accounts, budgets, shared bills and plans. ExFin is short for expenses and finance.</p>
         </div>
       </section>
       <Card title="What ExFin promises">
         <ul className="plain">
           <li>Only you can read your data. It is encrypted before it leaves your device.</li>
           <li>It works without internet. Your accounts and transactions are on your device.</li>
-          <li>You can leave at any time. Every transaction can be saved to a file that spreadsheets open.</li>
-          <li>No advertising, and nobody follows what you do in the app.</li>
+          <li>You can leave at any time, and take every transaction with you as a spreadsheet file.</li>
+          <li>No advertising and no tracking.</li>
         </ul>
       </Card>
       <Card title="Show ExFin to others">
-        <p>
-          The public page shows what ExFin does, with pictures. Visitors can split a bill, try on the designs and see
-          encryption at work. Good to send to a friend.
-        </p>
+        <p>A page with pictures to send to a friend. They can split a bill and try the designs there.</p>
         <div className="row wrap">
           <a className="button" href={TOUR} target="_blank" rel="noopener noreferrer">
             Open the public page
@@ -58,22 +55,23 @@ export function AboutPage() {
         </div>
       </Card>
       <Card title="Source code">
-        <p>
-          ExFin’s code is on GitHub, open to everyone. There you can read how your data is protected, report a fault, or
-          run your own copy.
-        </p>
+        <p>The code is open to everyone: see how your data is protected, report a fault, or run your own copy.</p>
         <div className="row wrap">
           <a className="button" href={CODE} target="_blank" rel="noopener noreferrer">
             Code on GitHub
           </a>
         </div>
       </Card>
-      <Card title="Logo">
-        <p>
-          The coin is your money, and the slice is the part you share or put aside. In the app it takes the colours you
-          chose, and in dark the coin and the slice change places. The icon on a home screen stays green, because phones
-          keep the one they got when ExFin was installed.
-        </p>
+      <Card
+        title="Logo"
+        more={
+          <p>
+            In the app the logo takes the colours you chose. The icon on your home screen stays green, because phones
+            keep the one from when ExFin was installed.
+          </p>
+        }
+      >
+        <p>The coin is your money. The slice is the part you share or put aside.</p>
         <div className="row wrap">
           <a className="button" href={logo} download="exfin-logo.svg">
             Logo in your colours, as SVG
@@ -83,10 +81,18 @@ export function AboutPage() {
           </a>
         </div>
       </Card>
-      <Card title="Colours">
+      <Card
+        title="Colours"
+        more={
+          <p>
+            Colour values: the data set dictionary-of-colour-combinations by Matt DesLauriers (MIT), based on work by
+            Dain M. Blodorn Kim.
+          </p>
+        }
+      >
         <p>
-          The colours come from A Dictionary of Color Combinations by the Japanese artist Sanzo Wada, made in 1933 and
-          1934. You can use any of its {BOOK_SIZE} combinations of two, three or four colours.
+          Choose from {BOOK_SIZE} combinations in A Dictionary of Color Combinations, by the Japanese artist Sanzo Wada
+          (1933).
         </p>
         {ready && (
           <div className="row wrap">
@@ -95,16 +101,12 @@ export function AboutPage() {
             </a>
           </div>
         )}
-        <small>
-          Colour values: the data set dictionary-of-colour-combinations by Matt DesLauriers (MIT), based on work by Dain
-          M. Blodorn Kim.
-        </small>
       </Card>
       {coffee && (
         <Card title="Support ExFin">
           <p>
-            ExFin is free, and everything in it stays free. If it helps you, you can buy its maker a coffee. That opens
-            another website, which takes the payment. ExFin doesn’t learn whether you did, and sends nothing about you.
+            ExFin is free and stays free. If it helps you, buy its maker a coffee. This opens another website; ExFin
+            sends nothing about you.
           </p>
           <div className="row wrap">
             <a className="button" href={coffeePage(coffee)} target="_blank" rel="noopener noreferrer">
@@ -115,8 +117,8 @@ export function AboutPage() {
       )}
       <Card title="Licence">
         <p>
-          ExFin has the MIT licence: anyone who has its code may use, change and share it, also in something they sell,
-          as long as the licence stays with it. It comes without any guarantee.
+          MIT licence: anyone may use, change, share and sell the code, as long as the licence stays with it. There is
+          no guarantee.
         </p>
         <div className="row wrap">
           <a className="button" href="./licences.txt" download="exfin-licences.txt">

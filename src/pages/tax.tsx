@@ -140,8 +140,8 @@ export function TaxPage() {
       )}
       <Card title="How it works">
         <p>
-          Tags inside Tax keep things apart, such as Tax / Insurance or Tax / Donations. A transaction can have its
-          usual tag as well. Of a shared bill, only your own part counts.
+          Use tags inside Tax to keep things apart, such as Tax / Insurance. A transaction can keep its usual tag too.
+          Of a shared bill, only your part counts.
         </p>
         <Field label="The tax year begins on">
           <select
@@ -159,8 +159,7 @@ export function TaxPage() {
           </select>
         </Field>
         <small>
-          These are your own records, not a tax return or tax advice. ExFin does not know which of them the law lets you
-          deduct.
+          Your own records, not a tax return or tax advice. ExFin does not know what the law lets you deduct.
         </small>
       </Card>
     </Page>

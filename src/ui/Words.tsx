@@ -70,15 +70,15 @@ export function WordsSheet({
       {!check ? (
         <>
           <p>
-            Write these 12 words on paper, in order. They open your backups on any device, and unlock ExFin if you
-            forget your passphrase.
+            Write these 12 words on paper, in order. They open your backups, and unlock ExFin if you forget your
+            passphrase.
           </p>
           <WordList words={words} />
           <p>
-            <b>Nobody can recover them for you.</b> Anyone who has them and one of your backups can read your data, so
-            don’t keep them in a photo, a note or a message.
+            <b>Nobody can recover them for you.</b> Don’t keep them in a photo, a note or a message: with them, anyone
+            can open your backups.
             {replace &&
-              ' Backups you made earlier still open with the words you had then. If someone has seen those words, make a new backup and delete the earlier ones.'}
+              ' Earlier backups still open with your earlier words. If someone has seen those, make a new backup and delete the earlier ones.'}
           </p>
           <div className="actions">
             <button className="primary" data-focus disabled={!words.length} onClick={() => setCheck(true)}>

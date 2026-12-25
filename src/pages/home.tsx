@@ -90,7 +90,7 @@ export function Home() {
               <li key={i} className={a.level}>
                 <Icon n="alert" size={18} />
                 <button className="link" onClick={() => go(a.to)}>
-                  {a.text}
+                  {a.text.replace(/ -(?=\S)/g, ' -\u2060') /* a minus stays with its amount */}
                 </button>
               </li>
             ))}

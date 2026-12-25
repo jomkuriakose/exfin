@@ -59,9 +59,13 @@ File names are inside `src/`.
 
 **The search in the menu** (`ui/MenuSearch.tsx`) is below **Add transaction**, and on phones at the top of **More**. It finds pages and what is on them, also by other words such as “fingerprint” for the app lock, then scrolls there and marks it. What can be found is listed in `lib/places.ts`: when you add a card or a button people may look for, add it there.
 
+**The strip below the installed app on Android** (`installFiles` in `vite.config.ts`, `STRIP` in `lib/designs.ts`): Android colours it from the app's install file, not from the page. The build makes one install file for each design in light and dark, and ExFin points to the one in use. Android reads it about once a day. With **Same as device** there is no fixed colour, so the strip is plain white or dark grey.
+
+**The small i** (`More` in `ui/common.tsx`, or `more` on a `Card`): tells more when the mouse is over it, or when it is pressed. What everyone needs to know, and every warning, belongs on the page itself.
+
 **Find** (`ui/Finder.tsx`): Ctrl and K, or Command and K, goes to a page, adds an entry, searches transactions or changes the design.
 
-**Adding a design:** a name in `lib/designs.ts`, its description and colours in `lib/looks.ts`, and its variables and rules in `designs.css`. The tests then cover it by themselves.
+**Adding a design:** a name in `lib/designs.ts`, its description and colours in `lib/looks.ts`, and its variables and rules in `designs.css`. `STRIP` needs the colour at the bottom of its screen. The tests then cover it by themselves, and say which colour is wrong.
 
 **Help** (`pages/help.tsx`, `lib/help.ts`)
 - How to do things, and how ExFin is built, in short topics with a search. Published with the app at https://exfin.pages.dev/#/help, also open before ExFin is set up, and works offline.
@@ -315,7 +319,7 @@ A test enforces three rules: only `data/` touches the database, `lib/` and `cryp
 3. `data/store.ts` decrypts all records into memory. Receipts stay encrypted on disk until opened.
 4. `App.tsx` shows the page named in the address (`#/page/id?filters`). It then adds repeating entries that are due, starts sync, and checks whether a backup is due.
 
-If opening takes more than 5 seconds, ExFin shows **Still opening** and asks you to close other ExFin tabs.
+If opening takes more than 5 seconds, ExFin shows **Still opening** and says what helps: closing other ExFin tabs, or the browser.
 
 ### Records
 
@@ -387,7 +391,7 @@ flowchart TD
 - The separate keys are made from the account key with HKDF-SHA-256. Names are scrambled with HMAC-SHA-256.
 - The passphrase is slowed down with PBKDF2-SHA-256, 600,000 rounds. Fingerprint and face use a secret from the device's reader (WebAuthn PRF). Android gives one only for a passkey, so there ExFin saves one in the phone's password manager. The passkey alone opens nothing: the locked key is only on that phone.
 - With app lock off, the key that unlocks the account key is stored in the browser in a form scripts can use but not read out. Turning on app lock deletes it.
-- With app lock on, a refresh keeps ExFin open: the service worker holds the keys for at most 10 seconds, in memory and in a form that can't be read out, and gives them once to the same tab. Nothing that opens ExFin is written to the device. When the browser has no service worker, or the page takes longer, ExFin asks for the passphrase.
+- With app lock on, a refresh keeps ExFin open: the service worker holds the account key, encrypted, for at most 10 seconds and in memory only, and gives it once to the same tab. The key to that is in the browser's storage, in a form scripts can use but not read out. Neither opens ExFin without the other, so nothing written to the device opens it. When the browser has no service worker, or the page takes longer, ExFin asks for the passphrase.
 - The 12 words are 128 random bits in the standard BIP-39 form. The last word includes a check, so most typing mistakes are noticed.
 
 ### Calculation rules
@@ -622,9 +626,9 @@ Open http://localhost:5199. To try the real build, including offline use, run `n
 npm run check
 ```
 
-This runs formatting, type checks and the 259 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
+This runs formatting, type checks and the 270 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
 
-On 24 December 2026 all 267 unit tests and 482 browser tests passed, including in Safari's engine, 65 in real Chrome on an Android 16 emulator, and 70 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 25 December 2026 all 270 unit tests and 560 browser tests passed, including in Safari's engine, 127 in real Chrome on an Android 16 emulator, and 126 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 

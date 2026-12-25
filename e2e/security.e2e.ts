@@ -134,7 +134,7 @@ test('app lock: wrong passphrase, right one, forgotten one', async ({ page }) =>
   await page.getByRole('button', { name: 'Turn off', exact: true }).click();
   await dlg(page).getByLabel('Your passphrase').fill('battery staple');
   await dlg(page).getByRole('button', { name: 'Turn off', exact: true }).click();
-  await expect(page.getByText('App lock is off. Your data')).toBeVisible();
+  await expect(page.getByText('App lock is off: anyone')).toBeVisible();
   await page.goto('/#/accounts');
   await page.reload();
   await expect(page.getByText('Secret bank').first()).toBeVisible();
@@ -201,7 +201,8 @@ test('app lock: locks by itself when nobody uses it, also in sight', async ({ pa
   // The first touch after a long time, as on a computer that slept, locks too instead of counting as use.
   await later(page, 61);
   await page.keyboard.press('Shift');
-  await expect(locked(page)).toBeVisible({ timeout: 3000 });
+  await expect(bank).toHaveCount(0, { timeout: 3000 }); // at once, not only when it next looks
+  await expect(locked(page)).toBeVisible();
 });
 test('app lock: refreshing the page does not lock it, a new tab does', async ({ page, context }) => {
   await start(page);

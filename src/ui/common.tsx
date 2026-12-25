@@ -8,12 +8,14 @@ import { useHeld, useStore, type Snapshot } from '../data/store';
 import { flushSync } from 'react-dom';
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useId,
   useRef,
   useState,
   useSyncExternalStore,
+  type PointerEvent,
   type ReactNode,
 } from 'react';
 import { coffeePage } from '../lib/links';
@@ -68,6 +70,7 @@ const P: Record<string, string> = {
   chart: 'M4 20V10M10 20V4M16 20v-7M21 20H3',
   repeat: 'M17 2l4 4-4 4M3 11V9a3 3 0 013-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 01-3 3H3',
   trend: 'M3 17l6-6 4 4 8-9M15 6h6v6',
+  info: 'M12 21a9 9 0 100-18 9 9 0 000 18M12 11v5M12 8h.01',
   help: 'M12 21a9 9 0 100-18 9 9 0 000 18M9.500 9.500a2.500 2.500 0 114 2c-1 .7-1.500 1.200-1.500 2.200M12 17h.01',
   coins:
     'M12 8c4.4 0 8-1.3 8-3s-3.6-3-8-3-8 1.3-8 3 3.6 3 8 3zM4 5v7c0 1.700 3.600 3 8 3s8-1.300 8-3V5M4 12v7c0 1.700 3.600 3 8 3s8-1.300 8-3v-7',
@@ -459,14 +462,86 @@ export const Page = ({ title, actions, children }: { title: ReactNode; actions?:
     {children}
   </>
 );
-/** A box with a heading. */
+/**
+ * A small "i" that tells more: when a mouse is over it, or when it is pressed. What everyone needs to know, and any
+ * warning, stays on the page itself.
+ * @param about what it is about, for screen readers
+ */
+export function More({ about, children }: { about: string; children: ReactNode }) {
+  const id = useId(),
+    at = useRef<HTMLButtonElement>(null),
+    box = useRef<HTMLDivElement>(null),
+    leaving = useRef(0);
+  const place = useCallback(() => {
+    const b = at.current?.getBoundingClientRect(),
+      p = box.current;
+    if (!b || !p) return;
+    const below = b.bottom + 4,
+      top = below + p.offsetHeight > innerHeight - 8 ? b.top - 4 - p.offsetHeight : below;
+    p.style.left = `${Math.max(8, Math.min(b.left - 12, innerWidth - p.offsetWidth - 8))}px`;
+    p.style.top = `${Math.max(8, top)}px`;
+  }, []);
+  const enter = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') return;
+    clearTimeout(leaving.current);
+    // A click on what is open already must not close it.
+    at.current!.popoverTargetAction = 'show';
+    if (!box.current!.matches(':popover-open')) box.current!.showPopover();
+  };
+  const leave = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') return;
+    at.current!.popoverTargetAction = 'toggle';
+    // Long enough to move onto the text, for example to select some of it.
+    leaving.current = window.setTimeout(() => box.current?.hidePopover(), 250);
+  };
+  useEffect(
+    () => () => {
+      clearTimeout(leaving.current);
+      removeEventListener('scroll', place, true); // when the page closes while this is open
+    },
+    [place],
+  );
+  return (
+    <>
+      <button
+        ref={at}
+        type="button"
+        className="icon info"
+        aria-label={`More about ${about}`}
+        popoverTarget={id}
+        onPointerEnter={enter}
+        onPointerLeave={leave}
+      >
+        <Icon n="info" size={18} />
+      </button>
+      <div
+        ref={box}
+        id={id}
+        popover="auto"
+        className="pop more"
+        onBeforeToggle={e => {
+          if (e.newState !== 'open') return removeEventListener('scroll', place, true);
+          requestAnimationFrame(place); // it has no size before, and is not drawn before this
+          addEventListener('scroll', place, true);
+        }}
+        onPointerEnter={enter}
+        onPointerLeave={leave}
+      >
+        {children}
+      </div>
+    </>
+  );
+}
+/** A box with a heading. `more` is what the small "i" beside the heading tells. */
 export const Card = ({
   title,
+  more,
   aside,
   children,
   className = '',
 }: {
   title?: ReactNode;
+  more?: ReactNode;
   aside?: ReactNode;
   children: ReactNode;
   className?: string;
@@ -475,6 +550,7 @@ export const Card = ({
     {(title || aside) && (
       <div className="card-head">
         <h2>{title}</h2>
+        {more && <More about={String(title)}>{more}</More>}
         {aside}
       </div>
     )}

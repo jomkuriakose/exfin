@@ -9,7 +9,6 @@ import {
   deviceKey,
   keyFromPassphrase,
   keyFromSecret,
-  keysFrom,
   open,
   openKeys,
   random,
@@ -142,15 +141,53 @@ async function accountKey(proof?: Proof): Promise<Bytes> {
  * @throws WrongLock when the proof is not right
  */
 export async function unlock(proof: Proof) {
-  keys = await openKeys(await accountKey(proof));
-}
-/** Opens ExFin again with what it was open with a moment ago (`Keys.base`), after the page was refreshed. */
-export async function reopen(base: CryptoKey) {
-  keys = await keysFrom(base);
+  const account = await accountKey(proof);
+  keys = await openKeys(account);
+  await prepareRefresh(account);
 }
 /** Takes the keys out of memory. */
 export function forgetKeys() {
-  keys = null;
+  keys = refreshBox = null;
+}
+
+/* ---------- Staying open when the page is refreshed ---------- */
+/*
+ * With app lock on, two halves open ExFin again, and neither does alone. One is the account key, encrypted: only ever
+ * in memory (src/data/lock.ts). The other is the key to that, in this database, where scripts can use it but not read
+ * it out. Safari on iPhone can't pass a key itself from a page to its service worker, so what is passed on is a box.
+ */
+let refreshBox: Bytes | null = null;
+/** The account key, encrypted, for the page that comes after a refresh. Null when there is nothing to pass on. */
+export const forRefresh = () => refreshBox;
+async function prepareRefresh(account: Bytes) {
+  refreshBox = null;
+  try {
+    const made = await deviceKey(),
+      // All tabs use one key, so what one tab passes on isn't spoiled by another.
+      key = await vault.transaction('rw', vault.meta, async (): Promise<CryptoKey> => {
+        const have = (await vault.meta.get('refresh'))?.value;
+        if (!have) await vault.meta.put({ key: 'refresh', value: made });
+        return have ?? made;
+      });
+    refreshBox = await lockWith(key, account, 'refresh');
+  } catch {
+    // Without it, a refresh asks for the passphrase.
+  }
+}
+/**
+ * Opens ExFin again with what it had ready before the page was refreshed ({@link forRefresh}).
+ * @returns whether that worked
+ */
+export async function reopen(box: unknown): Promise<boolean> {
+  const key: CryptoKey | undefined = (await vault.meta.get('refresh'))?.value;
+  if (!key || !(box instanceof Uint8Array)) return false;
+  try {
+    keys = await openKeys(await unlockWith(key, box as Bytes, 'refresh'));
+  } catch {
+    return false;
+  }
+  refreshBox = box as Bytes;
+  return true;
 }
 
 /* ---------- The folder for backups ---------- */
@@ -182,6 +219,7 @@ export async function setPassphrase(passphrase: string, proof?: Proof) {
   const { device: _, ...locks } = (await getLocks())!;
   if (!locks.words) throw new Error('Save your recovery words first. They are the way back in if you forget this.');
   await putLocks({ ...locks, passphrase: { salt, box } });
+  if (keys) await prepareRefresh(account);
 }
 /** Turns app lock off. The key is then kept on the device, still not exportable. */
 export async function turnOffLock(proof: Proof) {
@@ -189,6 +227,8 @@ export async function turnOffLock(proof: Proof) {
     key = await deviceKey(),
     { passphrase: _, finger, ...locks } = (await getLocks())!;
   await putLocks({ ...locks, device: { key, box: await lockWith(key, account, 'device') } });
+  refreshBox = null;
+  await vault.meta.delete('refresh');
   if (finger) await forgetPasskey(finger.credential);
 }
 /** Sets after how many minutes without use ExFin locks. 0 is as soon as you leave it. */

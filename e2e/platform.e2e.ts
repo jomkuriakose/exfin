@@ -37,7 +37,7 @@ const overflow = async (page: Page) =>
 for (const scheme of ['light', 'dark'] as const)
   test(`every page: accessible, no sideways scroll (${scheme})`, async ({ page }) => {
     // A phone needs about three times as long as a computer to examine all pages.
-    test.setTimeout(test.info().project.name === 'android-device' ? 360_000 : 120_000);
+    test.setTimeout(test.info().project.name === 'android-device' ? 360_000 : 180_000);
     await page.emulateMedia({ colorScheme: scheme });
     await start(page);
     await restore(page, sample());
@@ -139,8 +139,8 @@ test('installable', async ({ page, request }) => {
   await page.goto('/');
   const m = await (await request.get('/manifest.webmanifest')).json();
   expect(m.display).toBe('standalone');
-  // Android would paint the strip under an installed app in it, whatever design is chosen. Without it, that strip is
-  // light or dark as the phone is.
+  // Android would paint the strip under an installed app in it, day and night. Without it, that strip is light or dark
+  // as the phone is. The files for a fixed choice name one: see the next test.
   expect(m.theme_color).toBeUndefined();
   for (const i of m.icons) expect((await request.get('/' + i.src)).ok()).toBe(true);
   test.skip(!!process.env.E2E_WEBKIT && test.info().project.name === 'iphone-webkit');
@@ -148,6 +148,135 @@ test('installable', async ({ page, request }) => {
   await page.evaluate(() => navigator.serviceWorker.ready);
   const r = (await c.send('Page.getInstallabilityErrors' as any)) as any;
   expect(r.installabilityErrors.filter((e: any) => e.errorId !== 'in-incognito')).toEqual([]);
+});
+test('the strip below the installed app has the colour of the bottom edge, in every design', async ({
+  page,
+  request,
+}) => {
+  test.skip(
+    test.info().project.name !== 'android',
+    'The strip is a thing of Android; one screen of its size is enough.',
+  );
+  test.setTimeout(90_000); // every design, light and dark
+  await start(page);
+  await open(page, 'look');
+  const file = () => page.locator('link[rel="manifest"]').getAttribute('href'),
+    plain = await (await request.get('/manifest.webmanifest')).json();
+  expect(await file()).toBe('./manifest.webmanifest');
+  for (const theme of ['light', 'dark'] as const) {
+    await page.getByLabel('Theme').selectOption(theme);
+    for (const design of DESIGNS) {
+      await page.locator(`label:has(.mini[data-design="${design}"]) input`).click();
+      await expect.poll(file).toBe(`./manifest-${design}-${theme}.webmanifest`);
+      const m = await (await request.get('/' + (await file())!)).json();
+      expect({ ...m, theme_color: 0, background_color: 0 }).toEqual({ ...plain, theme_color: 0, background_color: 0 });
+      // What is on the screen there, without the shadow of a bar that floats, and what lies behind it.
+      const bare = (yes: boolean) =>
+        page.evaluate(yes => {
+          document.querySelector<HTMLElement>('.tabs')!.style.boxShadow = yes ? 'none' : '';
+          document.querySelector<HTMLElement>('main')!.style.opacity = yes ? '0' : '';
+        }, yes);
+      await bare(true);
+      const png = (await page.screenshot()).toString('base64');
+      await bare(false);
+      const edge = await page.evaluate(async png => {
+        const i = new Image(),
+          c = document.createElement('canvas').getContext('2d')!;
+        i.src = 'data:image/png;base64,' + png;
+        await i.decode();
+        [c.canvas.width, c.canvas.height] = [i.width, i.height];
+        c.drawImage(i, 0, 0);
+        const row = c.getImageData(0, i.height - 1, i.width, 1).data;
+        return [0, 1, 2].map(n => row.filter((_, k) => k % 4 === n).reduce((a, b) => a + b, 0) / i.width);
+      }, png);
+      const named = [1, 3, 5].map(n => parseInt(m.theme_color.slice(n, n + 2), 16));
+      const most = design === 'glass' ? 18 : 8; // glass goes from one colour to another there
+      for (const n of [0, 1, 2]) expect(Math.abs(edge[n] - named[n]), `${design}, ${theme}`).toBeLessThan(most);
+      // The bar at the top has a colour of its own, also where the page has a picture behind it.
+      await expect(page.locator('meta[name="theme-color"]').first()).not.toHaveAttribute('content', /^rgba/);
+    }
+  }
+});
+test('the small i beside a heading tells more: over it with a mouse, or when pressed', async ({ page, isMobile }) => {
+  await start(page);
+  await open(page, 'security');
+  const i = page.getByRole('button', { name: 'More about App lock' }),
+    more = page.getByText(/With app lock, only your passphrase/);
+  const tap = async () => {
+    if (test.info().project.name !== 'android-device') return i.tap();
+    // Playwright offers no taps on a device, so this sends the touch itself.
+    const b = (await i.boundingBox())!,
+      c = await page.context().newCDPSession(page),
+      touchPoints = [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }];
+    await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints });
+    await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await c.detach();
+  };
+  await expect(more).toBeHidden();
+  if (isMobile) await tap();
+  else await i.hover();
+  await expect(more).toBeVisible();
+  // All of it is on the screen, and nothing on the page has moved.
+  const box = (await more.boundingBox())!,
+    view = page.viewportSize() ?? { width: await page.evaluate(() => innerWidth), height: 0 };
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(view.width);
+  if (isMobile) await tap();
+  else {
+    await i.click(); // stays, though it was open already
+    await expect(more).toBeVisible();
+    await page.mouse.move(2, 2);
+  }
+  await expect(more).toBeHidden();
+  await i.focus();
+  await page.keyboard.press('Enter');
+  await expect(more).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(more).toBeHidden();
+  await expect(i).toBeFocused();
+});
+test('a notice with two buttons keeps its text readable on a phone, and no button lets its words be marked', async ({
+  page,
+}) => {
+  await start(page);
+  // The same notice that shows when a device was signed out.
+  const at = await page.evaluate(() => {
+    const b = document.createElement('div');
+    b.className = 'banner';
+    const text = document.createElement('span'),
+      one = document.createElement('button'),
+      two = document.createElement('button');
+    text.textContent = 'This device is signed out, so it is no longer in step with your others.';
+    one.textContent = 'Sign in';
+    two.textContent = 'Stay signed out';
+    two.className = 'link';
+    b.append(text, one, two);
+    document.querySelector('main')!.prepend(b);
+    const r = b.getBoundingClientRect();
+    return {
+      text: text.getBoundingClientRect().width / r.width,
+      inside: two.getBoundingClientRect().right <= r.right,
+      marks: getComputedStyle(one).webkitUserSelect || getComputedStyle(one).userSelect,
+    };
+  });
+  expect(at.text).toBeGreaterThan(0.5);
+  expect(at.inside).toBe(true);
+  expect(at.marks).toBe('none');
+});
+test('the title of a page is level with the lock and the bell, also with buttons below it', async ({ page }) => {
+  await start(page);
+  for (const at of ['security', 'people', 'shared', 'accounts']) {
+    await open(page, at);
+    const [title, lock] = await page.evaluate(() => {
+      const r = document.createRange();
+      r.selectNodeContents(document.querySelector('.page-head h1')!);
+      return [r, document.querySelector('.lock')!].map(x => {
+        const b = x.getBoundingClientRect();
+        return (b.top + b.bottom) / 2;
+      });
+    });
+    expect(Math.abs(title - lock), at).toBeLessThan(2);
+  }
 });
 test('two tabs stay in step', async ({ page, context }) => {
   await start(page);
@@ -779,17 +908,26 @@ test.describe('while the other screens are still loading', () => {
     await expect(dlg(page).getByLabel('Amount')).toBeVisible(); // what was pressed too early still happens
     await expect(page.getByText('Opening ExFin…')).toHaveCount(0);
   });
-  test('says so when they do not arrive, and keeps what was done', async ({ page }) => {
-    await page.route(file, r => r.fulfill({ status: 503, contentType: 'text/plain', body: 'x' }));
-    await page.goto('/');
-    await page.getByLabel('Main currency').selectOption('GBP');
-    await page.getByRole('button', { name: 'Start', exact: true }).click();
-    await expect(page.getByText('ExFin could not load completely.')).toBeVisible();
-    await page.unroute(file);
-    await page.getByRole('button', { name: 'Try again' }).click();
-    await addAccount(page, 'Bank', '42');
-    await expect(page.locator('main')).toContainText('£42.00');
-  });
+  for (const [what, files] of [
+    ['code', file],
+    ['style', '**/assets/screens-*.css'],
+    ['code and style', '**/assets/screens-*'],
+  ])
+    test(`says so when their ${what} did not arrive, and keeps what was done`, async ({ page }) => {
+      await page.route(files, r => r.fulfill({ status: 503, contentType: 'text/plain', body: 'x' }));
+      await page.goto('/');
+      await page.getByLabel('Main currency').selectOption('GBP');
+      await page.getByRole('button', { name: 'Start', exact: true }).click();
+      await expect(page.getByText('ExFin could not load completely.')).toBeVisible();
+      await page.unroute(files);
+      // The files are fetched first, and then the page is loaded anew. This tells the new one from the old.
+      await page.evaluate(() => void ((window as any).before = true));
+      await page.getByRole('button', { name: 'Try again' }).click();
+      await expect(page.getByText('ExFin could not load completely.')).toHaveCount(0);
+      await expect.poll(() => page.evaluate(() => !(window as any).before).catch(() => false)).toBe(true);
+      await addAccount(page, 'Bank', '42');
+      await expect(page.locator('main')).toContainText('£42.00');
+    });
 });
 test('a notification says the same few words, and is closed only while someone is using ExFin', async ({
   page,

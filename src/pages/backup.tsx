@@ -127,19 +127,14 @@ export function BackupPage() {
       <Card title="Google Drive">
         {!cid && !server ? (
           <>
-            <p>
-              Connect your own Google Drive to keep backups there. It needs a one-time setup: a free Google client ID.
-            </p>
+            <p>Keep backups in your own Google Drive. You set it up once, with a free Google client ID.</p>
             <button className="primary" onClick={() => setSetup(true)}>
               Set up Google Drive
             </button>
           </>
         ) : !d.drive?.on ? (
           <>
-            <p>
-              Sign in with Google and allow access, and ExFin keeps an encrypted backup in your Drive by itself. It goes
-              to a private ExFin folder. ExFin can’t see any of your other files.
-            </p>
+            <p>ExFin can keep an encrypted backup in your Google Drive by itself. It can’t see your other files.</p>
             <div className="row wrap">
               <button className="primary" onClick={() => drive.signIn('connect').catch(fail)}>
                 Connect Google Drive
@@ -276,15 +271,15 @@ export function BackupPage() {
           {!folder ? (
             <>
               <p>
-                ExFin can put an encrypted backup in a folder of yours by itself. Choose one that Dropbox, OneDrive or
-                iCloud Drive keeps, and it is in that cloud too. No Google account needed.
+                ExFin can put an encrypted backup in a folder by itself. In a folder of Dropbox, OneDrive or iCloud
+                Drive, it is in that cloud too.
               </p>
               <div className="row wrap">
                 <button className="primary" disabled={!!busy} onClick={() => withWords(pickFolder)}>
                   Choose a folder
                 </button>
               </div>
-              <small>Make a new folder for it, such as ExFin. Browsers refuse some, such as all of Documents.</small>
+              <small>Make a new folder for it. Browsers refuse some, such as Documents itself.</small>
             </>
           ) : (
             <>
@@ -313,22 +308,17 @@ export function BackupPage() {
               </div>
               <Field
                 label="Back up to the folder automatically"
-                hint="Runs while ExFin is open. The browser may ask for your OK first. Choose to allow it on every visit, and it won’t ask again."
+                hint="Runs while ExFin is open. If the browser asks, allow it on every visit."
               >
                 <HowOften value={folder.frequency} onChange={f => void setFolderFrequency(f).catch(fail)} />
               </Field>
-              <small>
-                For this device only. The latest seven are kept, and ExFin deletes only backups it made here itself.
-              </small>
+              <small>For this device only. ExFin keeps its latest seven backups there.</small>
             </>
           )}
         </Card>
       )}
       <Card title="Backup file">
-        <p>
-          Save a full backup to this device, or restore one. Works without Google. Every backup is encrypted, and opens
-          with your 12 recovery words from the Security page.
-        </p>
+        <p>Save an encrypted backup to this device, or restore one. It opens with your 12 recovery words.</p>
         <div className="row wrap">
           <button
             disabled={!!busy}
@@ -360,8 +350,8 @@ export function BackupPage() {
         </div>
         {canShare && (
           <small>
-            Share opens your device’s own list of places, such as Files, a cloud app or an email to yourself. It is not
-            automatic.{l.sharedAt ? ` Last shared ${when(l.sharedAt)}.` : ''}
+            Share sends it to an app of yours, such as Files, a cloud app or email.
+            {l.sharedAt ? ` Last shared ${when(l.sharedAt)}.` : ''}
           </small>
         )}
       </Card>
@@ -476,8 +466,8 @@ function RestoreSheet({ blob, label, onClose }: { blob: Blob; label: string; onC
           </p>
           {odd && (
             <p className="note">
-              This backup is from an earlier version and is not encrypted, so anyone could have read or changed it.
-              Restore it only if you made it.
+              This backup is from an earlier version and is not encrypted. Anyone could have changed it, so restore it
+              only if you made it.
             </p>
           )}
           {!!doc.skipped && (
@@ -489,8 +479,7 @@ function RestoreSheet({ blob, label, onClose }: { blob: Blob; label: string; onC
           <p>
             This replaces what is on this device now ({count(d.transactions.length, 'transaction')},{' '}
             {count(d.accounts.length, 'account')}). You can undo it from the Backup page.
-            {synced &&
-              ' You are signed in, so your other devices change too. Bills shared with friends are brought up to date afterwards.'}
+            {synced && ' Your other signed-in devices change too. Shared bills are brought up to date afterwards.'}
           </p>
           <div className="actions">
             <button

@@ -39,7 +39,7 @@ export function SettingsPage({ install, update }: { install: (() => void) | null
         <Card title="Install ExFin">
           <p>
             {install ? (
-              'Add ExFin to your home screen or dock. It opens in its own window and works offline.'
+              'Put ExFin on your home screen or dock. It works offline too.'
             ) : ios ? (
               <>
                 In Safari, open the menu beside the address, tap Share, then Add to Home Screen (it may be under View
@@ -181,20 +181,14 @@ export function SettingsPage({ install, update }: { install: (() => void) | null
           ]}
           onChange={view => void set({ view })}
         />
-        <small>
-          Basic leaves out forecast, investments, retirement and rules. Nothing is deleted, and you can switch at any
-          time.
-        </small>
+        <small>Basic hides forecast, investments, retirement and rules. Nothing is deleted.</small>
       </Card>
       <Card title="GST">
         <label className="check">
           <input type="checkbox" checked={!!s.gst} onChange={e => void set({ gst: e.target.checked })} /> Keep GST
           records
         </label>
-        <small>
-          For businesses in India. Adds GST fields to incomes and expenses, and a page with the totals for each month,
-          quarter or financial year.
-        </small>
+        <small>For businesses in India. Adds GST to incomes and expenses, and a page with the totals.</small>
       </Card>
       <NetworkCard />
       <VersionCard update={update} />
@@ -213,10 +207,7 @@ export function SettingsPage({ install, update }: { install: (() => void) | null
         </div>
       </Card>
       <Card title="Erase everything">
-        <p>
-          Deletes all ExFin data on this device, disconnects Google Drive and turns off automatic backup. Backups
-          already in Google Drive are not touched.
-        </p>
+        <p>Deletes all ExFin data on this device and disconnects Google Drive. Backups already in Drive stay.</p>
         <button className="danger" onClick={() => setWipe(true)}>
           Erase this device
         </button>
@@ -293,27 +284,27 @@ function NetworkCard() {
       </Field>
       <p>
         {now === 'offline'
-          ? `ExFin sends and fetches nothing: no sync, no Google Drive backup. ${on ? 'What you change is kept here and sent when you go online again.' : ''}`
+          ? `No sync and no Google Drive backup. ${on ? 'What you change is sent when you go online again.' : ''}`
           : now === 'manual'
-            ? 'Changes stay on this device until you press Sync now on the Account page. Google Drive backups follow their own schedule.'
+            ? 'Changes stay here until you press Sync now on the Account page. Google Drive backups go on.'
             : on
-              ? 'Changes are sent within seconds, and changes from your other devices are fetched every minute while you use ExFin.'
-              : 'You use ExFin without an account, so your data is only on this device.'}
+              ? 'Changes are sent within seconds. Those from your other devices arrive every minute.'
+              : 'You have no account, so your data is only on this device.'}
       </p>
       {on && s.waiting > 0 && <p role="status">{count(s.waiting, 'change')} not sent yet.</p>}
       <details>
         <summary>Moving between offline and online</summary>
         <ul className="plain">
           <li>
-            <b>From this device to an account:</b> sign in on the Account page. What is here is encrypted and sent.
+            <b>From this device to an account:</b> sign in on the Account page.
           </li>
           <li>
-            <b>From an account back to this device only:</b> sign out on the Account page. Your data stays here. To
-            remove the copy on the server too, choose Delete account.
+            <b>From an account back to this device only:</b> sign out on the Account page. Your data stays here. Delete
+            account removes the server’s copy too.
           </li>
           <li>
-            <b>Changed on two devices while offline:</b> the later change to a transaction wins. For a bill shared with
-            a friend, ExFin combines both changes, and asks you if they contradict each other.
+            <b>Changed on two devices while offline:</b> the later change wins. In a shared bill ExFin combines both,
+            and asks you if they don’t fit together.
           </li>
         </ul>
       </details>
@@ -328,10 +319,7 @@ function VersionCard({ update }: { update: Update }) {
       <p>
         ExFin {VERSION.name}, from {fmtDate(VERSION.date, { day: 'numeric', month: 'long', year: 'numeric' })}
       </p>
-      <p>
-        ExFin loads a new version in the background and starts it only when you agree. Your data is kept apart from the
-        program, so an update doesn’t touch it. To be extra safe, make a backup first.
-      </p>
+      <p>A new version starts only when you agree. An update doesn’t touch your data.</p>
       <div className="row wrap">
         {update.ready ? (
           <>

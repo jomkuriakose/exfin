@@ -21,12 +21,10 @@ export function Access({ me, again }: { me: Me; again: () => void }) {
   if (me.access === 'refused')
     return (
       <Card title="Your request was not approved">
-        <p role="status">
-          {as}Whoever runs this server did not give you an account, so your devices can’t be kept in step here.
-        </p>
+        <p role="status">{as}Whoever runs this server did not give you an account.</p>
         <p>
-          ExFin works fully on this device without one. You can still keep encrypted backups: in a file, a folder or
-          your own Google Drive.
+          ExFin works fully on this device without one, encrypted backups included. Only sync and sharing need an
+          account.
         </p>
         <div className="row wrap">
           <button className="primary" onClick={() => go('home')}>
@@ -39,12 +37,10 @@ export function Access({ me, again }: { me: Me; again: () => void }) {
   return (
     <>
       <Card title="Waiting for approval">
-        <p role="status">
-          {as}Your request is with the administrator of this server, who decides who can have an account.
-        </p>
+        <p role="status">{as}Your request is with the administrator of this server.</p>
         <p>
-          You don’t have to wait: go on using ExFin offline, on this device. Turn on notifications below to hear when
-          you are approved. ExFin also says so the next time you open it. You can then move everything online.
+          You don’t have to wait: use ExFin offline now, and move everything online later. ExFin tells you when you are
+          approved.
         </p>
         <div className="row wrap">
           <button className="primary" onClick={() => go('home')}>
@@ -62,9 +58,7 @@ export function Access({ me, again }: { me: Me; again: () => void }) {
             Take back my request
           </button>
         </div>
-        <small>
-          The administrator sees your Google address until your request is answered. Then the server deletes it.
-        </small>
+        <small>The administrator sees your Google address. The server deletes it after the answer.</small>
       </Card>
       <News waiting />
     </>

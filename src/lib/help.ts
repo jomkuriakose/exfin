@@ -46,6 +46,7 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
         points: [
           'In **Settings**, **How much ExFin shows** switches between **Basic** and **Everything**. Basic leaves out forecast, investments, retirement and rules. Nothing is deleted.',
           'Also in Settings, **Design and colours** opens the Appearance page: light or dark, 16 designs, and the colours. The logo takes the same colours.',
+          'On Android, the strip below the installed app takes the colour of your design too, within a day or two. It needs **Light** or **Dark**: with **Same as device** the strip is plain white or dark grey.',
           '**All 348 combinations** has every combination of a Japanese book of colours from 1933. Search by number, or by names such as blue ocher.',
           'Looking for an option? Type a word such as “currency” in the search box of the menu. On a phone, it is under More.',
           'With a keyboard, press Ctrl and K (on a Mac, Command and K) to find a page, an action or a transaction.',

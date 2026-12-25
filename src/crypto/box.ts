@@ -75,19 +75,15 @@ export async function keyFromPassphrase(passphrase: string, salt: Bytes, iterati
 
 /** The keys in use while ExFin is open. None can be read out again, only used. */
 export interface Keys {
-  /** What the others are made from. Like them, it can be handed on but not read out. */
-  base: CryptoKey;
   data: CryptoKey;
   index: CryptoKey;
   /** The key for one backup file. */
   backup: (salt: Bytes) => Promise<CryptoKey>;
 }
 /** Works out all keys from the account key. */
-export const openKeys = async (accountKey: Bytes): Promise<Keys> => keysFrom(await hkdf(accountKey));
-/** The same keys again, from {@link Keys.base}. */
-export async function keysFrom(base: CryptoKey): Promise<Keys> {
+export async function openKeys(accountKey: Bytes): Promise<Keys> {
+  const base = await hkdf(accountKey);
   return {
-    base,
     data: await derive(base, 'exfin/data'),
     index: await crypto.subtle.deriveKey(
       { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: text('exfin/index') },

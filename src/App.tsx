@@ -28,7 +28,7 @@ import {
   Moved,
 } from './ui/common';
 import { ActCtx } from './ui/act';
-import { useScreens } from './ui/screens';
+import { loadAgain, useScreens } from './ui/screens';
 import { MenuSearch } from './ui/MenuSearch';
 import { ToTop } from './ui/ToTop';
 import type { TxPreset } from './ui/TxForm';
@@ -490,7 +490,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
 const NotLoaded = () => (
   <div className="empty" role="alert">
     <p>ExFin could not load completely. Check your connection. Your data is not affected.</p>
-    <button onClick={() => location.reload()}>Try again</button>
+    <button onClick={() => void loadAgain()}>Try again</button>
   </div>
 );
 /** On Home: this device is not in step with the others now, and what is waiting. */

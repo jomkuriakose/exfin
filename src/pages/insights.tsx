@@ -220,8 +220,8 @@ export function Insights() {
                     <span>
                       Your money would last
                       <small>
-                        without income, from {fmt(safe.atHand, cur)} in bank, cash and card accounts. Many advisers
-                        suggest 3 to 6 months.
+                        without income, from {fmt(safe.atHand, cur)} in bank, cash and card accounts. Often suggested: 3
+                        to 6 months.
                       </small>
                     </span>
                     <b className="num">
@@ -271,10 +271,7 @@ export function Insights() {
               </li>
             ))}
           </ul>
-          <small>
-            ExFin noticed these by their description, amount and dates. Ones you already set up as repeating are not
-            listed.
-          </small>
+          <small>Found by description, amount and dates. Those you set up as repeating are not listed.</small>
         </Card>
       )}
       <div className="cols">

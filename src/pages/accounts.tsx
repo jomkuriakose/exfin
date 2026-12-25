@@ -136,7 +136,8 @@ function AccountDetail({ a, balance }: { a: Account; balance: number }) {
         <p className="hero">{fmt(balance, a.currency)}</p>
         {a.creditLimit ? (
           <p className="muted">
-            {fmt(a.creditLimit + balance, a.currency)} of {fmt(a.creditLimit, a.currency)} credit available
+            <span className="num">{fmt(a.creditLimit + balance, a.currency)}</span> of {fmt(a.creditLimit, a.currency)}{' '}
+            credit available
           </p>
         ) : null}
         <div className="row wrap">

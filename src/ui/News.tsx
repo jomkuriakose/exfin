@@ -46,21 +46,29 @@ export function News({ waiting }: { waiting?: boolean }) {
     wanted.current = false;
   };
   return (
-    <Card title={waiting ? 'Hear the answer' : 'While ExFin is closed'}>
+    <Card
+      title={waiting ? 'Hear the answer' : 'While ExFin is closed'}
+      more={
+        <p>
+          The company that made your browser delivers the notifications. It learns only that ExFin has news for this
+          device.
+        </p>
+      }
+    >
       <p>
         {can === 'install'
-          ? 'On iPhone and iPad, only the installed app can show notifications. In Safari, tap Share, then Add to Home Screen, and turn them on there.'
+          ? 'On iPhone and iPad this needs the installed app. In Safari, tap Share, then Add to Home Screen, and turn them on there.'
           : can === 'no'
             ? 'This browser can’t show notifications.'
             : can === 'blocked'
-              ? 'Notifications from ExFin are blocked in this browser or phone. Allow them in its settings, then come back.'
+              ? 'Notifications from ExFin are blocked. Allow them in the settings of your browser or phone, then come back.'
               : on
                 ? waiting
-                  ? 'On for this device. You hear when your request is answered, also while ExFin is closed.'
-                  : 'On for this device. You hear when a friend adds or changes a bill you share, and when a reminder is due.'
+                  ? 'On for this device. You hear when your request is answered.'
+                  : 'On for this device. You get news in shared bills, and your reminders.'
                 : waiting
-                  ? 'Get a notification when your request is answered, also while ExFin is closed.'
-                  : 'Hear when a friend adds or changes a bill you share, and when a reminder is due.'}
+                  ? 'Get a notification when your request is answered.'
+                  : 'Get news in shared bills, and your reminders.'}
       </p>
       {can === 'yes' && (
         <>
@@ -80,10 +88,7 @@ export function News({ waiting }: { waiting?: boolean }) {
               </button>
             )}
           </div>
-          <small>
-            They never say who or how much. The company that made your browser delivers them, and learns only that ExFin
-            has news for this device.
-          </small>
+          <small>They never say who or how much.</small>
           {on && /Mac/.test(navigator.userAgent) && navigator.maxTouchPoints < 2 && (
             <details>
               <summary>Nothing appears on your Mac?</summary>

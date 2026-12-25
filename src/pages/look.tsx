@@ -90,8 +90,8 @@ export function LookPage() {
           <button onClick={() => setBook(true)}>All 348 combinations</button>
         </div>
         <small>
-          From A Dictionary of Color Combinations by Sanzo Wada. ExFin makes a colour darker or lighter where text on it
-          would be hard to read. The logo takes the same colours.
+          From A Dictionary of Color Combinations by Sanzo Wada. Where text would be hard to read, ExFin makes a colour
+          darker or lighter.
         </small>
       </Card>
       <Card title="Design">
@@ -110,8 +110,7 @@ export function LookPage() {
           ))}
         </fieldset>
         <small>
-          These are ExFin’s own versions of well-known ideas about design. The companies and people named have nothing
-          to do with ExFin. Letters come from your device, so some designs look a little different on each.
+          ExFin’s own versions of well-known ideas. The companies and people named have nothing to do with ExFin.
         </small>
       </Card>
       {book && <Book chosen={colours} onClose={() => setBook(false)} />}

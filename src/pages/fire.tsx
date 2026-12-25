@@ -105,8 +105,8 @@ export function Fire({ tabs }: { tabs: ReactNode }) {
               </>
             )}
             <small>
-              The money then lasts until {full.untilAge} in {full.sure} of 100 possible futures, with good and bad
-              years. All amounts are in today’s money.
+              The money then lasts until {full.untilAge} in {full.sure} of 100 possible futures. All amounts are in
+              today’s money.
             </small>
           </Card>
           <Card title="Enough to stop">
@@ -323,10 +323,7 @@ export function Fire({ tabs }: { tabs: ReactNode }) {
           </div>
           <details>
             <summary>What ExFin assumes</summary>
-            <p className="muted">
-              Nobody knows these. They are guesses for the long run, a year, to start from. Change them to what you
-              believe, and see how much the answer moves.
-            </p>
+            <p className="muted">Guesses for the long run, per year. Change them, and see how much the answer moves.</p>
             <div className="grid3">
               {(
                 [
@@ -366,13 +363,10 @@ export function Fire({ tabs }: { tabs: ReactNode }) {
       </Card>
       <Card title="How this is worked out">
         <ul className="plain">
+          <li>ExFin plays your plan through 1,000 possible futures, with good and bad years.</li>
+          <li>Rising prices, fund costs and tax are taken off. Your saving rises with your pay.</li>
           <li>
-            ExFin plays your plan through 1,000 possible futures. In each, shares, bonds and gold have their own good
-            and bad years.
-          </li>
-          <li>It takes prices, costs of funds and tax off the returns, and lets your saving rise with your pay.</li>
-          <li>
-            Not in it: inflation that changes, falls that last for years, new tax rules, illness, or losing your job.
+            Not included: changing inflation, falls that last for years, new tax rules, illness, or losing your job.
           </li>
           <li>Look at it again once a year, and after every big change.</li>
         </ul>
@@ -393,7 +387,12 @@ function Spread({ i, years, monthly }: { i: FireInput; years: number; monthly: n
     held = (a: Asset) =>
       d.holdings.filter(h => kinds[a].includes(h.kind)).reduce((sum, h) => sum + valueOf(d, h), 0) / total;
   return (
-    <Card title="How to spread it: an example">
+    <Card
+      title="How to spread it: an example"
+      more={
+        <p>Move a little each year, not all at once. Don’t put much into one company, or into the one you work for.</p>
+      }
+    >
       <div className="scroll">
         <table>
           <thead>
@@ -426,10 +425,7 @@ function Spread({ i, years, monthly }: { i: FireInput; years: number; monthly: n
           </li>
         ))}
       </ul>
-      <p className="muted">
-        More in shares while you can wait out a fall, less when you need the money soon. Move a little each year, not
-        all at once. Don’t put much into one company, or into the one you work for.
-      </p>
+      <p className="muted">More in shares while you can wait out a fall, less when you need the money soon.</p>
       <button
         onClick={() =>
           void update('settings', 'main', { mix: asHoldings(now) }).then(

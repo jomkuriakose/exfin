@@ -235,7 +235,7 @@ function Analysis() {
           </ul>
         ) : (
           <p className="muted">
-            Say how much should be in stocks, funds, bonds and so on, and ExFin shows how far you are from it.
+            Choose how much should be in stocks, funds, bonds and so on. ExFin shows how far you are from it.
           </p>
         )}
       </Card>
