@@ -90,10 +90,8 @@ export async function start(p: Page, currency = 'GBP', at = '/') {
 }
 /** From here on, each load of the page is like opening ExFin anew, not like a refresh: with app lock on, it is locked. */
 export const openAnew = (p: Page) => p.addInitScript(() => sessionStorage.removeItem('refresh'));
-/** Changes the page by its address. ExFin's own buttons wait for the Back step of a form that has just closed; so does this. */
 export async function open(p: Page, hash: string) {
   await p.waitForTimeout(60);
-  await p.waitForFunction(() => document.querySelector('dialog[open], [role=dialog]') || !history.state?.dialog);
   await p.evaluate(h => {
     location.hash = '/' + h;
   }, hash);
@@ -291,6 +289,7 @@ export async function restore(p: Page, doc: object) {
   // Encrypting 10,000 records takes a while on a small computer.
   await expect(p.getByText('Backup restored.')).toBeVisible({ timeout: 20_000 });
   await expect(dlg(p)).toBeHidden();
+  await p.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
 }
 /** Reads the twelve words on screen, then answers the check. */
 export async function takeWords(p: Page): Promise<string> {
@@ -310,6 +309,7 @@ export async function getWords(p: Page) {
   await p.getByRole('button', { name: 'Get my recovery words' }).click();
   const words = await takeWords(p);
   await expect(dlg(p)).toBeHidden();
+  await p.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
   return words;
 }
 /** Leaves data the way version 1.0 stored it, before ExFin is opened. */
