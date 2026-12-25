@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { saveWords } from '../backup/file';
 import { newSecret } from '../crypto/words';
 import { lockState, toWords, WrongLock } from '../data/vault';
-import { fail, Field, Sheet, toast } from './common';
+import { fail, Field, Sheet, toast, Wait } from './common';
 
 /** Three different places to check, so a screenshot-and-forget at least gets noticed. */
 const pickThree = () => {
@@ -121,7 +121,7 @@ export function WordsSheet({
           )}
           <div className="actions">
             <button className="primary" disabled={busy}>
-              {busy ? (use === saveWords ? 'Saving…' : 'Changing the key…') : 'Save'}
+              {busy ? <Wait>{use === saveWords ? 'Saving…' : 'Changing the key…'}</Wait> : 'Save'}
             </button>
             <button type="button" onClick={() => setCheck(false)}>
               Show the words again

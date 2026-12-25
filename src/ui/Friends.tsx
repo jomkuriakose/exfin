@@ -20,7 +20,7 @@ import type { BillContent, Link } from '../lib/sharing';
 import type { Person, Tx } from '../lib/types';
 import { fmt } from '../lib/money';
 import { fmtDate } from '../lib/dates';
-import { Card, Confirm, count, fail, Field, go, Icon, Page, Sheet, shareText, toast, useData } from './common';
+import { Card, Confirm, count, fail, Field, go, Icon, Page, Sheet, shareText, toast, useData, Wait } from './common';
 
 const day = (t: number) =>
   new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -175,7 +175,7 @@ function InviteSheet({ p, onClose }: { p: Person; onClose: () => void }) {
         </div>
         <div className="actions">
           <button className="primary" disabled={busy || !name.trim() || !email}>
-            {busy ? 'Making the link…' : 'Make invitation'}
+            {busy ? <Wait>Making the link…</Wait> : 'Make invitation'}
           </button>
           <button type="button" onClick={onClose}>
             Cancel
@@ -252,7 +252,9 @@ export function JoinPage() {
       ) : i ? (
         <Accept i={i} onDrop={drop} />
       ) : (
-        <p role="status">Opening the invitation…</p>
+        <p role="status">
+          <Wait>Opening the invitation…</Wait>
+        </p>
       )}
     </Page>
   );
@@ -312,7 +314,7 @@ function Accept({ i, onDrop }: { i: Invitation; onDrop: () => void }) {
         </Field>
         <div className="actions">
           <button className="primary" disabled={busy || !name.trim()}>
-            {busy ? 'Connecting…' : 'Accept'}
+            {busy ? <Wait>Connecting…</Wait> : 'Accept'}
           </button>
           <button type="button" onClick={onDrop}>
             Discard invitation

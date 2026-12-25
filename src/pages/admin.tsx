@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { fmtDate } from '../lib/dates';
 import { api } from '../sync/api';
 import { syncNow } from '../sync/engine';
-import { Card, Confirm, count, fail, Field, Page, toast } from '../ui/common';
+import { Card, Confirm, count, fail, Field, Page, toast, Wait } from '../ui/common';
 import { Meter } from '../ui/charts';
 
 interface Account {
@@ -60,7 +60,7 @@ export function AdminPage() {
   if (!d)
     return (
       <Page title="This server">
-        <p role="status">{err || 'Loading…'}</p>
+        <p role="status">{err || <Wait>Loading…</Wait>}</p>
       </Page>
     );
   const save = async (closed: string | null, full: boolean, done: string, open = d.open) => {

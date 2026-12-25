@@ -9,6 +9,27 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 **Changed** (built, but switched off on the published site until R2 file storage is turned on; receipts stay encrypted in the database until then)
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
+## 25 December 2026: smooth movement, and a bottom edge that matches
+
+**Changed**
+- Everything that opens or closes now moves softly. A form comes up from the bottom of a phone and slides back there, pages and messages fade, and a new design fades in. If your device is set to less movement, nothing moves.
+- On a phone, the lock screen and other boxes for a passphrase wait until you tap them. The keyboard no longer opens by itself. On a computer you can type at once.
+- A small ring turns beside words such as “Opening…” or “Backing up…” when something takes longer than a moment. Buttons that delete or restore now say that they are working, and can't be pressed twice.
+- On an iPhone, the installed app starts with ExFin's green and its coin instead of a black and a white screen. The iPhone takes this picture when ExFin is added to the Home screen. If you added it before today, it keeps the old start. To change that, remove it and add it again, but **make a backup first**: on an iPhone the data goes with the app.
+
+**Fixed**
+- An installed app that was opened just after an update could stay on a bare page with a black square, for good. The files of the version before are now kept until the next update, so it opens as always.
+- If a file doesn't arrive at the start, ExFin asks for it again by itself. If that doesn't help either, it says so.
+- Holding a button a little longer now opens what it says. On an iPhone it brought up Safari's preview (Open, Add to Reading List, Copy Link), on Android Chrome's menu, and the page didn't open.
+- In the designs with a floating bar at the bottom, the first and last button lit up beyond the round ends of the bar. The light now follows its shape.
+- On Android, the strip below the installed app is now exactly the colour of the bottom of the screen in every design, also with other colours than the design's own.
+- With **Same as device**, that strip gets the exact colour too, once your phone has stayed light, or dark, for three days. On a phone that changes with the time of day it stays plain white or dark grey.
+- With Dark chosen on a phone set to light, a light screen flashed at each start, refresh and lock.
+- “Opening ExFin…” could start over or vanish suddenly. It is now one movement that fades into the page.
+- After the right passphrase, the button changed back to **Unlock** for a moment before ExFin opened. And the fingerprint button came a moment after the rest of the lock screen.
+- Some forms opened with a frame around the X.
+- On a phone, the two buttons in **A new version of ExFin is ready** stood apart. They are now side by side.
+
 ## 25 December 2026: shorter texts, a small i, and a strip in your colour
 
 **New**

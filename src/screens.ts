@@ -3,8 +3,6 @@
  * shows something before they have arrived. `ui/screens.ts` loads them.
  * @module
  */
-import './designs.css';
-
 export { rolesFor } from './lib/looks';
 export { Finder } from './ui/Finder';
 export { Watch } from './ui/Watch';

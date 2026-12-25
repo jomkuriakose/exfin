@@ -113,6 +113,13 @@ test('app lock: wrong passphrase, right one, forgotten one', async ({ page }) =>
   await page.reload();
   await expect(locked(page)).toBeVisible();
   await expect(page.getByText('Secret bank')).toHaveCount(0);
+  // On a phone the keyboard waits until the box is tapped. With a real one, typing can start at once.
+  const typing = () => page.evaluate(() => document.activeElement!.tagName === 'INPUT'),
+    touch = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+  await page.waitForTimeout(400);
+  expect(await typing()).toBe(!touch);
+  await page.getByLabel('Passphrase').click();
+  expect(await typing()).toBe(true);
   await page.getByLabel('Passphrase').fill('wrong one');
   await page.getByRole('button', { name: 'Unlock' }).click();
   await expect(page.getByText('not the right passphrase')).toBeVisible();
@@ -132,6 +139,8 @@ test('app lock: wrong passphrase, right one, forgotten one', async ({ page }) =>
   await page.getByRole('button', { name: 'Unlock' }).click();
   await open(page, 'security');
   await page.getByRole('button', { name: 'Turn off', exact: true }).click();
+  await expect(dlg(page)).toBeVisible();
+  expect(await typing()).toBe(!touch);
   await dlg(page).getByLabel('Your passphrase').fill('battery staple');
   await dlg(page).getByRole('button', { name: 'Turn off', exact: true }).click();
   await expect(page.getByText('App lock is off: anyone')).toBeVisible();

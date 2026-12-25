@@ -10,21 +10,25 @@
     <meta name="description" content="Accounts, budgets and shared bills, kept on your device." />
     <meta name="theme-color" content="#f4f6f5" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#101413" media="(prefers-color-scheme: dark)" />
+    <script vite-ignore src="./look.js"></script>
     <meta name="referrer" content="no-referrer" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-180.png" />
+    <!-- Without this, an iPhone doesn't take the start picture that src/ui/look.ts draws. -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="ExFin" />
   </head>
   <body>
     <div id="root">
       <div class="splash" role="status">
+        <!-- With colours of its own, for a browser that draws it before the styles have arrived. -->
         <svg class="logo" width="72" height="72" viewBox="0 0 512 512" aria-hidden="true">
-          <rect width="512" height="512" />
-          <path d="M256 256V116a140 140 0 1 0 140 140z" />
-          <path d="M286 226V112a118 118 0 0 1 114 114z" />
+          <rect width="512" height="512" fill="#004f46" />
+          <path d="M256 256V116a140 140 0 1 0 140 140z" fill="#f2f7f5" />
+          <path d="M286 226V112a118 118 0 0 1 114 114z" fill="#fdbf68" />
         </svg>
-        <p>Opening ExFin…</p>
+        <p data-opening>Opening ExFin…</p>
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>

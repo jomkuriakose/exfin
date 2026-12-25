@@ -12,9 +12,11 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type PointerEvent,
   type ReactNode,
 } from 'react';
@@ -27,6 +29,7 @@ import { tagIcon } from '../lib/tagicons';
 import { ensureTag, normalTag as normal } from '../data/actions';
 import { dialogOpened, go } from './history';
 import { COIN, SLICE } from './look';
+import { leaves, splash, splashAge } from './moves';
 
 /** All data, for the screens. Provided by App. */
 export const DataCtx = createContext<Data>(null!);
@@ -111,13 +114,25 @@ export const Icon = ({ n, size = 20 }: { n: string; size?: number }) => (
 );
 
 /* ---------- Toasts ---------- */
-type Toast = { id: number; text: string; bad?: boolean; action?: { label: string; run: () => void } };
+type Toast = {
+  id: number;
+  text: string;
+  bad?: boolean;
+  action?: { label: string; run: () => void };
+  /** It is on its way out. */
+  leaving?: boolean;
+};
 let toasts: Toast[] = [];
 const subs = new Set<() => void>();
 let tid = 0;
 const emit = (t: Toast[]) => {
   toasts = t;
   subs.forEach(f => f());
+};
+/** Lets a message go: it fades first. */
+const drop = (id: number) => {
+  emit(toasts.map(t => (t.id === id ? { ...t, leaving: true } : t)));
+  setTimeout(() => emit(toasts.filter(t => t.id !== id)), 180);
 };
 /**
  * Shows a short message at the bottom.
@@ -126,7 +141,7 @@ const emit = (t: Toast[]) => {
 export function toast(text: string, opts: Omit<Toast, 'id' | 'text'> = {}) {
   const id = ++tid;
   emit([...toasts.slice(-2), { id, text, ...opts }]);
-  setTimeout(() => emit(toasts.filter(t => t.id !== id)), opts.action || opts.bad ? 8000 : 3500);
+  setTimeout(drop, opts.action || opts.bad ? 8000 : 3500, id);
 }
 /** Shows what went wrong. */
 export const fail = (e: unknown) =>
@@ -159,13 +174,14 @@ export function Toasts() {
       <Held />
       <div className="toasts" role="status">
         {list.map(t => (
-          <div key={t.id} className={t.bad ? 'toast bad' : 'toast'}>
+          <div key={t.id} className={`toast ${t.bad ? 'bad' : ''} ${t.leaving ? 'leaving' : ''}`}>
             {t.text}
             {t.action && (
               <button
+                disabled={t.leaving}
                 onClick={() => {
                   t.action!.run();
-                  emit(toasts.filter(x => x.id !== t.id));
+                  drop(t.id);
                 }}
               >
                 {t.action.label}
@@ -232,6 +248,8 @@ function fitAboveKeyboard(d: HTMLElement): () => void {
     v.removeEventListener('scroll', fit);
   };
 }
+/** Typing needs a keyboard on the screen here, which covers half of it. */
+export const TOUCH = () => matchMedia('(pointer: coarse)').matches;
 /** What a form holds now, to tell whether closing it would lose anything. */
 const contents = (d: HTMLElement) =>
   [...d.querySelectorAll<HTMLInputElement>('input, select, textarea')]
@@ -241,12 +259,13 @@ const contents = (d: HTMLElement) =>
 const CHOICE = '.pop button, [aria-label^="Remove "], [aria-label^="Change "]';
 /**
  * Where a dialog starts. On a phone or tablet not in a box to type in: its keyboard would cover half the form before
- * anyone has looked at it. Except where typing is all there is to do: a search, or a passphrase.
+ * anyone has looked at it. It opens when the box is tapped. Only a search starts typing at once: it was just asked for.
  */
 const first = (d: HTMLElement): HTMLElement => {
   const el = d.querySelector<HTMLElement>('[data-focus]'),
-    types = el?.matches('textarea, input:not([type="password"], [role="combobox"])');
-  return el && !(types && matchMedia('(pointer: coarse)').matches) ? el : d;
+    types = el?.matches('textarea, input:not([role="combobox"])');
+  // What can't be pressed yet can't be focused either. The browser would then take the X, with a frame around it.
+  return el && !el.matches(':disabled') && !(types && TOUCH()) ? el : d;
 };
 /** A dialog. If it has a form with something new in it, closing it asks first. */
 export function Sheet({
@@ -284,6 +303,11 @@ export function Sheet({
   };
   const latest = useRef(close);
   latest.current = close;
+  // Before the dialog is taken off the page, because it has no place on the screen afterwards.
+  useLayoutEffect(() => {
+    const d = ref.current!;
+    return () => leaves(d);
+  }, []);
   const keep = useRef<(() => void) | null>(null);
   const touch = () => {
     touched.current = true;
@@ -368,22 +392,26 @@ export function Confirm({
   onYes: () => unknown;
   onClose: () => void;
 }) {
+  const [busy, setBusy] = useState(false);
   return (
     <Sheet title={title} onClose={onClose} question={question}>
       <p>{text}</p>
       <div className="actions">
         <button
           className="danger"
+          disabled={busy}
           onClick={async () => {
+            setBusy(true);
             try {
               await onYes();
               onClose();
             } catch (e) {
               fail(e);
+              setBusy(false);
             }
           }}
         >
-          {label}
+          {busy ? <Wait>{label}</Wait> : label}
         </button>
         <button onClick={onClose}>{cancel}</button>
       </div>
@@ -572,12 +600,19 @@ export const Logo = ({ size, busy, label }: { size: number; busy?: boolean; labe
   </svg>
 );
 /** Shown while ExFin opens. index.html holds the same, for the time before this code has loaded. */
-export const Splash = () => (
-  <div className="splash" role="status">
-    <Logo size={72} />
-    <p>Opening ExFin…</p>
-  </div>
-);
+export function Splash() {
+  const box = useRef<HTMLDivElement>(null),
+    [age] = useState(splashAge);
+  useLayoutEffect(() => splash(box.current!), []);
+  return (
+    <div className="splash" role="status" ref={box} style={{ '--age': `${-age}ms` } as CSSProperties}>
+      <Logo size={72} />
+      <p>Opening ExFin…</p>
+    </div>
+  );
+}
+/** Says that something is going on. If it takes longer than a moment, a small ring turns beside the words. */
+export const Wait = ({ children }: { children: ReactNode }) => <span className="wait">{children}</span>;
 /** Shown instead of an empty list. */
 export const Empty = ({ text, action }: { text: string; action?: ReactNode }) => (
   <div className="empty">

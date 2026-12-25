@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { useStore } from '../data/store';
 import { signInWithGoogle, type Me } from '../sync/api';
 import { takeBack } from '../sync/access';
-import { Card, fail, go, toast } from '../ui/common';
+import { Card, fail, go, toast, Wait } from '../ui/common';
 import { News } from '../ui/News';
 
 /**
@@ -55,7 +55,7 @@ export function Access({ me, again }: { me: Me; again: () => void }) {
                 .finally(() => setBusy(false));
             }}
           >
-            Take back my request
+            {busy ? <Wait>Take back my request</Wait> : 'Take back my request'}
           </button>
         </div>
         <small>The administrator sees your Google address. The server deletes it after the answer.</small>

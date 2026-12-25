@@ -14,7 +14,7 @@ import {
   turnOffLock,
   type LockState,
 } from '../data/vault';
-import { Card, fail, Field, Page, Sheet, toast } from '../ui/common';
+import { Card, fail, Field, Page, Sheet, toast, Wait } from '../ui/common';
 import { NewPassphrase, PassInput } from '../ui/Lock';
 import { WordsSheet } from '../ui/Words';
 
@@ -196,7 +196,7 @@ function AskSheet({
         </Field>
         <div className="actions">
           <button className="primary" disabled={!pass || busy}>
-            {busy ? 'Checking…' : label}
+            {busy ? <Wait>Checking…</Wait> : label}
           </button>
           <button type="button" onClick={onClose}>
             Cancel

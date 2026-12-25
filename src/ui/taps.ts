@@ -5,6 +5,10 @@
  * closes. The press then ends beside the button, and the browser gives the click to what lies around it. Here the
  * button that was pressed gets it.
  *
+ * On Android: Chrome answers a finger that rests a little longer on a link with a menu for websites (open in Chrome,
+ * copy the address), and makes no click when it is lifted, for buttons too. In an app, holding a button and letting go
+ * is a press like any other, so that is what it is here. On an iPhone `-webkit-touch-callout` in styles.css does this.
+ *
  * On iPhone and iPad: iOS turns a tap into a click by itself, but not while it is still busy with the tap before: then the page gets the
  * touch and no click ever follows, so the button seems dead until it is pressed again. Here the button is pressed
  * after all when no click has come. The clicks iOS does make stay its own, because only those may open the keyboard.
@@ -56,22 +60,39 @@ const pressable = (t: EventTarget | null) => (t instanceof Element ? t.closest<H
   };
 
 /**
- * Watches for clicks that miss their button because it moved during the press, and gives them to the button.
+ * Watches for clicks that miss their button because it moved during the press, and gives them to the button. A finger
+ * that rests on a button and lets go presses it as well.
  * Not for iPhone and iPad, where {@link everyTap} does this too.
  * @returns stops it
  */
 export function everyPress(): () => void {
-  let from: Aim | null = null;
+  let from: Aim | null = null,
+    held = false;
   const down = (e: PointerEvent) => {
+      held = false;
       const el = e.isPrimary && !e.button ? pressable(e.target) : null;
       from = el && aim(el, e.clientX, e.clientY);
     },
     // Letting go somewhere else is how a person changes their mind.
     up = (e: PointerEvent) => {
       if (from && !near(from, e.clientX, e.clientY)) from = null;
+      const was = from;
+      // The browser makes no click of this one. Should it ever do, then that click comes first and counts.
+      if (held && was)
+        setTimeout(() => {
+          if (from !== was) return;
+          from = null;
+          if (was.el.isConnected) was.el.click();
+        });
     },
     cancel = () => {
       from = null;
+    },
+    /** The finger has rested on a button for long enough to bring up the menu. A mouse keeps its menu. */
+    menu = (e: MouseEvent) => {
+      if (!from || (e as PointerEvent).pointerType !== 'touch' || pressable(e.target) !== from.el) return;
+      e.preventDefault();
+      held = true;
     },
     click = (e: MouseEvent) => {
       const was = from,
@@ -88,6 +109,7 @@ export function everyPress(): () => void {
     ['pointerdown', down],
     ['pointerup', up],
     ['pointercancel', cancel],
+    ['contextmenu', menu],
     ['click', click],
   ];
   for (const [type, f] of all) addEventListener(type, f as EventListener, { capture: true });

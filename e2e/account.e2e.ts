@@ -14,6 +14,7 @@ import {
   start,
   takeWords,
   test,
+  still,
 } from './helpers';
 
 /** ExFin with its server and a stand-in for Google (e2e/local.mjs). */
@@ -510,6 +511,7 @@ test('admin: figures without names, closing the server, pausing an account @alon
   await expect(boss.getByText('The server is open.')).toBeVisible();
   await expect(boss.locator('main')).toContainText(number);
   await expect(boss.locator('main')).not.toContainText('@');
+  await still(boss);
   expect((await new AxeBuilder({ page: boss }).analyze()).violations.map(v => v.id)).toEqual([]);
   if (process.env.SHOTS)
     await boss.screenshot({ path: `${process.env.SHOTS}/${test.info().project.name}-admin.png`, fullPage: true });
@@ -613,6 +615,7 @@ test('asking for an account: wait or go on offline, then approved or rejected @a
   test.setTimeout(120_000);
   test.skip(test.info().project.name === 'android-device', 'Needs a second, separate browser.');
   const shot = async (p: Page, name: string) => {
+    await still(p);
     expect((await new AxeBuilder({ page: p }).analyze()).violations.map(v => v.id)).toEqual([]);
     if (process.env.SHOTS)
       await p.screenshot({ path: `${process.env.SHOTS}/${test.info().project.name}-${name}.png`, fullPage: true });

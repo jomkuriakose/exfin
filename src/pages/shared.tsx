@@ -31,6 +31,7 @@ import {
   shareText,
   useData,
   useRoute,
+  Wait,
 } from '../ui/common';
 import { PersonPicker } from '../ui/SplitEditor';
 import { put, update, remove, uid } from '../data/store';
@@ -399,7 +400,7 @@ function Outside({ g }: { g: Group }) {
       </Field>
       <div className="row wrap">
         <button disabled={busy} onClick={() => void send('pdf')}>
-          <Icon n="file" size={16} /> {busy ? 'Making it…' : 'As PDF'}
+          <Icon n="file" size={16} /> {busy ? <Wait>Making it…</Wait> : 'As PDF'}
         </button>
         <button disabled={busy} onClick={() => void send('html')}>
           <Icon n="share" size={16} /> As web page

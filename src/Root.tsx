@@ -10,15 +10,20 @@ import { MoveFailed, openData, readOld } from './data/migrate';
 import { flushSync } from 'react-dom';
 import { autoLock, onLock, stayOpen } from './data/lock';
 import { exclusive } from './data/store';
-import { start } from './data/vault';
+import { lockState, start } from './data/vault';
 import { stamp } from './lib/dates';
 import { download, IOS, Splash } from './ui/common';
 import { holdHistory, tidyHistory } from './ui/history';
 import { LockScreen } from './ui/Lock';
+import { appears } from './ui/moves';
 import { everyPress, everyTap } from './ui/taps';
 
 type SignIn = Awaited<ReturnType<typeof finishSignIn>>;
-type State = { at: 'starting' } | { at: 'locked' } | { at: 'open'; signIn: SignIn } | { at: 'failed'; error: Error };
+type State =
+  | { at: 'starting' }
+  | { at: 'locked'; finger: boolean }
+  | { at: 'open'; signIn: SignIn }
+  | { at: 'failed'; error: Error };
 
 /** Opens the vault, waits for it to be unlocked if needed, then shows the app. */
 export function Root({ back }: { back: string }) {
@@ -28,7 +33,9 @@ export function Root({ back }: { back: string }) {
     await openData();
     await moveOldLink();
     await tidyHistory();
-    setState({ at: 'open', signIn: back ? await finishSignIn(back) : null });
+    const signIn = back ? await finishSignIn(back) : null;
+    appears();
+    setState({ at: 'open', signIn });
   };
   useEffect(() => {
     onLock(() => {
@@ -37,13 +44,20 @@ export function Root({ back }: { back: string }) {
     });
     exclusive(start)
       .then(s => stayOpen(s === 'locked'))
-      .then(open => (open ? enter() : setState({ at: 'locked' })))
+      // What the lock screen offers is known before it shows, so that nothing on it moves.
+      .then(async open => {
+        if (open) return enter();
+        const { finger } = await lockState();
+        appears();
+        setState({ at: 'locked', finger });
+      })
       .catch(failed);
   }, []);
   useEffect(() => (IOS ? everyTap() : everyPress()), []);
   useEffect(() => (state.at === 'open' ? autoLock() : undefined), [state.at]);
   if (state.at === 'open') return <App signIn={state.signIn} />;
-  if (state.at === 'locked') return <LockScreen stay={!!back} onOpen={() => void enter().catch(failed)} />;
+  if (state.at === 'locked')
+    return <LockScreen stay={!!back} finger={state.finger} onOpen={() => void enter().catch(failed)} />;
   if (state.at === 'failed') return <Failed error={state.error} />;
   return <Starting />;
 }

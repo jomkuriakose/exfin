@@ -24,7 +24,7 @@ import { noteAccess } from '../sync/access';
 import { signIn as connectDrive } from '../backup/drive';
 import { syncNow, useSync } from '../sync/engine';
 import { changeAccountKey } from '../sync/newkey';
-import { Card, Confirm, count, fail, Field, go, Logo, Page, Sheet, toast, useRoute } from '../ui/common';
+import { Card, Confirm, count, fail, Field, go, Logo, Page, Sheet, toast, useRoute, Wait } from '../ui/common';
 import { startOver } from '../ui/history';
 import { News } from '../ui/News';
 import { WordsSheet } from '../ui/Words';
@@ -99,7 +99,9 @@ export function AccountPage() {
           </div>
         </Card>
       ) : !me ? (
-        <p>Checking…</p>
+        <p>
+          <Wait>Checking…</Wait>
+        </p>
       ) : !me.ready ? (
         <Card title="Sign in">
           <p>Login is not set up at this address. ExFin works without it, with everything kept on this device.</p>
@@ -140,7 +142,9 @@ export function AccountPage() {
           }
         />
       ) : (
-        <p>{sync.is === 'working' ? 'Starting…' : 'Checking…'}</p>
+        <p>
+          <Wait>{sync.is === 'working' ? 'Starting…' : 'Checking…'}</Wait>
+        </p>
       )}
     </Page>
   );
@@ -250,7 +254,7 @@ function NewAccount({ me, busy, create }: { me: Me; busy: boolean; create: () =>
               disabled={busy}
               onClick={() => (d.device.wordsSaved ? create() : setWords(true))}
             >
-              {busy ? 'Turning on…' : d.device.wordsSaved ? 'Turn on' : 'Save words and turn on'}
+              {busy ? <Wait>Turning on…</Wait> : d.device.wordsSaved ? 'Turn on' : 'Save words and turn on'}
             </button>
           </div>
         </>
@@ -336,7 +340,7 @@ function Join({ me }: { me: Me }) {
               className={keep === 'drop' && has && !mine ? 'danger' : 'primary'}
               disabled={!typed || (!keep && !mine) || busy || locked}
             >
-              {busy ? 'Opening…' : mine ? 'Continue' : 'Add this device'}
+              {busy ? <Wait>Opening…</Wait> : mine ? 'Continue' : 'Add this device'}
             </button>
             <button
               type="button"
@@ -454,7 +458,7 @@ function LostDevice({ onClose }: { onClose: () => void }) {
       )}
       <div className="actions">
         <button className="primary" data-focus disabled={busy} onClick={() => void next()}>
-          {busy ? 'Checking…' : 'Continue'}
+          {busy ? <Wait>Checking…</Wait> : 'Continue'}
         </button>
         <button onClick={onClose}>Cancel</button>
       </div>
@@ -501,17 +505,19 @@ function SignedIn() {
       <Card title="Signed in">
         <p>{d.device.email ? `Google account: ${d.device.email}` : 'Signed in with Google.'}</p>
         <p role="status">
-          {busy
-            ? 'Syncing…'
-            : s.is === 'offline'
-              ? `${network() === 'offline' ? 'Working offline, as you chose.' : 'Offline.'} ${s.waiting ? `${count(s.waiting, 'change')} will be sent when you are back online.` : 'ExFin will sync when you are back online.'}`
-              : s.is === 'failed'
-                ? `Sync did not finish: ${s.error}`
-                : s.waiting
-                  ? `${count(s.waiting, 'change')} not sent yet.`
-                  : s.at
-                    ? `Up to date, ${ago(s.at)}.`
-                    : 'Not synced yet.'}
+          {busy ? (
+            <Wait>Syncing…</Wait>
+          ) : s.is === 'offline' ? (
+            `${network() === 'offline' ? 'Working offline, as you chose.' : 'Offline.'} ${s.waiting ? `${count(s.waiting, 'change')} will be sent when you are back online.` : 'ExFin will sync when you are back online.'}`
+          ) : s.is === 'failed' ? (
+            `Sync did not finish: ${s.error}`
+          ) : s.waiting ? (
+            `${count(s.waiting, 'change')} not sent yet.`
+          ) : s.at ? (
+            `Up to date, ${ago(s.at)}.`
+          ) : (
+            'Not synced yet.'
+          )}
         </p>
         <div className="row wrap">
           <button

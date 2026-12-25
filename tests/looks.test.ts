@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { BOOK_SIZE, COLOURS, isColours, type ColourSet } from '../src/lib/colours';
-import { DESIGNS } from '../src/lib/designs';
+import { DESIGNS, seeing, stays, strip, type Seen } from '../src/lib/designs';
 import { coloursOf, contrast, DESIGN_INFO, roles, rolesFor } from '../src/lib/looks';
 import { COMBINATIONS, WADA } from '../src/lib/wada';
 import { clean } from '../src/data/check';
@@ -66,6 +66,24 @@ it('only knows the colours and designs it has', () => {
   expect(settings({ design: 'neo', colours: '157' })).toEqual([{ id: 'main', design: 'neo', colours: '157' }]);
   expect(settings({ design: 'toString', colours: '999' })).toEqual([{ id: 'main' }]);
   expect(coloursOf('999' as ColourSet)).toEqual(coloursOf('green'));
+});
+it('the strip: its own file for each look, and another where other colours tint the bar', () => {
+  expect(strip('exfin', 'dark', true)).toEqual({ colour: '#191f1d', file: 'manifest-exfin-dark.webmanifest' });
+  expect(strip('exfin', 'dark', false)).toEqual(strip('exfin', 'dark', true));
+  expect(strip('glass', 'light', false)).toEqual({ colour: '#f7f7fb', file: 'manifest-glass-light-other.webmanifest' });
+});
+it('knows a phone that stays dark from one that changes with the time of day', () => {
+  let s: Seen | null = null;
+  const see = (is: 'light' | 'dark', day: number) => {
+    s = seeing(s, is, `2026-12-${day}`);
+    return stays(s);
+  };
+  expect(stays(null)).toBe(false);
+  // Once a day counts, however often it is opened.
+  expect([1, 1, 1, 2, 2].map(d => see('dark', d + 10))).toEqual([false, false, false, false, false]);
+  expect(see('dark', 15)).toBe(true);
+  expect(see('light', 15)).toBe(false);
+  expect([16, 16, 17, 17].map((d, i) => see(i % 2 ? 'dark' : 'light', d))).toEqual([false, false, false, false]);
 });
 it('every design has a style, and sets everything that the small pictures use', () => {
   const css = readFileSync('src/designs.css', 'utf8');

@@ -1,6 +1,19 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Browser, Page } from '@playwright/test';
-import { setDate, addAccount, dlg, expect, noDrive, open, pressSync, saveTx, start, takeWords, test } from './helpers';
+import {
+  setDate,
+  addAccount,
+  dlg,
+  expect,
+  noDrive,
+  open,
+  pressSync,
+  saveTx,
+  start,
+  takeWords,
+  test,
+  still,
+} from './helpers';
 
 /** Two people, each with their own browser, on ExFin with its server and a stand-in for Google.
  * On a phone or emulator, Ann is on the phone and the other person in Chrome on this computer. */
@@ -33,7 +46,7 @@ const person = async (p: Page, name: string) => {
 };
 const look = async (p: Page) => {
   // Forms fade in: measure colours when that is over.
-  await p.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished.catch(() => {}))));
+  await still(p);
   expect((await new AxeBuilder({ page: p }).analyze()).violations.map(v => v.id + ' ' + v.nodes[0].html)).toEqual([]);
 };
 const shot = async (p: Page, name: string) => {

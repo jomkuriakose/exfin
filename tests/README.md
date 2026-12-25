@@ -6,8 +6,8 @@ There are two sets:
 
 | Set | Folder | Tests | Time | What it does |
 |---|---|---|---|---|
-| **Unit tests** | `tests/` | 270 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
-| **Browser tests** | `e2e/` | 560, plus 16 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
+| **Unit tests** | `tests/` | 272 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
+| **Browser tests** | `e2e/` | 588, plus 24 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
 
 ## Run them
 
@@ -108,7 +108,7 @@ npx playwright test account sharing --grep-invert @alone
 | `node.test.ts` | 6 | The server for hosting ExFin without Cloudflare |
 | `mcp.test.ts` | 11 | Questions from an AI app: right figures, what is never given out, old and new versions of MCP, wrong words, damaged files |
 | `photo.test.ts` | 4 | Receipt photos |
-| `looks.test.ts` | 9 | The book of colours, readable text in all 348 combinations, also on the calendar's colours, and the designs |
+| `looks.test.ts` | 11 | The book of colours, readable text in all 348 combinations, also on the calendar’s colours, the designs, and the colour of the strip |
 
 Helpers: `helpers.ts` (sample records), `vault.ts` (a fresh encrypted database), `server.ts` (the real server code, a stand-in for Google, and as many devices as a test needs).
 
@@ -117,7 +117,7 @@ Helpers: `helpers.ts` (sample records), `vault.ts` (a fresh encrypted database),
 | File | Covers |
 |---|---|
 | `flows.e2e.ts` | Everyday use: accounts, transactions, splits, groups, budgets, rules, repeating, search |
-| `platform.e2e.ts` | Screen sizes, accessibility, offline use, installing, updates, Back button, keyboard, hostile text, crash screen, 10,000 transactions, every design and the colours, the strip below the installed app, the small i, Find, the search in the menu |
+| `platform.e2e.ts` | Screen sizes, accessibility, offline use, installing, updates, Back button, keyboard, hostile text, crash screen, 10,000 transactions, every design and the colours, the strip below the installed app, movement, held buttons, a start with missing files, the start picture for iPhones, the small i, Find, the search in the menu |
 | `data.e2e.ts` | Import, export, backup, restore, Google Drive, the backup folder, the Share button |
 | `security.e2e.ts` | App lock, fingerprint (simulated), moving from version 1.0, two tabs |
 | `account.e2e.ts` | Sign-in, two devices, losing a device, deleting the account |
@@ -133,21 +133,22 @@ Last full run: 25 December 2026, on version 1.1.0 with everything in the [change
 
 | Where | Passed | Skipped | Failed |
 |---|---|---|---|
-| Unit tests | 270 | 0 | 0 |
-| Chrome at desktop, Android and iPhone size, and Safari's engine | 560 | 16 | 0 |
-| Android 16 emulator, real Chrome | 127 | 11 | 0 |
-| iPhone 17 simulator (iOS 27.3), real Safari | 126 | 18 | 0 |
+| Unit tests | 272 | 0 | 0 |
+| Chrome at desktop, Android and iPhone size, and Safari's engine | 588 | 24 | 0 |
+| Android 16 emulator, real Chrome | 137 | 16 | 0 |
+| iPhone 17 simulator (iOS 27.3), real Safari | 131 | 23 | 0 |
 
-**What the iPhone run found:** three faults, all fixed.
-- With app lock on, every refresh asked for the passphrase. Safari on iPhone can't pass a key from a page to its service worker, and says nothing about it. Safari's engine on a computer can, so the tests there passed.
-- When the style file of the screens did not arrive, ExFin stayed at "Opening ExFin…". This happened in every browser. The test before had only stopped the code file.
-- After a failed load, **Try again** could fail as well, because Safari on iPhone remembers for a while that a file failed.
+**What the runs found:** four faults, all fixed.
+- When a file failed to load after ExFin had started, the page loaded again by itself, and what had just been typed was gone.
+- Right after an update, the page of the version before could stay empty, because its files were no longer there.
+- On an iPhone, holding a tab or a tile a little longer brought up Safari's preview of a link, and the page did not open.
+- On Android, the same brought up Chrome's menu for links, and the page did not open.
 
-**How the iPhone run is counted:** 116 of the 126 passed in one run. The others passed when they were run again, after the fixes above or after the temporary tool had learned something it could not do, such as Backspace. That tool is not part of this project, so the run cannot be repeated with a command from here. It taps by script, not with a finger. The 18 skipped tests need a second tab side by side, a hardware keyboard, a click that Safari itself makes, or something Safari does not have. Two of those things were done by hand instead, with real touches: a held button lights up in its own shape, and the calendar closes when its button is pressed again.
+**How the iPhone run is counted:** 129 of the 131 passed in one run, and two when they were run again. For one of these the simulator was still dark from the test before. The other, connecting Google Drive again, needed longer than its 6 seconds on a simulator that had become slow. With more time it passed twice, and the version published before was slower there, not faster.
 
-**On the computer** three long tests ran out of time in the full run, while the computer was busy with it: every page in Safari's engine, light and dark, and the strip in every design. Alone they passed in a third of their time or less. They now get more.
+A temporary tool runs these tests in Safari. It is not part of this project, so the run cannot be repeated with a command from here. It taps by script, not with a finger. Of the 23 skipped tests, 14 are left out from the start: they need a second tab side by side, a hardware keyboard, or something Safari does not have. The other 9 were tried and cannot pass with that tool: they need a mouse pointer, a clock that can be set, the setting for less movement, a download, a click that Safari itself makes, or a page without the tool's own script. They pass in Safari's engine on the computer wherever they apply. Three of those things were done by hand instead, with real touches: a pressed button lights up in its own shape, the calendar closes when its button is pressed again, and a held button opens what it says.
 
-**On Android** two tests failed in the full run. Both faults were in the tests: one used a kind of tap that the tool for Android does not have, one gave the lock 3 seconds where that phone needs a little more. The tests of a refresh with app lock, and of loading, were run again on the final version.
+**On Android** one test passed only when it was run again: two devices staying in step, on an emulator that had just started. Another, the held button, needs a real finger. It was done by hand, see below, and is now skipped there.
 
 **After a jam in Safari:** the temporary tool erased ExFin's storage many times in a row, and once Safari never finished doing so. ExFin then showed "Still opening" until Safari was closed completely. It was not seen in normal use. The page now says that this helps.
 
@@ -156,8 +157,10 @@ Last full run: 25 December 2026, on version 1.1.0 with everything in the [change
 **Why tests are skipped:** each needs something that browser doesn't have, such as a simulated fingerprint reader, a phone menu, or a second separate browser.
 
 **By hand, with real taps:**
+- iPhone simulator, on 25 December, as an app on the Home Screen: starting, starting in the middle of an update, updating, the lock screen and its keyboard, unlocking, forms with the keyboard open, held buttons, a design with a floating bar, and the change from light to dark. The start and the press on a button were filmed and looked at picture by picture. This found two faults, both fixed: the app could stay on a bare page after an update, and a held button brought up Safari's preview.
 - iPhone simulator, on 25 December: setting up, the form for a transaction with its keyboard, an amount with commas and Backspace, the calendar, and a held button.
 - iPhone simulator, on 23 December, version 1.1.0: setting up, the Your data page, adding an account, and an expense with a photo from the gallery, cropped by dragging a corner.
+- Android emulator, on 25 December, with touches of `adb shell input swipe`: a button in the bottom bar, a tile and the round button, each held for a second or more. Each lit up, brought up no menu, and opened what it says when it was let go. A script in the browser can't do this on a phone, because Chrome makes no long press of its touches.
 - Android emulator, on 14 December at `a527ab2`: installed from Chrome with its icon, updated, used in flight mode, restarted, all pages opened, Back button.
 - The published site on the Android emulator, on 14 December, without signing in: 38 browser tests passed in real Chrome and 5 were skipped. The update test failed because it edits a file on this computer, so it cannot apply there. One other failed once through a fault in the test, since fixed. By hand in the installed app: adding an expense, the question before discarding, restarting in flight mode, and reaching Google's page for login and for Drive.
 - iPhone simulator, on 14 December: ExFin added to the Home Screen with its icon, typing, the question before discarding, signing in with the stand-in for Google, updating, and opening with the server off. This found two faults, both fixed: see the [change log](../CHANGELOG.md).

@@ -20,6 +20,7 @@ import {
   start,
   test,
   setDate,
+  still,
 } from './helpers';
 import { readFileSync as readSource } from 'node:fs';
 import { findPlaces, PLACES, type MenuPage, type Need } from '../src/lib/places';
@@ -149,52 +150,119 @@ test('installable', async ({ page, request }) => {
   const r = (await c.send('Page.getInstallabilityErrors' as any)) as any;
   expect(r.installabilityErrors.filter((e: any) => e.errorId !== 'in-incognito')).toEqual([]);
 });
-test('the strip below the installed app has the colour of the bottom edge, in every design', async ({
+/** As if ExFin was opened from the Home screen of an Android phone. */
+const installed = (page: Page) =>
+  page.addInitScript(() => {
+    const real = window.matchMedia.bind(window);
+    window.matchMedia = q =>
+      q === '(display-mode: standalone)' ? ({ matches: true, addEventListener() {} } as any) : real(q);
+  });
+const installFile = (page: Page) => page.locator('link[rel="manifest"]').getAttribute('href');
+for (const colours of ['The design’s own', 'Plum'])
+  test(`the strip below the installed app has exactly the colour of the bottom edge, in every design: ${colours}`, async ({
+    page,
+    request,
+  }) => {
+    test.skip(
+      test.info().project.name !== 'android',
+      'The strip is a thing of Android; one screen of its size is enough.',
+    );
+    test.setTimeout(90_000); // every design, light and dark
+    await installed(page);
+    await start(page);
+    await open(page, 'look');
+    const plain = await (await request.get('/manifest.webmanifest')).json(),
+      bare = { theme_color: 0, background_color: 0 };
+    expect(await installFile(page)).toBe('./manifest.webmanifest');
+    for (const theme of ['light', 'dark'] as const) {
+      await page.getByLabel('Theme').selectOption(theme);
+      await page.getByRole('radio', { name: colours }).click();
+      for (const design of DESIGNS) {
+        const own = colours !== 'Plum' || !['material', 'glass'].includes(design);
+        await page.locator(`label:has(.mini[data-design="${design}"]) input`).click();
+        await expect
+          .poll(() => installFile(page))
+          .toBe(`./manifest-${design}-${theme}${own ? '' : '-other'}.webmanifest`);
+        const m = await (await request.get('/' + (await installFile(page))!)).json();
+        expect({ ...m, ...bare }).toEqual({ ...plain, ...bare });
+        // The lowest row of the screen, as it is seen: every point of it, with whatever lies behind a bar that floats.
+        const seen = async () =>
+          page.evaluate(
+            async png => {
+              const i = new Image(),
+                c = document.createElement('canvas').getContext('2d')!,
+                hex = (d: ArrayLike<number>, at: number) =>
+                  '#' + [0, 1, 2].map(n => d[at + n].toString(16).padStart(2, '0')).join('');
+              i.src = 'data:image/png;base64,' + png;
+              await i.decode();
+              [c.canvas.width, c.canvas.height] = [i.width, i.height];
+              c.drawImage(i, 0, 0);
+              const row = c.getImageData(0, i.height - 1, i.width, 1).data,
+                all = new Set<string>();
+              for (let k = 0; k < row.length - 4; k += 4) all.add(hex(row, k)); // the last is half a point wide here
+              c.fillStyle = getComputedStyle(document.body).backgroundColor;
+              c.fillRect(0, 0, 1, 1);
+              return { edge: [...all].join(), page: hex(c.getImageData(0, 0, 1, 1).data, 0) };
+            },
+            (await page.screenshot()).toString('base64'),
+          );
+        await expect.poll(async () => (await seen()).edge, `${design}, ${theme}, ${colours}`).toBe(m.theme_color);
+        // While the app starts, Android shows the background of the page to come.
+        if (colours !== 'Plum') expect((await seen()).page, `${design}, ${theme}`).toBe(m.background_color);
+        // The bar at the top has a colour of its own, also where the page has a picture behind it.
+        await expect(page.locator('meta[name="theme-color"]').first()).not.toHaveAttribute('content', /^rgba/);
+      }
+    }
+  });
+test('the strip with Same as device: exact once the phone has stayed light or dark for three days', async ({
   page,
-  request,
 }) => {
-  test.skip(
-    test.info().project.name !== 'android',
-    'The strip is a thing of Android; one screen of its size is enough.',
-  );
-  test.setTimeout(90_000); // every design, light and dark
+  test.skip(test.info().project.name === 'android-device', 'A device has a clock of its own.');
+  await page.clock.setSystemTime('2026-12-20T10:00:00');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await start(page);
+  const on = async (day: string) => {
+    await page.clock.setSystemTime(`${day}T10:00:00`);
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Welcome to ExFin' })).toBeVisible();
+    return installFile(page);
+  };
+  expect(await installFile(page)).toBe('./manifest.webmanifest');
+  expect(await on('2026-12-20')).toBe('./manifest.webmanifest');
+  expect(await on('2026-12-21')).toBe('./manifest.webmanifest');
+  expect(await on('2026-12-24')).toBe('./manifest-exfin-dark.webmanifest');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect.poll(() => installFile(page)).toBe('./manifest.webmanifest');
+});
+test('what lights up under a finger stays inside the bar, in every design', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'The bar is on small screens.');
+  test.setTimeout(90_000);
   await start(page);
   await open(page, 'look');
-  const file = () => page.locator('link[rel="manifest"]').getAttribute('href'),
-    plain = await (await request.get('/manifest.webmanifest')).json();
-  expect(await file()).toBe('./manifest.webmanifest');
-  for (const theme of ['light', 'dark'] as const) {
-    await page.getByLabel('Theme').selectOption(theme);
-    for (const design of DESIGNS) {
-      await page.locator(`label:has(.mini[data-design="${design}"]) input`).click();
-      await expect.poll(file).toBe(`./manifest-${design}-${theme}.webmanifest`);
-      const m = await (await request.get('/' + (await file())!)).json();
-      expect({ ...m, theme_color: 0, background_color: 0 }).toEqual({ ...plain, theme_color: 0, background_color: 0 });
-      // What is on the screen there, without the shadow of a bar that floats, and what lies behind it.
-      const bare = (yes: boolean) =>
-        page.evaluate(yes => {
-          document.querySelector<HTMLElement>('.tabs')!.style.boxShadow = yes ? 'none' : '';
-          document.querySelector<HTMLElement>('main')!.style.opacity = yes ? '0' : '';
-        }, yes);
-      await bare(true);
-      const png = (await page.screenshot()).toString('base64');
-      await bare(false);
-      const edge = await page.evaluate(async png => {
-        const i = new Image(),
-          c = document.createElement('canvas').getContext('2d')!;
-        i.src = 'data:image/png;base64,' + png;
-        await i.decode();
-        [c.canvas.width, c.canvas.height] = [i.width, i.height];
-        c.drawImage(i, 0, 0);
-        const row = c.getImageData(0, i.height - 1, i.width, 1).data;
-        return [0, 1, 2].map(n => row.filter((_, k) => k % 4 === n).reduce((a, b) => a + b, 0) / i.width);
-      }, png);
-      const named = [1, 3, 5].map(n => parseInt(m.theme_color.slice(n, n + 2), 16));
-      const most = design === 'glass' ? 18 : 8; // glass goes from one colour to another there
-      for (const n of [0, 1, 2]) expect(Math.abs(edge[n] - named[n]), `${design}, ${theme}`).toBeLessThan(most);
-      // The bar at the top has a colour of its own, also where the page has a picture behind it.
-      await expect(page.locator('meta[name="theme-color"]').first()).not.toHaveAttribute('content', /^rgba/);
-    }
+  for (const design of DESIGNS) {
+    await page.locator(`label:has(.mini[data-design="${design}"]) input`).click();
+    await expect(page.locator('html')).toHaveAttribute('data-design', design);
+    // How far the round corners at both ends of the bar stand out over those of the bar itself.
+    const far = await page.evaluate(() => {
+      const bar = document.querySelector('.tabs')!,
+        b = bar.getBoundingClientRect(),
+        round = (e: Element, pseudo?: string) => {
+          const { width, height } = e.getBoundingClientRect();
+          return Math.min(parseFloat(getComputedStyle(e, pseudo).borderTopLeftRadius), width / 2, height / 2);
+        },
+        R = round(bar);
+      return [...bar.querySelectorAll('a')].map(a => {
+        const r = a.getBoundingClientRect(),
+          c = round(a, '::before'),
+          // The point of the corner that comes closest to the bar's own corner, seen from the nearer end.
+          x = Math.min(r.left - b.left, b.right - r.right) + c * (1 - Math.SQRT1_2),
+          y = Math.min(r.top - b.top, b.bottom - r.bottom) + c * (1 - Math.SQRT1_2);
+        return x < R && y < R ? Math.hypot(R - x, R - y) - R : 0;
+      });
+    });
+    expect(Math.max(...far), design).toBeLessThanOrEqual(0);
+    // Where the bar floats, there is the same room all around.
+    if (['apple', 'glass', 'bento'].includes(design)) expect(far[0], design).toBeCloseTo(-5, 0);
   }
 });
 test('the small i beside a heading tells more: over it with a mouse, or when pressed', async ({ page, isMobile }) => {
@@ -354,7 +422,7 @@ const tabPicture = (page: Page) => page.locator('link[rel="icon"]').getAttribute
 /** Text that is hard to read, and pages wider than the screen. */
 async function hardToRead(page: Page, at: string) {
   // Colours that are still changing would be measured halfway.
-  await page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished.catch(() => {}))));
+  await still(page);
   const r = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze(),
     wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   return [
@@ -465,17 +533,33 @@ test('the look is there before ExFin is unlocked, and says nothing else', async 
   await page.getByLabel('Theme').selectOption('Dark');
   const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem('look')!));
   await expect.poll(async () => (await kept())?.theme).toBe('dark');
-  expect(Object.keys(await kept()).sort()).toEqual(['design', 'theme', 'vars']);
+  expect(Object.keys(await kept()).sort()).toEqual(['bars', 'design', 'own', 'seen', 'theme', 'vars']);
+  expect((await kept()).seen).toMatchObject({ is: 'light', days: 1 });
   expect(await page.evaluate(() => localStorage.length)).toBe(1);
-  // Noted when the page is ready, which is before the data has been read.
+  // Noted when the page's body begins, which is before anything is drawn: no flash of light where dark was chosen.
   await page.addInitScript(() =>
-    addEventListener('DOMContentLoaded', () => {
+    new MutationObserver((_, o) => {
+      if (!document.body) return;
+      o.disconnect();
       const { theme, design } = document.documentElement.dataset;
-      (window as any).early = [theme, design, document.querySelectorAll('main').length];
-    }),
+      (window as any).early = [
+        theme,
+        design,
+        getComputedStyle(document.documentElement).getPropertyValue('--deep').trim(),
+        ...[...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')].map(m => m.content),
+      ];
+    }).observe(document, { childList: true, subtree: true }),
   );
   await page.reload();
-  expect(await page.evaluate(() => (window as any).early)).toEqual(['dark', 'swiss', 0]);
+  const { vars, bars } = await kept();
+  expect(bars.dark).toBe('rgb(16, 16, 16)');
+  expect(await page.evaluate(() => (window as any).early)).toEqual([
+    'dark',
+    'swiss',
+    vars['--deep'],
+    bars.dark,
+    bars.dark,
+  ]);
   await open(page, 'settings');
   await page.getByRole('button', { name: 'Erase this device' }).click();
   const again = page.waitForEvent('load'); // erasing opens the page again
@@ -484,6 +568,48 @@ test('the look is there before ExFin is unlocked, and says nothing else', async 
   await expect(page.getByLabel('Main currency')).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-design', 'exfin');
   expect((await kept()).design).toBe('exfin');
+});
+test('movement: what closes leaves softly and takes no taps, and not where less movement is wanted', async ({
+  page,
+}) => {
+  await start(page);
+  // Notes what is on its way out, and whether something could still be pressed or read out there.
+  await page.evaluate(() => {
+    (window as any).left = [];
+    new MutationObserver(all => {
+      for (const m of all)
+        for (const e of m.addedNodes)
+          if (e instanceof HTMLElement && e.classList.contains('leaving'))
+            (window as any).left.push([e.tagName, e.inert, e.ariaHidden, e.querySelector('h2')?.textContent]);
+    }).observe(document.body, { childList: true });
+  });
+  const left = () => page.evaluate(() => (window as any).left),
+    close = async () => {
+      await newTx(page);
+      await dlg(page).getByRole('button', { name: 'Close' }).click();
+      await expect(dlg(page)).toHaveCount(0);
+    };
+  await close();
+  expect(await left()).toEqual([['DIALOG', true, 'true', 'Add transaction']]);
+  await expect(page.locator('.leaving')).toHaveCount(0);
+  // The page can be used at once, and another form opens as usual.
+  await newTx(page);
+  await dlg(page).getByRole('button', { name: 'Close' }).click();
+  await open(page, 'accounts');
+  await expect(page.locator('html')).not.toHaveAttribute('data-still');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.evaluate(() => ((window as any).left = []));
+  await close();
+  expect(await left()).toEqual([]);
+  const moving = () =>
+    page.evaluate(() =>
+      document
+        .getAnimations()
+        .map(a => (a as CSSAnimation).animationName)
+        .filter(Boolean),
+    );
+  await newTx(page);
+  expect(await moving()).toEqual([]);
 });
 test('the search in the menu: every page and part is found and shown', async ({ page, isMobile }) => {
   test.setTimeout(120_000);
@@ -756,7 +882,20 @@ test('offers a new version and switches to it without losing data @alone', async
         (await caches.keys()).filter(k => k.startsWith('exfin-')).length,
       ];
     });
-    expect(kept).toEqual(['yes', 1]); // and the earlier version's copy is gone
+    expect(kept).toEqual(['yes', 2]); // this version and the one before
+    // The next one takes the place of the oldest, so there are never more than two.
+    writeFileSync(file, real.replace(/exfin-/, `exfin-${test.info().project.name}-next-${Date.now()}-`));
+    await page.evaluate(async () => {
+      await (await navigator.serviceWorker.getRegistration())!.update();
+    });
+    await page.getByRole('button', { name: 'Update', exact: true }).click();
+    const copies = () =>
+      page.evaluate(async () =>
+        (await caches.keys()).filter(k => k.startsWith('exfin-')).map(k => k.split('-').length),
+      );
+    await expect
+      .poll(async () => (await copies().catch(() => [])).sort())
+      .toEqual([test.info().project.name.split('-').length + 3, test.info().project.name.split('-').length + 4]);
   } finally {
     writeFileSync('dist/notes.json', notes);
     writeFileSync(file, real);
@@ -791,6 +930,81 @@ test('Update works in a second tab after the first one updated @alone', async ({
   } finally {
     writeFileSync(file, real);
   }
+});
+test('a page of the version before still starts when the new one has just taken over @alone', async ({ page }) => {
+  // Seen in the app installed on an iPhone: it opened the old page, let the new version take over, and stayed bare.
+  const { readFileSync, writeFileSync, copyFileSync, rmSync } = await import('node:fs'),
+    files = ['dist/sw.js', 'dist/index.html'],
+    [sw, html] = files.map(f => readFileSync(f, 'utf8')),
+    styles = /assets\/index-[\w-]+\.css/.exec(html)![0],
+    before = 'assets/index-before.css';
+  copyFileSync(`dist/${styles}`, `dist/${before}`);
+  try {
+    writeFileSync(files[0], sw.replace(/exfin-/, 'exfin-before-').replace(styles, before));
+    writeFileSync(files[1], html.replace(styles, before));
+    await start(page);
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.waitForTimeout(500);
+    // The new version. The server has the files of the old one no more.
+    rmSync(`dist/${before}`);
+    writeFileSync(files[0], sw);
+    writeFileSync(files[1], html);
+    await page.evaluate(
+      async old => {
+        const r = (await navigator.serviceWorker.getRegistration())!,
+          taken = new Promise(done =>
+            navigator.serviceWorker.addEventListener('controllerchange', done, { once: true }),
+          );
+        await r.update();
+        while (!r.waiting) await new Promise(done => setTimeout(done, 50));
+        r.waiting.postMessage('update');
+        await taken;
+        // The next opening gets the page of the version before, once more.
+        const now = (await caches.keys()).find(k => k.startsWith('exfin-') && !k.includes('before'))!;
+        await (await caches.open(now)).put('./', new Response(old, { headers: { 'Content-Type': 'text/html' } }));
+      },
+      html.replace(styles, before),
+    );
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Welcome to ExFin' })).toBeVisible();
+    expect(await page.locator('link[rel="stylesheet"]').first().getAttribute('href')).toContain('index-before.css');
+    expect(await page.evaluate(() => getComputedStyle(document.body).margin)).toBe('0px');
+  } finally {
+    rmSync(`dist/${before}`, { force: true });
+    writeFileSync(files[0], sw);
+    writeFileSync(files[1], html);
+  }
+});
+test('a file that does not arrive at the start is asked for again', async ({ page }) => {
+  let refused = 0;
+  await page.route(/assets\/index-[\w-]+\.css/, r => (refused ? r.continue() : (refused++, r.abort())));
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Set up in a moment' })).toBeVisible();
+  expect(refused).toBe(1);
+  expect(await page.evaluate(() => getComputedStyle(document.body).margin)).toBe('0px');
+});
+test('a file that fails once ExFin has started does not load the page again', async ({ page }) => {
+  // The browser fetches the other screens while the opening screen is still there. Here that fails at once.
+  await page.addInitScript(() => {
+    const seen = new MutationObserver(() => {
+      if (!document.querySelector('[data-opening]')) return;
+      seen.disconnect();
+      const link = document.createElement('link');
+      document.head.append(link);
+      link.dispatchEvent(new Event('error'));
+    });
+    seen.observe(document, { childList: true, subtree: true });
+  });
+  await page.goto('/');
+  await page.getByLabel('Main currency').selectOption('GBP');
+  expect(await page.evaluate(() => sessionStorage.getItem('again'))).not.toBeNull(); // it had noticed
+  await page.waitForTimeout(2000);
+  await expect(page.getByLabel('Main currency')).toHaveValue('GBP');
+});
+test('ExFin says so when it can not load at all', async ({ page }) => {
+  await page.route(/assets\/index-[\w-]+\.js/, r => r.abort());
+  await page.goto('/');
+  await expect(page.getByText('ExFin could not load. Check your connection')).toBeVisible({ timeout: 15_000 });
 });
 test('an update that arrives with the page of the version before waits for the right one @alone', async ({ page }) => {
   const { readFileSync, writeFileSync } = await import('node:fs'),
@@ -908,26 +1122,22 @@ test.describe('while the other screens are still loading', () => {
     await expect(dlg(page).getByLabel('Amount')).toBeVisible(); // what was pressed too early still happens
     await expect(page.getByText('Opening ExFin…')).toHaveCount(0);
   });
-  for (const [what, files] of [
-    ['code', file],
-    ['style', '**/assets/screens-*.css'],
-    ['code and style', '**/assets/screens-*'],
-  ])
-    test(`says so when their ${what} did not arrive, and keeps what was done`, async ({ page }) => {
-      await page.route(files, r => r.fulfill({ status: 503, contentType: 'text/plain', body: 'x' }));
-      await page.goto('/');
-      await page.getByLabel('Main currency').selectOption('GBP');
-      await page.getByRole('button', { name: 'Start', exact: true }).click();
-      await expect(page.getByText('ExFin could not load completely.')).toBeVisible();
-      await page.unroute(files);
-      // The files are fetched first, and then the page is loaded anew. This tells the new one from the old.
-      await page.evaluate(() => void ((window as any).before = true));
-      await page.getByRole('button', { name: 'Try again' }).click();
-      await expect(page.getByText('ExFin could not load completely.')).toHaveCount(0);
-      await expect.poll(() => page.evaluate(() => !(window as any).before).catch(() => false)).toBe(true);
-      await addAccount(page, 'Bank', '42');
-      await expect(page.locator('main')).toContainText('£42.00');
-    });
+  // Their styles come with the first file. For that one, see "a file that does not arrive at the start".
+  test('says so when their code did not arrive, and keeps what was done', async ({ page }) => {
+    await page.route(file, r => r.fulfill({ status: 503, contentType: 'text/plain', body: 'x' }));
+    await page.goto('/');
+    await page.getByLabel('Main currency').selectOption('GBP');
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await expect(page.getByText('ExFin could not load completely.')).toBeVisible();
+    await page.unroute(file);
+    // The files are fetched first, and then the page is loaded anew. This tells the new one from the old.
+    await page.evaluate(() => void ((window as any).before = true));
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByText('ExFin could not load completely.')).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => !(window as any).before).catch(() => false)).toBe(true);
+    await addAccount(page, 'Bank', '42');
+    await expect(page.locator('main')).toContainText('£42.00');
+  });
 });
 test('a notification says the same few words, and is closed only while someone is using ExFin', async ({
   page,
@@ -1330,6 +1540,128 @@ test('on a phone no button stays lit after a tap, and what gets the focus is not
     return out;
   });
   expect(loose).toEqual([]);
+});
+test('an iPhone gets a start picture that fits its screen, with the coin where the opening screen has it', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, 'for phones');
+  await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: false, configurable: true }));
+  let go = () => {};
+  const held = new Promise<void>(done => (go = done));
+  await page.route(/assets\/index-[\w-]+\.js/, async r => {
+    await held;
+    await r.continue();
+  });
+  await page.goto('/', { waitUntil: 'commit' });
+  const logo = page.locator('.splash .logo');
+  // It breathes: its size changes a little all the time, its middle does not.
+  await expect.poll(async () => (await logo.boundingBox())?.width).toBeGreaterThan(60);
+  // How far the logo is from the middle of what the page has.
+  const off = await logo.evaluate(el => {
+    const b = el.getBoundingClientRect();
+    return [b.x + b.width / 2 - innerWidth / 2, b.y + b.height / 2 - innerHeight / 2];
+  });
+  go();
+  const link = page.locator('link[rel="apple-touch-startup-image"]');
+  await expect(link).toHaveAttribute('href', /^data:image\/png/);
+  const got = await link.evaluate(async (el, [x, y]) => {
+    const img = new Image();
+    img.src = (el as HTMLLinkElement).href;
+    await img.decode();
+    const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }).getContext(
+      '2d',
+      { willReadFrequently: true },
+    )!;
+    c.drawImage(img, 0, 0);
+    const r = devicePixelRatio,
+      [w, h] = [Math.min(screen.width, screen.height), Math.max(screen.width, screen.height)],
+      /** The colour at a place of the logo, whose drawing is 512 wide. */
+      at = (px: number, py: number) => [
+        ...c.getImageData((w / 2 + x + ((px - 256) / 512) * 72) * r, (h / 2 + y + ((py - 256) / 512) * 72) * r, 1, 1)
+          .data,
+      ];
+    return {
+      size: [img.width, img.height],
+      want: [Math.floor(w * r), Math.floor(h * r)],
+      corner: [...c.getImageData(0, 0, 1, 1).data],
+      coin: [at(140, 256), at(256, 372)],
+      beside: [at(108, 256), at(256, 404)],
+      slice: at(320, 200),
+    };
+  }, off);
+  expect(got.size).toEqual(got.want);
+  const green = [0, 79, 70, 255],
+    white = [242, 247, 245, 255];
+  expect(got.corner).toEqual(green);
+  expect(got.coin).toEqual([white, white]);
+  expect(got.beside).toEqual([green, green]);
+  expect(got.slice).toEqual([253, 191, 104, 255]);
+  // In the installed app there is nothing to add any more.
+  await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Set up in a moment' })).toBeVisible();
+  await page.waitForTimeout(1300);
+  await expect(link).toHaveCount(0);
+});
+test('a form whose first button is not ready yet puts no frame around the X', async ({ page }) => {
+  await start(page);
+  await open(page, 'security');
+  await page.getByRole('button', { name: 'Get my recovery words' }).click();
+  await expect(page.getByRole('dialog', { name: 'Your recovery words' })).toBeVisible();
+  const close = page.getByRole('dialog').getByRole('button', { name: 'Close' });
+  await expect(close).toBeVisible();
+  await expect(close).not.toBeFocused();
+  // Still inside the form, so the keyboard goes on from there.
+  expect(await page.evaluate(() => !!document.activeElement?.closest('dialog'))).toBe(true);
+});
+test('a button that is held a little longer opens what it says, without a menu for websites', async ({
+  page,
+  context,
+  browserName,
+  isMobile,
+}) => {
+  await start(page);
+  test.skip(browserName !== 'chromium' || !isMobile, 'only Chrome can be given a real long press');
+  test.skip(test.info().project.name === 'android-device', 'on a phone it takes a real finger: see tests/README.md');
+  test.skip(await page.evaluate(() => /iPhone/.test(navigator.userAgent)), 'an iPhone does this by itself');
+  const at = () => page.evaluate(() => location.hash),
+    cdp = await context.newCDPSession(page),
+    hold = async (what: Locator, duration = 900) => {
+      const b = (await what.boundingBox())!;
+      await cdp.send('Input.synthesizeTapGesture', {
+        x: b.x + b.width / 2,
+        y: b.y + b.height / 2,
+        duration,
+        gestureSourceType: 'touch',
+      });
+    };
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as any).seen = seen;
+    addEventListener('click', e => seen.push((e.target as Element).closest('a, button')?.textContent?.trim() ?? ''));
+    addEventListener('contextmenu', e => seen.push(e.defaultPrevented ? 'no menu' : 'menu'));
+  });
+  const seen = () => page.evaluate(() => (window as any).seen.splice(0) as string[]);
+  await hold(page.locator('nav.tabs a', { hasText: 'More' }));
+  await expect.poll(at).toBe('#/more');
+  await page.waitForTimeout(400);
+  expect(await seen()).toEqual(['no menu', 'More']);
+  // A tile, and a short tap right after it: one press each.
+  await hold(page.locator('main button', { hasText: 'Settings' }));
+  await expect.poll(at).toBe('#/settings');
+  await hold(page.locator('nav.tabs a', { hasText: 'Home' }), 60);
+  await expect.poll(at).toBe('#/home');
+  await page.waitForTimeout(400);
+  expect(await seen()).toEqual(['no menu', 'Settings', 'Home']);
+  // A button that opens a form.
+  await hold(page.getByRole('button', { name: 'Add transaction' }).last());
+  await expect(page.getByRole('dialog')).toBeVisible();
+  // A text box keeps the phone's own menu, for pasting.
+  await seen();
+  await hold(page.getByRole('dialog').locator('input').first());
+  await page.waitForTimeout(300);
+  expect(await seen()).not.toContain('no menu');
 });
 test('on an iPhone a tap counts even when iOS makes no click of it, and never counts twice', async ({
   page,

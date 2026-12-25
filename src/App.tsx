@@ -189,7 +189,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
   const { theme = 'auto', colours, design = 'exfin' } = data.settings;
   useEffect(() => {
     // Until the screens have arrived, the look of the last time stays.
-    if (S) wear({ theme, design, vars: { ...S.rolesFor({ design, colours }) } });
+    if (S) wear({ theme, design, own: !colours, vars: { ...S.rolesFor({ design, colours }) } });
   }, [S, theme, colours, design]);
   // Ctrl or Command and K: find a page, an action or a transaction.
   const [find, setFind] = useState(false),

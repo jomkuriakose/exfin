@@ -4,20 +4,38 @@
  * @module
  */
 import { keepLook, lastLook } from '../data/look';
-import { installFile, type Design } from '../lib/designs';
+import { seeing, stays, strip, type Design, type Mode, type Seen } from '../lib/designs';
+import { today } from '../lib/dates';
+import { moves } from './moves';
 
 /** Everything about how ExFin looks. */
 export interface Look {
-  theme: 'auto' | 'light' | 'dark';
+  theme: 'auto' | Mode;
   design: Design;
+  /** With the design's own colours. */
+  own: boolean;
   /** Values for variables in styles.css; none for ExFin's own. */
   vars: Record<string, string>;
 }
+/** What the device remembers for the next start; `public/look.js` reads it too. */
+interface Kept extends Look {
+  /** The colour of the bar at the top of the screen. */
+  bars: Partial<Record<Mode, string>>;
+  seen: Seen | null;
+}
 const VARS = ['--deep', '--beside', '--accent-dark', '--third'],
-  PLAIN: Look = { theme: 'auto', design: 'exfin', vars: {} },
+  PLAIN: Look = { theme: 'auto', design: 'exfin', own: true, vars: {} },
+  root = document.documentElement,
   dark = matchMedia('(prefers-color-scheme: dark)');
 const listeners = new Set<() => void>();
-let now: Look | null = null;
+let now = PLAIN,
+  bars: Kept['bars'] = {},
+  seen: Seen | null = null;
+const device = (): Mode => (dark.matches ? 'dark' : 'light'),
+  mode = (): Mode => (now.theme === 'auto' ? device() : now.theme);
+
+/** ExFin was put on the Home screen of an Android phone. The system then has a strip of its own behind the swipe handle. */
+if (/Android/.test(navigator.userAgent) && matchMedia('(display-mode: standalone)').matches) root.dataset.strip = '';
 
 /** The coin and its slice. `Logo` in common.tsx and index.html draw the same. */
 export const COIN = 'M256 256V116a140 140 0 1 0 140 140z',
@@ -27,20 +45,58 @@ export const logoFile = (back: string, coin: string, slice: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="${back}"/><path d="${COIN}" fill="${coin}"/><path d="${SLICE}" fill="${slice}"/></svg>`;
 /** The logo in the colours in use, as an address for a link or picture. In dark, coin and slice change places. */
 export const logoNow = () => {
-  const s = getComputedStyle(document.documentElement),
-    [deep, beside] = ['--deep', '--beside'].map(n => s.getPropertyValue(n).trim()),
-    isDark = (now?.theme ?? 'auto') === 'auto' ? dark.matches : now!.theme === 'dark';
-  return `data:image/svg+xml,${encodeURIComponent(isDark ? logoFile(deep, beside, '#fff') : logoFile(deep, '#f2f7f5', beside))}`;
+  const s = getComputedStyle(root),
+    [deep, beside] = ['--deep', '--beside'].map(n => s.getPropertyValue(n).trim());
+  return `data:image/svg+xml,${encodeURIComponent(mode() === 'dark' ? logoFile(deep, beside, '#fff') : logoFile(deep, '#f2f7f5', beside))}`;
 };
 
-/** What is around the page: the small picture in the tab, the colour of the bars, and the strip below the installed app. */
+/**
+ * What an iPhone shows while the app on its Home screen starts. Without it, the screen goes black, then white, and only
+ * then ExFin comes. The iPhone takes one picture when ExFin is added, in exactly the size of its screen, and keeps it.
+ * So it is drawn here, and it is the icon's green, which suits a phone in the light and in the dark. The coin is where
+ * the opening screen has it.
+ */
+function startPicture() {
+  const s = getComputedStyle(root),
+    canvas = document.createElement('canvas'),
+    c = canvas.getContext('2d'),
+    [w, h] = [Math.min(screen.width, screen.height), Math.max(screen.width, screen.height)];
+  if (!c) return;
+  canvas.width = w * devicePixelRatio;
+  canvas.height = h * devicePixelRatio;
+  c.scale(devicePixelRatio, devicePixelRatio);
+  c.fillStyle = s.getPropertyValue('--deep').trim();
+  c.fillRect(0, 0, w, h);
+  c.translate(w / 2 - 36, h / 2 - 56);
+  c.scale(72 / 512, 72 / 512);
+  c.fillStyle = '#f2f7f5';
+  c.fill(new Path2D(COIN));
+  c.fillStyle = s.getPropertyValue('--beside').trim();
+  c.fill(new Path2D(SLICE));
+  const rel = 'apple-touch-startup-image',
+    link = document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`) ?? document.createElement('link');
+  Object.assign(link, { rel, media: '(orientation: portrait)', href: canvas.toDataURL('image/png') });
+  if (!link.isConnected) document.head.append(link);
+}
+
+/** The start picture that is about to be drawn. */
+let drawing: ReturnType<typeof setTimeout> | undefined;
+/** What is around the page: the small picture in the tab, the bar at the top, and the strip below the installed app. */
 function around() {
   document.querySelector('link[rel="icon"]')?.setAttribute('href', logoNow());
+  const edge = strip(now.design, mode(), now.own);
+  root.style.setProperty('--strip', edge.colour);
+  seen = seeing(seen, device(), today());
   document
     .querySelector('link[rel="manifest"]')
-    ?.setAttribute('href', './' + installFile(now?.design ?? 'exfin', now?.theme ?? 'auto'));
+    ?.setAttribute('href', './' + (now.theme !== 'auto' || stays(seen) ? edge.file : 'manifest.webmanifest'));
   const c = getComputedStyle(document.body).backgroundColor;
   document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', c));
+  bars = { ...bars, [mode()]: c };
+  keepLook({ ...now, bars, seen } satisfies Kept);
+  // Not while the page starts: drawing it takes a moment.
+  clearTimeout(drawing);
+  if ('standalone' in navigator && !navigator.standalone) drawing = setTimeout(startPicture, 1000);
   listeners.forEach(f => f());
 }
 dark.addEventListener('change', around);
@@ -50,10 +106,10 @@ export const onLook = (f: () => void) => {
   return () => void listeners.delete(f);
 };
 
-/** Shows a look. */
+/** Shows a look, and keeps it for the next start. */
 function show(look: Look) {
+  if (look.design !== now.design || JSON.stringify(look.vars) !== JSON.stringify(now.vars)) bars = {}; // of other colours
   now = look;
-  const root = document.documentElement;
   if (look.theme === 'auto') delete root.dataset.theme;
   else root.dataset.theme = look.theme;
   root.dataset.design = look.design;
@@ -63,14 +119,20 @@ function show(look: Look) {
   }
   around();
 }
-/** Shows a look, and keeps it for the next start. */
+/** Changes the look. The old one fades into the new one, where the browser can do that. */
 export function wear(look: Look) {
-  if (JSON.stringify(look) === JSON.stringify(now)) return around(); // the design's file may have just arrived
-  show(look);
-  keepLook(look);
+  if (JSON.stringify(look) === JSON.stringify(now)) return;
+  if (!document.startViewTransition || !moves() || document.visibilityState !== 'visible') return show(look);
+  // When the next change comes before this one is over, the browser drops the movement, not the change.
+  document.startViewTransition(() => show(look)).ready.catch(() => {});
 }
 /** Shows the look of the last time, before anything else is known. */
 export function wearLast() {
-  const l = lastLook() as Partial<Look> | null;
-  if (l && typeof l === 'object') show({ ...PLAIN, ...l, vars: { ...l.vars } });
+  const l = lastLook() as Partial<Kept> | null;
+  if (!l || typeof l !== 'object') return show(now);
+  const { theme, design, own, vars } = { ...PLAIN, ...l };
+  seen = l.seen ?? null;
+  bars = { ...l.bars };
+  now = { theme, design, own, vars: { ...vars } };
+  show(now);
 }

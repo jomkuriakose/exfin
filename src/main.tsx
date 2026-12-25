@@ -2,9 +2,12 @@ import { createRoot } from 'react-dom/client';
 import { Root } from './Root';
 import { Crash } from './ui/Crash';
 import './styles.css';
+import './designs.css';
 import { wearLast } from './ui/look';
+import { followPresses } from './ui/moves';
 
 wearLast();
+followPresses(); // before React listens for a new address
 
 // Google returns to this page with a token or a one-time code in the address. Take it out before anything renders.
 const back = /[#&](access_token|drive_code|error)=/.test(location.hash) ? location.hash : '';

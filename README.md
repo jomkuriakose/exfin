@@ -49,23 +49,31 @@ File names are inside `src/`.
 
 **First screen, About and colours** (`App.tsx`, `pages/about.tsx`, `lib/colours.ts`)
 - The first screen says what ExFin does and asks only for the main currency, with INR already chosen. About, also open before that, has the promises, a link to the [public page](https://exfinapp.pages.dev), the logo and colours.
-- An animation appears when opening takes longer than about half a second.
+- An animation appears when opening takes longer than about half a second. It is one movement from the first file to the finished page, and fades into it.
+- On an iPhone the installed app starts with a picture of its own (`startPicture` in `ui/look.ts`), drawn in the size of the screen. The iPhone takes it only when ExFin is added to the Home screen, and keeps it.
+- If a file doesn't arrive, `public/look.js` asks for it again once, and then says that ExFin could not load.
 
 **Appearance** (`pages/look.tsx`, `lib/looks.ts`, `lib/wada.ts`, `designs.css`)
 - 16 designs: ExFin's own, and 15 after well-known ideas about design. Each has its own colours, shapes, letters, depth and sometimes layout, in light and dark. They are ExFin's own versions; the companies named have nothing to do with them. Letters come from the device, because no fonts are loaded.
 - The design's own colours, four sets with a name, or any of the 348 combinations in Sanzo Wada's *A Dictionary of Color Combinations*, with a search. The logo follows, also in the browser's tab. The icon on a home screen can't: phones keep the one from when ExFin was installed.
 - `lib/looks.ts` gives each colour a job and makes it darker or lighter until text on it reaches a contrast of at least 4.5. Tests check this for every combination, and three pages and a form in every design.
-- The choice follows you to your other devices. The last look is also kept outside the encrypted storage, so that the lock screen has it.
+- The choice follows you to your other devices. The last look is also kept outside the encrypted storage, so that the lock screen has it. `public/look.js` puts it in place before the browser draws anything.
 
 **The search in the menu** (`ui/MenuSearch.tsx`) is below **Add transaction**, and on phones at the top of **More**. It finds pages and what is on them, also by other words such as “fingerprint” for the app lock, then scrolls there and marks it. What can be found is listed in `lib/places.ts`: when you add a card or a button people may look for, add it there.
 
-**The strip below the installed app on Android** (`installFiles` in `vite.config.ts`, `STRIP` in `lib/designs.ts`): Android colours it from the app's install file, not from the page. The build makes one install file for each design in light and dark, and ExFin points to the one in use. Android reads it about once a day. With **Same as device** there is no fixed colour, so the strip is plain white or dark grey.
+**The strip below the installed app on Android** (`installFiles` in `vite.config.ts`, `strip` in `lib/designs.ts`)
+- Android colours it from the app's install file, not from the page. The build makes an install file for each design in light and dark, and ExFin points to the one in use. The page then ends in exactly that colour (`--strip`), also below a bar that floats.
+- It can't be see-through: Chrome shows an installed app behind it only if the app also hides the clock at the top. That was still so in Chrome's own code in December 2026. If it changes, ExFin already leaves room there.
+- Chrome looks at the install file about once a day, and changes the app later, while the phone charges on Wi-Fi. To do it at once: open `chrome://webapks` in Chrome, press **Update** below ExFin, open ExFin, and close it completely. The strip changes within a few minutes.
+- With **Same as device**, ExFin names a colour once the phone has stayed light or dark for three days. Until then, and on phones that change with the time of day, the strip is plain white or dark grey.
+
+**Movement** (`ui/moves.ts`, the part *Movement* in `styles.css`): forms, pages, messages and the first screen come and go softly, in a quarter of a second or less, and nothing waits for it. What closes is only shown for a moment longer and takes no taps. After the phone's Back gesture a page doesn't fade, because the phone moves it already. With less movement chosen on the device there is none. `Wait` in `ui/common.tsx` is the ring beside words for anything that can take time.
 
 **The small i** (`More` in `ui/common.tsx`, or `more` on a `Card`): tells more when the mouse is over it, or when it is pressed. What everyone needs to know, and every warning, belongs on the page itself.
 
 **Find** (`ui/Finder.tsx`): Ctrl and K, or Command and K, goes to a page, adds an entry, searches transactions or changes the design.
 
-**Adding a design:** a name in `lib/designs.ts`, its description and colours in `lib/looks.ts`, and its variables and rules in `designs.css`. `STRIP` needs the colour at the bottom of its screen. The tests then cover it by themselves, and say which colour is wrong.
+**Adding a design:** a name in `lib/designs.ts`, its description and colours in `lib/looks.ts`, and its variables and rules in `designs.css`. `STRIP` needs the colour at the bottom of its screen, and `PAGE` its background. The tests then cover it by themselves, and say which colour is wrong. If its bar floats, the buttons in it need the corners of the bar, less its edge and inner space.
 
 **Help** (`pages/help.tsx`, `lib/help.ts`)
 - How to do things, and how ExFin is built, in short topics with a search. Published with the app at https://exfin.pages.dev/#/help, also open before ExFin is set up, and works offline.
@@ -174,7 +182,8 @@ The other calculations are in `lib/planning.ts`. None of this is financial or ta
 
 **Works like an app**
 - Installs on Android, iPhone and desktop, works offline, and says when a new version is ready.
-- The phone's Back button closes an open form. If you have entered something, ExFin asks before it discards it. Forms stay above the keyboard, and on a phone they open without it: it comes when you tap a box.
+- The phone's Back button closes an open form. If you have entered something, ExFin asks before it discards it. Forms stay above the keyboard. On a phone they open without it, and so does the lock screen: it comes when you tap a box.
+- A button that is held a little longer is still a press. Browsers answer it with a menu for websites instead (`ui/taps.ts` for Android, `-webkit-touch-callout` in `styles.css` for iPhones). Links to other websites keep that menu.
 - Charts have text labels, and line and column charts can be read as a table. Colours follow the device's light or dark setting.
 - If a page crashes, you can still save a backup.
 
@@ -295,7 +304,7 @@ mcp/                  Lets an AI app on your computer read a backup
   keep.ts             Keeps the key, in the Keychain on a Mac
 functions/api/        Connects server/ to Cloudflare Pages
 migrations/           The server's database tables
-public/               Icons, app manifest, security rules (_headers)
+public/               Icons, app manifest, the look before the first picture (look.js), security rules (_headers)
 tests/                Unit tests, and the README for all tests
 e2e/                  Whole-app tests in real browsers
 docs/                 Plan, review, design decisions
@@ -314,7 +323,7 @@ A test enforces three rules: only `data/` touches the database, `lib/` and `cryp
 
 ### From start to screen
 
-1. `main.tsx` removes a Google Drive token or one-time code from the address, if there is one, before anything is shown.
+1. `public/look.js` sets the design and colours of the last time, before anything is drawn. Then `main.tsx` removes a Google Drive token or one-time code from the address, if there is one, before anything is shown.
 2. `Root.tsx` opens the vault. With app lock on, the lock screen comes first. Data from version 1.0 is moved if it is still there.
 3. `data/store.ts` decrypts all records into memory. Receipts stay encrypted on disk until opened.
 4. `App.tsx` shows the page named in the address (`#/page/id?filters`). It then adds repeating entries that are due, starts sync, and checks whether a backup is due.
@@ -581,7 +590,7 @@ This happens by itself the first time the new version opens. ExFin encrypts a co
 
 The app comes in three files. `libraries` has React and Dexie, which rarely change: a new version of ExFin takes this file over from the version before, so an update loads about half as much (`vite.config.ts`). `index` has what the first screen needs, and `screens` (`src/screens.ts`) has everything else. `ui/screens.ts` starts loading `screens` as soon as ExFin opens, all at once, so changing screens never waits and an update can't take away a screen that an open page still needs. Import a page or form only from `screens.ts` or another screen: one import of it in `App.tsx`, other than a type, moves it back into the first file.
 
-The build creates `sw.js`, which saves every app file on first visit. ExFin then opens without a connection. A new version waits until the person taps **Update**. **What's new** shows its notes first. They come from `CHANGELOG.md` as the file `notes.json`, which is saved together with the version, so they can be read offline (`updateNotes` in `ui/update.ts`). None of this needs an account. ExFin looks for one when it opens and each time it comes back to the front. An iPhone can switch to a new version by itself before ExFin's page has started. So ExFin also compares the file it is running with the one saved for next time, and shows **Update** if they differ.
+The build creates `sw.js`, which saves every app file on first visit. ExFin then opens without a connection. A new version waits until the person taps **Update**. The files of the version before stay until the update after that: a page of the old version that is just opening still finds them. **What's new** shows its notes first. They come from `CHANGELOG.md` as the file `notes.json`, which is saved together with the version, so they can be read offline (`updateNotes` in `ui/update.ts`). None of this needs an account. ExFin looks for one when it opens and each time it comes back to the front. An iPhone can switch to a new version by itself before ExFin's page has started. So ExFin also compares the file it is running with the one saved for next time, and shows **Update** if they differ.
 
 ### Browser security rules
 
@@ -626,9 +635,9 @@ Open http://localhost:5199. To try the real build, including offline use, run `n
 npm run check
 ```
 
-This runs formatting, type checks and the 270 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
+This runs formatting, type checks and the 272 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
 
-On 25 December 2026 all 270 unit tests and 560 browser tests passed, including in Safari's engine, 127 in real Chrome on an Android 16 emulator, and 126 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 25 December 2026 all 272 unit tests and 588 browser tests passed, including in Safari's engine, 137 in real Chrome on an Android 16 emulator, and 131 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 

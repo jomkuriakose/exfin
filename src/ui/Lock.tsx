@@ -4,8 +4,8 @@
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { backLeaves } from '../data/lock';
-import { lockState, setPassphrase, turnOffLock, unlock, WrongLock, type Proof } from '../data/vault';
-import { Logo, Field } from './common';
+import { setPassphrase, turnOffLock, unlock, WrongLock, type Proof } from '../data/vault';
+import { Logo, Field, TOUCH, Wait } from './common';
 
 /** The shortest passphrase allowed. */
 export const MIN_PASS = 8;
@@ -57,7 +57,7 @@ export function NewPassphrase({
       )}
       <div className="actions">
         <button className="primary" disabled={!ok || busy}>
-          {busy ? 'Saving…' : label}
+          {busy ? <Wait>Saving…</Wait> : label}
         </button>
         {extra}
       </div>
@@ -66,25 +66,24 @@ export function NewPassphrase({
 }
 
 /**
- * What you see before ExFin opens, when app lock is on.
- * @param stay just back from Google with an answer, which going to another page would lose
+ * What you see before ExFin opens, when app lock is on. `stay`: just back from Google with an answer, which going to
+ * another page would lose. `finger`: a fingerprint or face opens it too.
  */
-export function LockScreen({ stay, onOpen }: { stay: boolean; onOpen: () => void }) {
-  const [finger, setFinger] = useState(false),
-    [useWords, setUseWords] = useState(false),
+export function LockScreen({ stay, finger, onOpen }: { stay: boolean; finger: boolean; onOpen: () => void }) {
+  const [useWords, setUseWords] = useState(false),
     [forgot, setForgot] = useState<string | null>(null),
     [text, setText] = useState(''),
     [err, setErr] = useState(''),
     [busy, setBusy] = useState(false);
-  useEffect(() => void lockState().then(l => setFinger(l.finger)), []);
   useEffect(() => void (stay || backLeaves()), []);
   const attempt = async (proof: Proof) => {
     setBusy(true);
     setErr('');
     try {
       await unlock(proof);
-      if ('words' in proof) setForgot(proof.words);
-      else onOpen();
+      // It stays busy until ExFin is there, so that the button doesn't change back for a moment.
+      if (!('words' in proof)) return onOpen();
+      setForgot(proof.words);
     } catch (e) {
       const cancelled = e instanceof DOMException && e.name === 'NotAllowedError';
       setErr(
@@ -94,9 +93,8 @@ export function LockScreen({ stay, onOpen }: { stay: boolean; onOpen: () => void
             ? e.message
             : 'ExFin could not be unlocked.',
       );
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
   return (
     <main className="welcome">
@@ -145,7 +143,7 @@ export function LockScreen({ stay, onOpen }: { stay: boolean; onOpen: () => void
               <Field label="Passphrase" error={err}>
                 <PassInput
                   key="p"
-                  autoFocus
+                  autoFocus={!TOUCH()} // on a phone, the keyboard comes when the box is tapped
                   autoComplete="current-password"
                   value={text}
                   onChange={e => setText(e.target.value)}
@@ -154,7 +152,7 @@ export function LockScreen({ stay, onOpen }: { stay: boolean; onOpen: () => void
             )}
             <div className="actions">
               <button className={finger && !useWords ? '' : 'primary'} disabled={!text || busy}>
-                {busy ? 'Opening…' : 'Unlock'}
+                {busy ? <Wait>Opening…</Wait> : 'Unlock'}
               </button>
               <button
                 type="button"

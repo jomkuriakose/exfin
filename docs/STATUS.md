@@ -11,7 +11,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | **Published at** | https://exfin.pages.dev, for phones and computers, also without internet |
 | **Features** | All 27 parts of the list of 22 December are built |
 | **Waiting for one step** | Receipts in file storage |
-| **Tests** | 270 unit tests and 560 browser tests, run on this computer and by GitHub after every push |
+| **Tests** | 272 unit tests and 588 browser tests, run on this computer and by GitHub after every push |
 | **Not tried yet** | Real phones, and a few things that need real accounts. See [Not tried for real](#not-tried-for-real) |
 | **Costs** | Nothing: Cloudflare's free plan, and Google sign-in |
 
@@ -96,7 +96,12 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | People the administrator invites start at once, without being approved. Those invited by others still ask | Live |
 | A tap lights up the button in its own shape. Add transaction opens without the keyboard and without an account chosen | Live |
 | Shorter texts, with a small **i** beside some headings that tells more | Live |
-| On Android, the strip below the installed app takes the colour of the design | Live. Not seen on a real phone yet: Android looks for it about once a day |
+| On Android, the strip below the installed app has the exact colour of the bottom of the screen, in every design | Live. Not seen on a real phone yet: Android looks for it about once a day |
+| Soft movement when pages, forms and messages come and go, a ring for whatever takes time, no flash of light in the dark | Live |
+| On a phone, the keyboard waits on the lock screen too, until the box is tapped | Live |
+| The installed app opens after every update, also when it is opened in the middle of one | Live |
+| On an iPhone, a start picture instead of a black and a white screen | Live. Only when ExFin is added to the Home screen again |
+| Holding a button a little longer opens what it says, without the browser's menu | Live |
 | Asking for an account: approve or reject new people, with notifications to both | Live, partly tried: with stand-ins for Google and the notification services |
 | Buy Me a Coffee button at the top of each page | Live |
 | Reading what a new version brings before updating | Live |

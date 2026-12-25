@@ -29,7 +29,20 @@ import type { Bytes } from '../crypto/box';
 import { local, useStore } from '../data/store';
 import { lockState } from '../data/vault';
 import { whoAmI } from '../sync/api';
-import { Card, Confirm, count, download, fail, Field, Page, shareable, Sheet, toast, useData } from '../ui/common';
+import {
+  Card,
+  Confirm,
+  count,
+  download,
+  fail,
+  Field,
+  Page,
+  shareable,
+  Sheet,
+  toast,
+  useData,
+  Wait,
+} from '../ui/common';
 import { WordsSheet } from '../ui/Words';
 
 const size = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1000))} KB` : `${(n / 1e6).toFixed(1)} MB`);
@@ -176,7 +189,7 @@ export function BackupPage() {
                     )
                   }
                 >
-                  {busy === 'backup' ? 'Backing up…' : 'Back up now'}
+                  {busy === 'backup' ? <Wait>Backing up…</Wait> : 'Back up now'}
                 </button>
               )}
               <button
@@ -289,7 +302,7 @@ export function BackupPage() {
               </p>
               <div className="row wrap">
                 <button className="primary" disabled={!!busy} onClick={() => withWords(toFolder)}>
-                  {busy === 'folder' ? 'Backing up…' : 'Back up to folder'}
+                  {busy === 'folder' ? <Wait>Backing up…</Wait> : 'Back up to folder'}
                 </button>
                 <button disabled={!!busy} onClick={pickFolder}>
                   Change folder
@@ -332,7 +345,7 @@ export function BackupPage() {
           </button>
           {canShare && (
             <button disabled={!!busy} onClick={() => (made ? share(made) : withWords(() => share(null)))}>
-              {busy === 'share' ? 'Preparing…' : made ? 'Ready: share it now' : 'Share backup'}
+              {busy === 'share' ? <Wait>Preparing…</Wait> : made ? 'Ready: share it now' : 'Share backup'}
             </button>
           )}
           <label className="button">
@@ -499,7 +512,7 @@ function RestoreSheet({ blob, label, onClose }: { blob: Blob; label: string; onC
                 }
               }}
             >
-              Replace and restore
+              {busy ? <Wait>Restoring…</Wait> : 'Replace and restore'}
             </button>
             <button onClick={onClose}>Cancel</button>
           </div>
@@ -536,7 +549,7 @@ function RestoreSheet({ blob, label, onClose }: { blob: Blob; label: string; onC
           )}
           <div className="actions">
             <button className="primary" disabled={!pw || busy}>
-              {busy ? 'Opening…' : 'Open backup'}
+              {busy ? <Wait>Opening…</Wait> : 'Open backup'}
             </button>
           </div>
         </form>
@@ -545,7 +558,9 @@ function RestoreSheet({ blob, label, onClose }: { blob: Blob; label: string; onC
           {err}
         </p>
       ) : (
-        <p>Reading backup…</p>
+        <p>
+          <Wait>Reading backup…</Wait>
+        </p>
       )}
     </Sheet>
   );

@@ -530,3 +530,14 @@ export async function setDate(page: Page, box: Locator, day: string) {
   await cal.getByText(String(d), { exact: true }).click();
   await expect(box).toHaveValue(day);
 }
+
+/** Waits until everything that moves has arrived. Colours that are still fading would be measured halfway. */
+export const still = (page: Page) =>
+  page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter(a => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map(a => a.finished.catch(() => {})),
+    ),
+  );

@@ -21,7 +21,20 @@ import {
   type Mapping,
   type Row,
 } from '../lib/importers';
-import { AccountSelect, Card, download, Empty, fail, Field, go, Page, personName, toast, useData } from '../ui/common';
+import {
+  AccountSelect,
+  Card,
+  download,
+  Empty,
+  fail,
+  Field,
+  go,
+  Page,
+  personName,
+  toast,
+  useData,
+  Wait,
+} from '../ui/common';
 import { TYPE_LABEL } from '../ui/TxForm';
 import { put, remove, uid } from '../data/store';
 import { ensureTag } from '../data/actions';
@@ -276,7 +289,7 @@ export function ImportPage() {
                 </p>
                 <div className="actions">
                   <button className="primary" disabled={!fresh || busy} onClick={() => void run()}>
-                    Import {fresh}
+                    {busy ? <Wait>Importing…</Wait> : `Import ${fresh}`}
                   </button>
                   <button onClick={() => setFile(null)}>Cancel</button>
                 </div>

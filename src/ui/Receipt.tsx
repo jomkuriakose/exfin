@@ -7,7 +7,7 @@ import { receipt } from '../data/actions';
 import { readFile, records } from '../data/store';
 import { fitWithin, moveCorner, moveCrop, turnCrop, WHOLE, type Corner, type Crop } from '../lib/photo';
 import type { ID } from '../lib/types';
-import { download, fail, Icon, Sheet } from './common';
+import { download, fail, Icon, Sheet, Wait } from './common';
 
 /** The longest side of a saved photo. Small print on a long bill can still be read. */
 const LONGEST = 2000;
@@ -159,7 +159,7 @@ function CropSheet({
             }
           }}
         >
-          {busy ? 'Saving…' : 'Use this'}
+          {busy ? <Wait>Saving…</Wait> : 'Use this'}
         </button>
         <button type="button" onClick={onClose}>
           Cancel
@@ -226,7 +226,11 @@ export function ReceiptField({
   return (
     <div className="field receipt-field" role="group" aria-label="Receipt">
       <span>Receipt</span>
-      {reading && <small role="status">Reading the file…</small>}
+      {reading && (
+        <small role="status">
+          <Wait>Reading the file…</Wait>
+        </small>
+      )}
       {file ? (
         <>
           <Preview file={file} />

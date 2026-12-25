@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
-import { DESIGNS, installFile, STRIP } from './src/lib/designs.ts';
+import { DESIGNS, PAGE, strip, UNTINTED } from './src/lib/designs.ts';
 import { releases } from './src/lib/releases.ts';
 
 /** Host settings, not app files. Hosts do not serve _headers, and one missing file would stop the whole offline install. */
@@ -88,11 +88,23 @@ self.addEventListener('message', e => {
     e.ports[0].postMessage(k ? { box: k.box, used: k.used } : null);
   })());
 });
-self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('exfin-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
+// The version in use before this one stays until the next. An iPhone can start this version while the installed app is
+// still opening with the page of the one before, which then asks for its own files. The server has them no more.
+self.addEventListener('activate', e => e.waitUntil((async () => {
+  const old = (await caches.keys()).filter(k => k.startsWith('exfin-') && k !== CACHE);
+  const used = await Promise.all(old.map(async k => Number(await (await (await caches.open(k)).match('./since'))?.text()) || 0)), last = Math.max(...used);
+  await Promise.all(old.filter((_, i) => last && used[i] !== last).map(k => caches.delete(k)));
+  await (await caches.open(CACHE)).put('./since', new Response(String(Date.now())));
+  await self.clients.claim();
+})()));
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith('/api/')) return;
-  e.respondWith(caches.open(CACHE).then(async c => (await c.match(e.request.mode === 'navigate' ? './' : e.request, { ignoreSearch: true, ignoreVary: true })) || fetch(e.request)));
+  const how = { ignoreSearch: true, ignoreVary: true };
+  e.respondWith((async () =>
+    (await (await caches.open(CACHE)).match(e.request.mode === 'navigate' ? './' : e.request, how)) ||
+    (u.pathname.includes('/assets/') && (await caches.match(e.request, how))) || // of the version before
+    fetch(e.request))());
 });
 self.addEventListener('push', e => e.waitUntil((async () => {
   const open = (await self.clients.matchAll({ type: 'window' })).filter(c => c.visibilityState === 'visible'), inUse = open.some(c => c.focused);
@@ -120,20 +132,23 @@ self.addEventListener('notificationclick', e => {
     });
   },
 });
-/** An install file for each design, so that the strip below the app on Android has its colour. The rest is the same. */
+/** An install file for each look, so that the strip below the app on Android has its colour. The rest is the same. */
 const installFiles = () => ({
   name: 'exfin-install-files',
   apply: 'build' as const,
   generateBundle(this: any) {
     const base = JSON.parse(readFileSync('public/manifest.webmanifest', 'utf8'));
     for (const d of DESIGNS)
-      (['light', 'dark'] as const).forEach((theme, i) =>
-        this.emitFile({
-          type: 'asset',
-          fileName: installFile(d, theme),
-          source: JSON.stringify({ ...base, theme_color: STRIP[d][i], background_color: STRIP[d][i] }),
-        }),
-      );
+      (['light', 'dark'] as const).forEach((mode, i) => {
+        for (const own of UNTINTED[d] ? [true, false] : [true]) {
+          const { file, colour } = strip(d, mode, own);
+          this.emitFile({
+            type: 'asset',
+            fileName: file,
+            source: JSON.stringify({ ...base, theme_color: colour, background_color: PAGE[d][i] }),
+          });
+        }
+      });
   },
 });
 /** The local preview uses the same security policy as the published app. */

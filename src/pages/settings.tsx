@@ -10,7 +10,7 @@ import { CURRENCIES, rescale } from '../lib/money';
 import { fmtDate } from '../lib/dates';
 import { missingRates } from '../lib/ledger';
 import * as drive from '../backup/drive';
-import { Amount, Card, Confirm, count, fail, Field, Icon, Page, Seg, toast } from '../ui/common';
+import { Amount, Card, Confirm, count, fail, Field, Icon, Page, Seg, toast, Wait } from '../ui/common';
 import { NotesButton } from '../ui/Notes';
 import { startOver } from '../ui/history';
 import { Num } from '../ui/SplitEditor';
@@ -340,7 +340,7 @@ function VersionCard({ update }: { update: Update }) {
                   .finally(() => setBusy(false));
               }}
             >
-              {busy ? 'Looking…' : 'Look for a new version'}
+              {busy ? <Wait>Looking…</Wait> : 'Look for a new version'}
             </button>
           )
         )}

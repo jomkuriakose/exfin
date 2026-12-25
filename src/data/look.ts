@@ -1,6 +1,7 @@
 /**
  * Remembers the last look of ExFin: the only thing kept outside the encrypted storage, because the lock screen needs
  * it before anything can be decrypted. It holds the name of the design, light or dark, and colour values.
+ * `public/look.js` reads it too, before anything is drawn.
  * @module
  */
 const KEY = 'look';

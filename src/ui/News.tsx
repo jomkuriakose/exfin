@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../data/store';
 import { able, renewNews, tryNews, turnOffNews, turnOnNews, watchAble } from '../sync/push';
-import { Card, fail } from './common';
+import { Card, fail, Wait } from './common';
 
 /**
  * Turns notifications on and off, for someone who is signed in.
@@ -84,7 +84,7 @@ export function News({ waiting }: { waiting?: boolean }) {
               </>
             ) : (
               <button disabled={busy} onClick={() => run(turnOn)}>
-                {busy ? 'Turning on…' : 'Turn on notifications'}
+                {busy ? <Wait>Turning on…</Wait> : 'Turn on notifications'}
               </button>
             )}
           </div>
