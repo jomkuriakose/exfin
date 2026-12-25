@@ -1119,8 +1119,13 @@
   [data-strip][data-design='material'] .tabs {
     background: var(--strip);
   }
+  /* It goes on a little below the screen. An edge within the last row can make that row a shade darker. */
+  [data-strip]:not([data-design='apple'], [data-design='glass'], [data-design='bento']) .tabs {
+    bottom: -4px;
+    padding-bottom: calc(8px + env(safe-area-inset-bottom));
+  }
   [data-strip][data-design='skeuo'] .tabs {
-    background-image: linear-gradient(to top, var(--strip) 1px, transparent 14px), var(--metal);
+    background-image: linear-gradient(to top, var(--strip) 5px, transparent 18px), var(--metal);
   }
   /*
    * Where the bar floats, or there is none: what is behind it fades into the strip. This goes on a little below the

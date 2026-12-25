@@ -7,7 +7,7 @@ There are two sets:
 | Set | Folder | Tests | Time | What it does |
 |---|---|---|---|---|
 | **Unit tests** | `tests/` | 272 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
-| **Browser tests** | `e2e/` | 588, plus 24 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
+| **Browser tests** | `e2e/` | 590, plus 26 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
 
 ## Run them
 
@@ -134,15 +134,19 @@ Last full run: 25 December 2026, on version 1.1.0 with everything in the [change
 | Where | Passed | Skipped | Failed |
 |---|---|---|---|
 | Unit tests | 272 | 0 | 0 |
-| Chrome at desktop, Android and iPhone size, and Safari's engine | 588 | 24 | 0 |
+| Chrome at desktop, Android and iPhone size, and Safari's engine | 590 | 26 | 0 |
 | Android 16 emulator, real Chrome | 137 | 16 | 0 |
 | iPhone 17 simulator (iOS 27.3), real Safari | 131 | 23 | 0 |
 
-**What the runs found:** four faults, all fixed.
+**What the runs found:** six faults, all fixed.
 - When a file failed to load after ExFin had started, the page loaded again by itself, and what had just been typed was gone.
 - Right after an update, the page of the version before could stay empty, because its files were no longer there.
 - On an iPhone, holding a tab or a tile a little longer brought up Safari's preview of a link, and the page did not open.
 - On Android, the same brought up Chrome's menu for links, and the page did not open.
+- On Windows with a touch screen, holding a button would have done nothing, because the menu comes there only once the finger is lifted. This was found by reading, and is tested with events in that order, not on a real one.
+- Without a graphics card, the last row of the screen was one shade darker than the strip in three dark designs. Only GitHub's computers showed it. The bar now goes on a little below the screen.
+
+**How the computer run is counted:** 588 of the 590 passed in one run. The last two faults above were found after it, on GitHub. For them came one more test, which applies to two of the four kinds. What the fixes touch was then run again here, and GitHub runs all tests on every push.
 
 **How the iPhone run is counted:** 129 of the 131 passed in one run, and two when they were run again. For one of these the simulator was still dark from the test before. The other, connecting Google Drive again, needed longer than its 6 seconds on a simulator that had become slow. With more time it passed twice, and the version published before was slower there, not faster.
 
@@ -152,7 +156,9 @@ A temporary tool runs these tests in Safari. It is not part of this project, so 
 
 **After a jam in Safari:** the temporary tool erased ExFin's storage many times in a row, and once Safari never finished doing so. ExFin then showed "Still opening" until Safari was closed completely. It was not seen in normal use. The page now says that this helps.
 
-**One failure without an explanation:** "login: two devices stay in step" (`iphone-webkit`) has stood still a few times for 8 seconds after pressing Continue on the stand-in for Google, and then passed every time when it was run again, last 18 times out of 18. The server had answered within a second. The cause could be the stand-in or the browser engine.
+**Two failures without an explanation.** "A new transaction starts as an expense" (`iphone-webkit`) failed twice around midnight on 25 December, each time as the first test of a run beside three others. The currency chosen on the first page was lost, because the page had loaded a second time, 5 seconds after the first. The same test then passed more than 100 times, and the first page alone kept the choice in more than 250 starts. The cause is not known. It is not a file of the start that fails, comes late or hangs, not the automatic lock, and not the start picture: each of these was tried. It was never seen on GitHub or in real Safari. Nothing that was saved can get lost by it. When a test fails, the report now says how often its page was loaded.
+
+"login: two devices stay in step" (`iphone-webkit`) has stood still a few times for 8 seconds after pressing Continue on the stand-in for Google, and then passed every time when it was run again, last 18 times out of 18. The server had answered within a second. The cause could be the stand-in or the browser engine.
 
 **Why tests are skipped:** each needs something that browser doesn't have, such as a simulated fingerprint reader, a phone menu, or a second separate browser.
 

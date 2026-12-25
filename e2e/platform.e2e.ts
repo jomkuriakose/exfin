@@ -1615,6 +1615,47 @@ test('a form whose first button is not ready yet puts no frame around the X', as
   // Still inside the form, so the keyboard goes on from there.
   expect(await page.evaluate(() => !!document.activeElement?.closest('dialog'))).toBe(true);
 });
+test('a held button opens what it says, whether the menu would come before the finger lifts or after', async ({
+  page,
+}) => {
+  await start(page);
+  test.skip(await page.evaluate(() => /iPhone/.test(navigator.userAgent)), 'an iPhone does this by itself');
+  // Android brings up its menu while the finger rests, Windows once it is lifted.
+  for (const order of [
+    ['pointerdown', 'contextmenu', 'pointerup'],
+    ['pointerdown', 'pointerup', 'contextmenu'],
+  ]) {
+    await open(page, 'home');
+    const told = await page
+      .locator('main')
+      .getByRole('button', { name: 'Add an account' })
+      .evaluate(async (el, order) => {
+        const b = el.getBoundingClientRect(),
+          o = {
+            bubbles: true,
+            cancelable: true,
+            isPrimary: true,
+            clientX: b.x + 9,
+            clientY: b.y + 9,
+            pointerType: 'touch',
+          };
+        let clicks = 0,
+          menus = 0;
+        const count = () => clicks++;
+        addEventListener('click', count);
+        for (const type of order) {
+          if (el.dispatchEvent(new PointerEvent(type, o)) && type === 'contextmenu') menus++;
+          await new Promise(r => setTimeout(r, 60));
+        }
+        removeEventListener('click', count);
+        return { clicks, menus };
+      }, order);
+    expect(told, order.join()).toEqual({ clicks: 1, menus: 0 });
+    await expect(dlg(page)).toBeVisible();
+    await dlg(page).getByRole('button', { name: 'Close' }).click();
+    await expect(dlg(page)).toHaveCount(0);
+  }
+});
 test('a button that is held a little longer opens what it says, without a menu for websites', async ({
   page,
   context,
@@ -1637,14 +1678,25 @@ test('a button that is held a little longer opens what it says, without a menu f
       });
     };
   await page.evaluate(() => {
-    const seen: string[] = [];
-    (window as any).seen = seen;
+    const seen: string[] = [],
+      all: string[] = [];
+    Object.assign(window, { seen, all });
     addEventListener('click', e => seen.push((e.target as Element).closest('a, button')?.textContent?.trim() ?? ''));
     addEventListener('contextmenu', e => seen.push(e.defaultPrevented ? 'no menu' : 'menu'));
+    for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'contextmenu', 'dragstart', 'click'])
+      addEventListener(type, e =>
+        all.push(`${type} on ${(e.target as Element).tagName} at ${Math.round(e.timeStamp)}`),
+      );
   });
-  const seen = () => page.evaluate(() => (window as any).seen.splice(0) as string[]);
+  const seen = () => page.evaluate(() => (window as any).seen.splice(0) as string[]),
+    all = () => page.evaluate(() => (window as any).all.join(', ') as string);
   await hold(page.locator('nav.tabs a', { hasText: 'More' }));
-  await expect.poll(at).toBe('#/more');
+  await page.waitForTimeout(400);
+  if (!(await all()).includes('contextmenu')) {
+    console.log('No long press came of it on this computer, only:', await all());
+    test.skip(true, 'the browser makes no long press of it on this computer');
+  }
+  await expect.poll(at, await all()).toBe('#/more');
   await page.waitForTimeout(400);
   expect(await seen()).toEqual(['no menu', 'More']);
   // A tile, and a short tap right after it: one press each.

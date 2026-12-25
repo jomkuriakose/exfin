@@ -59,7 +59,14 @@ export const test = base.extend<{ watch: void }, { phone: Phone | null }>({
   isMobile: async ({ isMobile }, use, info) => use(onDevice(info.project.name) || isMobile),
   watch: [
     async ({ page }, use) => {
-      const errors: string[] = [];
+      const errors: string[] = [],
+        loads: string[] = [],
+        began = Date.now(),
+        note = (what: string) => loads.push(`${Date.now() - began} ms ${what}`);
+      page.on('load', () => note('loaded ' + page.url()));
+      page.on('crash', () => note('crashed'));
+      page.on('request', r => r.resourceType() === 'document' && note('asked for ' + r.url()));
+      page.on('requestfailed', r => note(`failed ${r.url()} ${r.failure()?.errorText}`));
       page.on('pageerror', e => errors.push(String(e)));
       page.on('console', m => {
         // The second is a setting for Chrome. WebKit on Linux calls it an error, and ignores it as it should.
@@ -68,6 +75,8 @@ export const test = base.extend<{ watch: void }, { phone: Phone | null }>({
         if (m.type() === 'error' && !fine.test(m.text())) errors.push(m.text());
       });
       await use();
+      // A page that loads twice loses what was chosen on it. That is hard to see from the outside.
+      if (test.info().status !== test.info().expectedStatus) console.log('Loads of the page:', loads.join(', '));
       if (!/crash|browser refuses/.test(test.info().title)) expect(errors).toEqual([]);
     },
     { auto: true },

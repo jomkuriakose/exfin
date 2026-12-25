@@ -67,32 +67,38 @@ const pressable = (t: EventTarget | null) => (t instanceof Element ? t.closest<H
  */
 export function everyPress(): () => void {
   let from: Aim | null = null,
-    held = false;
+    held = false,
+    lifted = false;
+  /** For a press the browser makes no click of. Should it ever do, then that click comes first and counts. */
+  const press = (was: Aim) =>
+    setTimeout(() => {
+      if (from !== was) return;
+      from = null;
+      if (was.el.isConnected) was.el.click();
+    });
   const down = (e: PointerEvent) => {
-      held = false;
+      held = lifted = false;
       const el = e.isPrimary && !e.button ? pressable(e.target) : null;
       from = el && aim(el, e.clientX, e.clientY);
     },
     // Letting go somewhere else is how a person changes their mind.
     up = (e: PointerEvent) => {
       if (from && !near(from, e.clientX, e.clientY)) from = null;
-      const was = from;
-      // The browser makes no click of this one. Should it ever do, then that click comes first and counts.
-      if (held && was)
-        setTimeout(() => {
-          if (from !== was) return;
-          from = null;
-          if (was.el.isConnected) was.el.click();
-        });
+      lifted = true;
+      if (held && from) press(from);
     },
     cancel = () => {
       from = null;
     },
-    /** The finger has rested on a button for long enough to bring up the menu. A mouse keeps its menu. */
+    /**
+     * The finger has rested on a button for long enough to bring up the menu. Windows brings it up only once the finger
+     * is lifted. A mouse keeps its menu.
+     */
     menu = (e: MouseEvent) => {
       if (!from || (e as PointerEvent).pointerType !== 'touch' || pressable(e.target) !== from.el) return;
       e.preventDefault();
       held = true;
+      if (lifted) press(from);
     },
     click = (e: MouseEvent) => {
       const was = from,
