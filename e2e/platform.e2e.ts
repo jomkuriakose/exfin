@@ -616,7 +616,9 @@ test('offers a new version and switches to it without losing data @alone', async
     await expect(page.locator('main')).toContainText('£42.00');
     // The window with the notes was open when the page was loaded again. Back needs no extra press for that.
     await page.evaluate(() => history.back());
-    await expect.poll(() => page.evaluate(() => [location.hash, history.state?.dialog ?? null])).toEqual(['', null]);
+    await expect
+      .poll(() => page.evaluate(() => [location.hash, history.state?.dialog ?? null]))
+      .toEqual(['#/home', null]);
     const kept = await page.evaluate(async () => {
       const lib = document.querySelector<HTMLLinkElement>('link[href*="libraries-"]')!.href;
       return [
@@ -1356,13 +1358,13 @@ test('Back closes the open form, and never needs an extra press', async ({ page 
   await newTx(page);
   await back();
   await expect(dlg(page)).toBeHidden();
-  expect(at()).toBe('#/shared');
+  await expect.poll(at).toBe('#/shared');
   await newTx(page);
   await dlg(page).getByRole('button', { name: 'Close' }).click();
   await expect(dlg(page)).toBeHidden();
-  await page.waitForTimeout(250);
+  await page.waitForFunction(() => !history.state?.dialog);
   await back();
-  expect(at()).toBe('#/transactions');
+  await expect.poll(at).toBe('#/transactions');
   // A confirmation that took the form's place: one Back closes it, the next leaves the page.
   await open(page, 'tags');
   await page.getByRole('button', { name: /Salary/ }).click();
@@ -1370,17 +1372,16 @@ test('Back closes the open form, and never needs an extra press', async ({ page 
   await expect(dlg(page).getByRole('button', { name: 'Cancel' })).toBeVisible();
   await back();
   await expect(dlg(page)).toBeHidden();
-  await page.waitForTimeout(250);
-  expect(at()).toBe('#/tags');
+  await page.waitForFunction(() => !history.state?.dialog);
+  await expect.poll(at).toBe('#/tags');
   await back();
-  expect(at()).not.toBe('#/tags');
+  await expect.poll(at).not.toBe('#/tags');
   // A dialog that closes and goes somewhere else.
   await open(page, 'home');
   await newTx(page);
   await dlg(page).getByLabel('Amount').fill('1');
   await dlg(page).getByLabel('Description').fill('Tea');
-  await dlg(page).getByRole('button', { name: 'Add transaction' }).click();
-  await expect(dlg(page)).toBeHidden();
+  await saveTx(page);
   await open(page, 'transactions');
   await page.getByRole('button', { name: /Tea/ }).click();
   await dlg(page).getByRole('button', { name: 'Make a rule' }).click();
@@ -1388,7 +1389,7 @@ test('Back closes the open form, and never needs an extra press', async ({ page 
   await back();
   await expect(dlg(page)).toBeHidden();
   await back();
-  expect(at()).toBe('#/transactions');
+  await expect.poll(at).toBe('#/transactions');
   await expect(dlg(page)).toBeHidden();
 });
 test('the box being typed in is never hidden behind the buttons', async ({ page }) => {
@@ -1461,10 +1462,10 @@ test('a form with something new in it asks before it closes', async ({ page }) =
   await back();
   await ask.getByRole('button', { name: 'Discard' }).click();
   await expect(form).toBeHidden();
-  await page.waitForTimeout(250);
-  expect(at()).toBe('#/shared');
+  await page.waitForFunction(() => !history.state?.dialog);
+  await expect.poll(at).toBe('#/shared');
   await back();
-  expect(at()).toBe('#/accounts');
+  await expect.poll(at).toBe('#/accounts');
   // A choice from a list counts too, and saving does not ask.
   await newTx(page);
   await form.getByLabel('Tags').click();

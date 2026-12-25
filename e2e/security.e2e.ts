@@ -23,6 +23,7 @@ async function lockOn(page: Page) {
   await dlg(page).getByLabel('Type it again').fill(PASS);
   await dlg(page).getByRole('button', { name: 'Turn on' }).click();
   await expect(dlg(page)).toBeHidden();
+  await page.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
   return words;
 }
 const locked = (page: Page) => page.getByRole('heading', { name: 'ExFin is locked' });
