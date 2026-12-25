@@ -21,6 +21,8 @@ export function lockNow() {
   forget();
   worker()?.postMessage('locked');
   location.reload();
+  // A step in the history that was already on its way makes the browser forget the loading.
+  setTimeout(() => location.reload(), 2000);
 }
 /**
  * Locks ExFin in all its open tabs. The page stays in the address, so unlocking comes back to it.

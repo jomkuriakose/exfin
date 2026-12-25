@@ -7,6 +7,7 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 ## Not released yet
 
 **Fixed**
+- When ExFin locked while a form was open, it stayed on “Still opening” until you refreshed the page. Now the lock screen comes. Your data was already off the screen.
 - After ExFin was loaded again with a form open, as Update now in What's new does, the Back button needed a few extra presses. The same after going to another page from an open form.
 
 **Changed** (built, but switched off on the published site until R2 file storage is turned on; receipts stay encrypted in the database until then)

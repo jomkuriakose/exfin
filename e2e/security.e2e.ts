@@ -184,6 +184,9 @@ test('app lock: locks by itself when nobody uses it, also in sight', async ({ pa
   }
   await page.waitForTimeout(5500); // it looks every 5 seconds
   await expect(bank).toBeVisible();
+  // Also with a form open, which closes as ExFin locks.
+  await page.getByRole('button', { name: 'Add account' }).click();
+  await dlg(page).getByLabel('Name').fill('Half');
   await later(page, 61);
   await expect(locked(page)).toBeVisible({ timeout: 10_000 });
   await expect(bank).toHaveCount(0);

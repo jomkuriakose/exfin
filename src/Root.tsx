@@ -13,7 +13,7 @@ import { exclusive } from './data/store';
 import { start } from './data/vault';
 import { stamp } from './lib/dates';
 import { download, IOS, Splash } from './ui/common';
-import { tidyHistory } from './ui/history';
+import { holdHistory, tidyHistory } from './ui/history';
 import { LockScreen } from './ui/Lock';
 import { everyPress, everyTap } from './ui/taps';
 
@@ -31,7 +31,10 @@ export function Root({ back }: { back: string }) {
     setState({ at: 'open', signIn: back ? await finishSignIn(back) : null });
   };
   useEffect(() => {
-    onLock(() => flushSync(() => setState({ at: 'starting' })));
+    onLock(() => {
+      holdHistory();
+      flushSync(() => setState({ at: 'starting' }));
+    });
     exclusive(start)
       .then(s => stayOpen(s === 'locked'))
       .then(open => (open ? enter() : setState({ at: 'locked' })))

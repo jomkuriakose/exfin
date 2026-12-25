@@ -155,6 +155,8 @@ export function steadyLinks(): () => void {
     document.removeEventListener('click', click);
   };
 }
+/** Before the page is loaded again from elsewhere: a dialog that closes now no longer steps back, which would stop that. */
+export const holdHistory = () => void (leaving = true);
 /**
  * Loads ExFin again, from any dialog. A dialog that closes meanwhile would step back in the history, and that makes
  * the browser forget the loading, so from here on none does.
