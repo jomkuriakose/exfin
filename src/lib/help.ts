@@ -61,7 +61,8 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
         id: 'transactions',
         title: 'Expenses, income and transfers',
         points: [
-          'Type an amount and a description. The other boxes are optional.',
+          'Enter an amount and a description. The other boxes are optional.',
+          'Choose the account the money came from, so that its balance stays right. Without one, the entry counts as spending or income but changes no balance.',
           'Tags say what the money was for, such as Food. Tags can be inside each other, such as Food / Groceries.',
           'Each tag has a symbol that fits its name. To change it, open the tag on **Tags**.',
           '**Split across several accounts** is for one payment from two places, such as part cash and part card.',

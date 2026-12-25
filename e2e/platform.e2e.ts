@@ -208,6 +208,7 @@ for (const what of ['lock', 'storage'] as const)
     const d = await newTx(page),
       note = page.getByText('Waiting for another ExFin tab');
     await d.getByLabel('Amount').first().fill('4');
+    await d.getByLabel('From account').selectOption({ label: 'Bank (GBP)' });
     await d.getByRole('button', { name: 'Add transaction' }).click();
     await expect(note).toBeVisible({ timeout: 9000 });
     // Shown after the form and in the same layer, so above it.

@@ -112,15 +112,18 @@ export function TxForm({
   const live = d.accounts.filter(a => !a.archived);
   const [type, setType] = useState<TxType>(src?.type ?? preset.type ?? 'expense');
   const [amount, setAmount] = useState<number | undefined>(src?.amount ?? preset.amount);
+  // None at first: a wrong account is easy to miss. A transfer needs accounts, so it starts with two.
+  // `filled`: this one was not chosen by the person, and goes when they change to something else.
+  const [filled, setFilled] = useState(!src && !preset.accountId && preset.type === 'transfer');
   const [accountId, setAccount] = useState<ID | undefined>(
-    src
-      ? src.accountId
-      : (preset.accountId ?? (preset.currency ? live.find(a => a.currency === preset.currency)?.id : live[0]?.id)),
+    src ? src.accountId : (preset.accountId ?? (filled ? live[0]?.id : undefined)),
   );
   const [fromLines, setFromLines] = useState<AccountLine[] | undefined>(
     src?.accountSplits?.map(x => ({ ...x, typed: true })),
   );
-  const [toAccountId, setTo] = useState<ID | undefined>(src?.toAccountId ?? live.find(a => a.id !== accountId)?.id);
+  const [toAccountId, setTo] = useState<ID | undefined>(
+    src?.toAccountId ?? live.find(a => a.id !== (accountId ?? live[0]?.id))?.id,
+  );
   const [toAmount, setToAmount] = useState<number | undefined>(src?.toAmount);
   const [looseCur, setLooseCur] = useState(src?.currency ?? preset.currency ?? d.settings.baseCurrency);
   const [description, setDescription] = useState(src?.description ?? '');
@@ -371,7 +374,10 @@ export function TxForm({
   };
   const pickType = (t: TxType) => {
     setType(t);
-    if (t !== 'transfer' && !accountId) setAccount(live[0]?.id);
+    const fill = t === 'transfer' && !accountId;
+    if (fill) setAccount(live.find(a => a.id !== toAccountId)?.id);
+    else if (filled && t !== 'transfer') setAccount(undefined);
+    setFilled(fill || (filled && t === 'transfer'));
   };
   const e = (k: keyof typeof errors) => (tried ? errors[k] || undefined : undefined);
 
@@ -404,14 +410,7 @@ export function TxForm({
         </div>
         <div className="row top">
           <Field label="Amount" error={e('amount')}>
-            <Amount
-              className="big"
-              data-focus={(!tx && !recurring) || undefined}
-              cur={cur}
-              value={amount}
-              onChange={setAmount}
-              placeholder="0"
-            />
+            <Amount className="big" cur={cur} value={amount} onChange={setAmount} placeholder="0" />
           </Field>
           {source ? (
             <span className="cur">{cur}</span>
@@ -446,7 +445,11 @@ export function TxForm({
           {type === 'transfer' ? (
             <>
               <Field label="From">
-                <AccountSelect value={accountId} onChange={setAccount} none="Outside ExFin" />
+                <AccountSelect
+                  value={accountId}
+                  onChange={id => (setAccount(id), setFilled(false))}
+                  none="Outside ExFin"
+                />
               </Field>
               <Field label="To" error={e('transfer')}>
                 <AccountSelect value={toAccountId} onChange={setTo} none="Outside ExFin" />
@@ -505,11 +508,11 @@ export function TxForm({
             onChange={changeLines}
           />
         )}
-        {canSplit && !lines && account && live.filter(a => a.currency === cur).length > 1 && (
+        {canSplit && !lines && live.filter(a => a.currency === cur).length > 1 && (
           <button
             type="button"
             className="link"
-            onClick={() => setFromLines([{ accountId: account.id }, { accountId: '' }])}
+            onClick={() => setFromLines([{ accountId: account?.id ?? '' }, { accountId: '' }])}
           >
             Split across several accounts
           </button>
@@ -884,7 +887,7 @@ export function BulkForm({ onClose }: { onClose: () => void }) {
       tags: [] as ID[],
     });
   const [rows, setRows] = useState(() => Array.from({ length: 4 }, blank)),
-    [accountId, setAccount] = useState<ID | undefined>(d.accounts.find(a => !a.archived)?.id);
+    [accountId, setAccount] = useState<ID | undefined>();
   const cur = d.accounts.find(a => a.id === accountId)?.currency ?? d.settings.baseCurrency,
     good = rows.filter(r => r.amount && r.date);
   useCurrencyChange(cur, (a, b) => setRows(rs => rs.map(r => ({ ...r, amount: rescale(r.amount, a, b) }))));

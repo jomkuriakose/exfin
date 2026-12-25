@@ -66,6 +66,75 @@ test('income, refund, transfer between currencies', async ({ page }) => {
   await expect(page.locator('main')).toContainText('£1,410.00');
   await expect(page.locator('main')).toContainText('€115.00');
 });
+test('a new transaction starts as an expense, without a keyboard or an account', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Bank', '100');
+  await addAccount(page, 'Wallet', '50');
+  let d = await newTx(page);
+  const type = (name: string) => d.getByRole('button', { name, exact: true }),
+    typing = () => page.evaluate(() => /^(INPUT|TEXTAREA)$/.test(document.activeElement!.tagName));
+  await expect(type('Expense')).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(400);
+  expect(await typing()).toBe(false); // what is typed in is what opens a phone's keyboard
+  await expect(d.getByLabel('From account')).toHaveValue('');
+  await d.getByLabel('Amount', { exact: true }).click();
+  expect(await typing()).toBe(true);
+  // A transfer suggests two accounts. Going back to an expense takes the suggestion away, but not a choice.
+  await type('Transfer').click();
+  await expect(d.getByLabel(/^From/).locator('option:checked')).toHaveText('Bank (GBP)');
+  await expect(d.getByLabel(/^To/).locator('option:checked')).toHaveText('Wallet (GBP)');
+  await type('Income').click();
+  await expect(d.getByLabel('Into account')).toHaveValue('');
+  await d.getByLabel('Into account').selectOption({ label: 'Wallet (GBP)' });
+  await type('Expense').click();
+  await expect(d.getByLabel('From account').locator('option:checked')).toHaveText('Wallet (GBP)');
+  await d.getByLabel('From account').selectOption({ label: 'No account' });
+  await d.getByLabel('Amount', { exact: true }).fill('10');
+  await d.getByLabel('Description').fill('Tea');
+  await saveTx(page, true);
+  await expect(page.getByText('£150.00').first()).toBeVisible(); // no balance has changed
+
+  // Someone who starts from an account means that one, and a transfer from Home has its two at once.
+  await open(page, 'accounts');
+  await page
+    .locator('main')
+    .getByRole('button', { name: /^Wallet/ })
+    .click();
+  await page.locator('main').getByRole('button', { name: 'Add transaction' }).click();
+  await expect(d.getByLabel('From account').locator('option:checked')).toHaveText('Wallet (GBP)');
+  await d.getByRole('button', { name: 'Close' }).click();
+  await expect(d).toBeHidden();
+  await open(page, 'home');
+  await page.getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Transfer' }).click();
+  d = dlg(page);
+  await expect(d.getByLabel(/^From/).locator('option:checked')).toHaveText('Bank (GBP)');
+  await expect(d.getByLabel(/^To/).locator('option:checked')).toHaveText('Wallet (GBP)');
+  await d.getByRole('button', { name: 'Close' }).click();
+  await expect(d).toBeHidden();
+  // Other forms leave the keyboard closed on a phone too. A search is for typing.
+  await open(page, 'people');
+  await page.locator('main').getByRole('button', { name: 'Add person' }).click();
+  await expect(d).toBeVisible();
+  expect(await typing()).toBe(!(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)));
+  await d.getByRole('button', { name: 'Close' }).click();
+  await expect(d).toBeHidden();
+  // The browser draws nothing over what is tapped. What is pressed gets a tint in its own shape, which fades.
+  expect(
+    await page.evaluate(() => {
+      const color = (el: Element) => getComputedStyle(el).getPropertyValue('-webkit-tap-highlight-color');
+      return [...new Set([...document.querySelectorAll('button, a, input, label')].map(color))];
+    }),
+  ).toEqual([expect.stringMatching(/^(rgba\(0, 0, 0, 0\)|)$/)]);
+  const add = page.locator('main').getByRole('button', { name: 'Add person' }),
+    tint = () => add.evaluate(e => getComputedStyle(e, '::before').opacity);
+  await expect.poll(tint).toBe('0');
+  await add.hover();
+  await page.mouse.down();
+  await expect.poll(tint).toBe('0.13');
+  await page.mouse.move(1, 1);
+  await page.mouse.up();
+  await expect.poll(tint).toBe('0');
+});
 test('changing account keeps the typed amount, whatever the currency', async ({ page }) => {
   await start(page);
   await addAccount(page, 'Yen', '100000', { currency: 'JPY' });
@@ -392,7 +461,8 @@ test('one payment from several accounts, also for my part of a shared bill', asy
   let d = await newTx(page);
   await d.getByLabel('Amount', { exact: true }).fill('100');
   await d.getByLabel('Description').fill('Bicycle repair');
-  await d.getByRole('button', { name: 'Split across several accounts' }).click();
+  await d.getByRole('button', { name: 'Split across several accounts' }).click(); // also before one is chosen
+  await d.getByLabel('Account 1', { exact: true }).selectOption({ label: 'Bank (GBP)' });
   await d.getByLabel('Account 2', { exact: true }).selectOption({ label: 'Wallet (GBP)' });
   await expect(d.getByLabel('Account 1 amount')).toHaveValue('100.00');
   await d.getByLabel('Account 2 amount').fill('30');
@@ -430,6 +500,7 @@ test('one payment from several accounts, also for my part of a shared bill', asy
   await d.getByLabel('Bo amount').fill('100');
   await expect(d.getByText('Only you can see which accounts you used.')).toBeVisible();
   await d.getByRole('button', { name: 'Split across several accounts' }).click();
+  await d.getByLabel('Account 1', { exact: true }).selectOption({ label: 'Bank (GBP)' });
   await d.getByLabel('Account 2', { exact: true }).selectOption({ label: 'Card (GBP)' });
   await d.getByLabel('Account 2 amount').fill('150');
   await expect(d.getByLabel('Account 1 amount')).toHaveValue('50.00');

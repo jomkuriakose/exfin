@@ -6,6 +6,13 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 
 ## Not released yet
 
+**Fixed**
+- On Android, a square flashed around everything you tapped. It is gone. What you press now lights up softly in exactly its own shape, and fades.
+- On a phone, the keyboard no longer jumps up when you add a transaction, a person, an account or anything else. You see the whole form first, and the keyboard opens when you tap a box. A search and a passphrase still open it at once.
+
+**Changed**
+- A new transaction starts as an expense with no account chosen, instead of your first one. The same goes for Add several. Without an account it counts as spending or income, but no balance changes. Transfers still suggest two accounts, and Add transaction on an account's own page still uses that account.
+
 **New**
 - Someone invited by the administrator of the server can start at once, without asking for an account and waiting for approval. If they were waiting already, the invitation approves them. People invited by anyone else still have to be approved. The page of the person you invited says which it is.
 

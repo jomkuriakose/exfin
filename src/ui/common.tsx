@@ -236,6 +236,15 @@ const contents = (d: HTMLElement) =>
     .join('\n') + d.querySelector('form')?.textContent;
 /** Choosing from a list and removing a choice. The type buttons do not count: nothing is lost with them. */
 const CHOICE = '.pop button, [aria-label^="Remove "], [aria-label^="Change "]';
+/**
+ * Where a dialog starts. On a phone or tablet not in a box to type in: its keyboard would cover half the form before
+ * anyone has looked at it. Except where typing is all there is to do: a search, or a passphrase.
+ */
+const first = (d: HTMLElement): HTMLElement => {
+  const el = d.querySelector<HTMLElement>('[data-focus]'),
+    types = el?.matches('textarea, input:not([type="password"], [role="combobox"])');
+  return el && !(types && matchMedia('(pointer: coarse)').matches) ? el : d;
+};
 /** A dialog. If it has a form with something new in it, closing it asks first. */
 export function Sheet({
   title,
@@ -281,7 +290,7 @@ export function Sheet({
     const d = ref.current!;
     before.current = contents(d);
     if (!d.open) d.showModal();
-    (d.querySelector<HTMLElement>('[data-focus]') ?? d).focus();
+    first(d).focus();
     const back = question ? null : dialogOpened(force => latest.current(force)),
       stop = fitAboveKeyboard(d);
     keep.current = back && back.keep;

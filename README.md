@@ -170,7 +170,7 @@ The other calculations are in `lib/planning.ts`. None of this is financial or ta
 
 **Works like an app**
 - Installs on Android, iPhone and desktop, works offline, and says when a new version is ready.
-- The phone's Back button closes an open form. If you have entered something, ExFin asks before it discards it. Forms stay above the keyboard.
+- The phone's Back button closes an open form. If you have entered something, ExFin asks before it discards it. Forms stay above the keyboard, and on a phone they open without it: it comes when you tap a box.
 - Charts have text labels, and line and column charts can be read as a table. Colours follow the device's light or dark setting.
 - If a page crashes, you can still save a backup.
 

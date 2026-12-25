@@ -114,7 +114,17 @@ export async function newTx(p: Page, type?: string) {
   if (type) await dlg(p).getByRole('button', { name: type, exact: true }).click();
   return dlg(p);
 }
-export async function saveTx(p: Page) {
+/** Saves the form. Someone who adds a transaction without choosing an account gets the first one here, unless `none`. */
+export async function saveTx(p: Page, none = false) {
+  const from = dlg(p).getByLabel(/^(From|Into) account/);
+  if (
+    !none &&
+    (await dlg(p).getByRole('button', { name: 'Add transaction' }).count()) &&
+    (await from.count()) &&
+    !(await from.inputValue()) &&
+    (await from.locator('option').count()) > 1
+  )
+    await from.selectOption({ index: 1 });
   await dlg(p)
     .getByRole('button', { name: /^(Add transaction|Save changes)$/ })
     .click();

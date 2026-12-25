@@ -1,5 +1,6 @@
 :root {
   color-scheme: light;
+  -webkit-tap-highlight-color: transparent; /* Android draws a square over whatever is tapped. See :active below. */
   --bg: #f4f6f5;
   --surface: #fff;
   --raise: #fff;
@@ -189,11 +190,35 @@ button:where(.tile) {
     background: var(--wash);
   }
 }
-/* Shows at once that a press was noticed, also when what it opens takes a moment. */
-button:active:not(:disabled),
-.button:active,
-:is(.tabs, .side) a:active,
-[role='option']:active,
+/*
+ * Shows at once that a press was noticed, also when what it opens takes a moment: a tint of the button's own text
+ * colour, inside its own shape, that fades away after the finger is gone. A layer of its own and not a background
+ * image: with one on every button, Chrome on Android leaves pieces of the page before on the screen.
+ */
+:where(button:not(.link), .button, .bell, .coffee, .tabs a, [role='option']) {
+  position: relative;
+}
+:is(button:not(.link), .button, .bell, .coffee, .tabs a, [role='option'])::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: currentcolor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease-out;
+}
+:is(button:not(.link, :disabled), .button, .bell, .coffee, .tabs a, [role='option']):active::before {
+  opacity: 0.13;
+  transition-duration: 0s;
+}
+/* Designs have marks of their own here. [href]: to win over :hover. */
+.side a[href]:active {
+  background: color-mix(in srgb, currentcolor 13%, transparent);
+}
+/* Text has no shape to fill. */
+button.link:active,
+a:not(.button, .bell, .coffee, :is(.tabs, .side) a):active,
 summary:active {
   opacity: 0.6;
 }
@@ -953,6 +978,20 @@ th {
   text-align: left;
   font-weight: 400;
 }
+/* Lines of a list are a little wider than their text, so that the tint of a press has room around it. */
+.rows > li > button,
+.bars li > button,
+.notices li > button,
+button.budget,
+li > button.tx:only-child {
+  width: calc(100% + 16px);
+  margin-inline: -8px;
+  padding-inline: 12px;
+  border-radius: min(var(--r-button), 12px);
+}
+.rows > li > button {
+  padding-inline: 10px;
+}
 @media (hover: hover) {
   .notices li > button:hover {
     background: var(--wash);
@@ -1694,6 +1733,7 @@ label:has(> .sr) {
     justify-items: center;
     gap: 2px;
     padding: 6px 0;
+    border-radius: min(var(--r-button), 14px);
     font-size: 0.74rem;
     color: var(--muted);
     text-decoration: none;
