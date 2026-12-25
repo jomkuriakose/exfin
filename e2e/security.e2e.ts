@@ -74,6 +74,9 @@ test('the lock button locks every open tab, and unlocking comes back to the same
   await other.getByLabel('Passphrase').fill(PASS);
   await other.getByRole('button', { name: 'Unlock' }).click();
   await expect(other.getByText('Secret bank').first()).toBeVisible();
+  // This one has a form open. It is gone after unlocking, and so are its steps for the Back button.
+  await other.getByRole('button', { name: 'Add account' }).click();
+  await dlg(other).getByLabel('Name').fill('Half');
   await lock.click();
   for (const p of [page, other]) {
     await expect(locked(p)).toBeVisible();
@@ -92,6 +95,11 @@ test('the lock button locks every open tab, and unlocking comes back to the same
   await page.getByRole('button', { name: 'Unlock' }).click();
   await expect(page.getByRole('heading', { name: 'Accounts', exact: true })).toBeVisible();
   await expect(page.getByText('Secret bank').first()).toBeVisible();
+  await other.getByLabel('Passphrase').fill(PASS);
+  await other.getByRole('button', { name: 'Unlock' }).click();
+  await expect(other.getByText('Secret bank').first()).toBeVisible();
+  await expect(dlg(other)).toHaveCount(0);
+  expect(await other.evaluate(() => history.state?.dialog)).toBeUndefined();
 });
 test('app lock: wrong passphrase, right one, forgotten one', async ({ page }) => {
   await start(page);

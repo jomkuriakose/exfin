@@ -614,6 +614,9 @@ test('offers a new version and switches to it without losing data @alone', async
     await expect(page.getByText('A new version of ExFin is ready.')).toHaveCount(0);
     await open(page, 'accounts');
     await expect(page.locator('main')).toContainText('£42.00');
+    // The window with the notes was open when the page was loaded again. Back needs no extra press for that.
+    await page.evaluate(() => history.back());
+    await expect.poll(() => page.evaluate(() => [location.hash, history.state?.dialog ?? null])).toEqual(['', null]);
     const kept = await page.evaluate(async () => {
       const lib = document.querySelector<HTMLLinkElement>('link[href*="libraries-"]')!.href;
       return [
@@ -1294,6 +1297,51 @@ test('on an iPhone a tap counts even when iOS makes no click of it, and never co
   await expect(dlg(page).getByLabel('Amount').first()).toBeFocused();
   await dlg(page).getByRole('button', { name: 'Close' }).tap();
   await expect(dlg(page)).toBeHidden();
+});
+test('Back needs no extra press after the page was loaded again with a form open', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Bank', '42');
+  const back = async (to: RegExp) => {
+      await page.evaluate(() => history.back());
+      await expect(page).toHaveURL(to);
+      await page.waitForTimeout(400); // whatever would still move
+      await expect(page).toHaveURL(to);
+      expect(await page.evaluate(() => history.state?.dialog)).toBeUndefined();
+    },
+    form = async () => {
+      await open(page, 'people');
+      await page.locator('main').getByRole('button', { name: 'Add person' }).click();
+      await dlg(page).getByLabel('Name').fill('Asha'); // now it has its spare steps too
+      expect(await page.evaluate(() => history.state.n)).toBe(3);
+    };
+  await form();
+  await page.reload();
+  await expect(page.locator('main').getByRole('button', { name: 'Add person' })).toBeVisible();
+  await expect(dlg(page)).toHaveCount(0);
+  await page.waitForFunction(() => !history.state?.dialog);
+  await expect(page).toHaveURL(/#\/people$/);
+  // Forms work as before, and Back goes to the page before.
+  await page.locator('main').getByRole('button', { name: 'Add person' }).click();
+  await page.evaluate(() => history.back());
+  await expect(dlg(page)).toBeHidden();
+  await expect(page).toHaveURL(/#\/people$/);
+  await back(/#\/accounts$/);
+
+  // Another page was opened while the form was there. Its steps lie in between.
+  await form();
+  await open(page, 'budgets');
+  await expect(dlg(page)).toBeHidden();
+  await back(/#\/people$/);
+  if (await page.evaluate(() => 'navigation' in window)) {
+    // Forward gets there again, one step at a time.
+    for (let i = 0; i < 4; i++) {
+      await page.evaluate(() => history.forward());
+      await page.waitForTimeout(150);
+    }
+    await expect(page).toHaveURL(/#\/budgets$/);
+    await back(/#\/people$/);
+  }
+  await back(/#\/accounts$/);
 });
 test('Back closes the open form, and never needs an extra press', async ({ page }) => {
   await start(page);

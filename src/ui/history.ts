@@ -24,16 +24,24 @@ let entries: Entry[] = [],
   next: (() => void) | null = null;
 
 const push = (e: Entry) => history.pushState({ dialog: e.id, n: ++e.depth }, '');
+/** Whether the last move was forward. Browsers without this always say no. */
+let forward = false;
+type Moves = EventTarget & { currentEntry: { index: number } | null };
+const moves = (globalThis as { navigation?: Moves }).navigation;
+moves?.addEventListener('currententrychange', e => {
+  forward = ((e as Event & { from?: { index: number } }).from?.index ?? 0) < (moves.currentEntry?.index ?? 0);
+});
 addEventListener('popstate', () => {
   if (own) {
     own = false;
+    if (skip()) return;
     const f = next;
     next = null;
     f?.();
     return;
   }
   const top = entries.at(-1);
-  if (!top) return;
+  if (!top) return void (forward || skip());
   if (history.state?.dialog === top.id) {
     const back = history.state.n < top.depth;
     top.depth = history.state.n;
@@ -47,6 +55,30 @@ addEventListener('popstate', () => {
   top.closed = true;
   setTimeout(settle);
 });
+/**
+ * Goes past the history entries of a dialog that is not there any more. They stay behind when the page is loaded
+ * again with a dialog open, or when someone moves to another page with one open.
+ * @returns whether there were any. Then a popstate event follows
+ */
+function skip(): boolean {
+  const s = history.state;
+  if (own || leaving || entries.length || !s?.dialog) return false;
+  own = true;
+  history.go(-(s.n || 1));
+  // A browser that has thrown away the oldest entries has nowhere to go, and says nothing. Buttons must not wait for it.
+  setTimeout(() => {
+    if (!own || history.state?.dialog !== s.dialog) return;
+    history.replaceState(null, '');
+    dispatchEvent(new PopStateEvent('popstate'));
+  }, 1000);
+  return true;
+}
+/** Before the app is shown: takes away what the dialogs of the page before it left in the history. */
+export const tidyHistory = () =>
+  new Promise<void>(done => {
+    if (!skip()) return done();
+    next = done;
+  });
 function settle() {
   if (own || leaving) return;
   let n = 0;

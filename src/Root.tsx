@@ -13,6 +13,7 @@ import { exclusive } from './data/store';
 import { start } from './data/vault';
 import { stamp } from './lib/dates';
 import { download, IOS, Splash } from './ui/common';
+import { tidyHistory } from './ui/history';
 import { LockScreen } from './ui/Lock';
 import { everyPress, everyTap } from './ui/taps';
 
@@ -26,6 +27,7 @@ export function Root({ back }: { back: string }) {
   const enter = async () => {
     await openData();
     await moveOldLink();
+    await tidyHistory();
     setState({ at: 'open', signIn: back ? await finishSignIn(back) : null });
   };
   useEffect(() => {
