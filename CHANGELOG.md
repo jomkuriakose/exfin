@@ -6,6 +6,9 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 
 ## Not released yet
 
+**New**
+- Someone invited by the administrator of the server can start at once, without asking for an account and waiting for approval. If they were waiting already, the invitation approves them. People invited by anyone else still have to be approved. The page of the person you invited says which it is.
+
 **Changed** (built, but switched off on the published site until R2 file storage is turned on; receipts stay encrypted in the database until then)
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 

@@ -448,9 +448,9 @@ This cannot erase the lost device. What is on it is protected only by app lock a
 
 ### Sharing bills with friends
 
-1. You both need to be signed in. Open **Shared > the person > Invite**, type the email they use with Google, and send them the link yourself, for example by WhatsApp. ExFin sends no email.
+1. You both need to be signed in. Open **People > the person > Invite**, type the email they use with Google, and send them the link yourself, for example by WhatsApp. ExFin sends no email.
 2. They open the link and sign in with that address. The link works once, for that address only, for 7 days.
-3. From then on you both have the bills you are both in, and everything in groups you share, earlier ones too. Either of you can edit or delete them. On an iPhone with ExFin installed, paste the link under **Shared > Enter an invitation**.
+3. From then on you both have the bills you are both in, and everything in groups you share, earlier ones too. Either of you can edit or delete them. On an iPhone with ExFin installed, paste the link under **People > Enter an invitation**.
 
 | Friends see | Only you see |
 |---|---|
@@ -552,6 +552,8 @@ Request counts are kept in memory for a minute and never stored (`server/limit.t
 1. The server notes the request, with the Google address encrypted by a key made from `AUTH_SECRET`. It wakes the devices of those in `ADMIN_EMAILS` that have notifications on. ExFin also shows them a line at the top of each page.
 2. Until the answer, the person can only hear it or take the request back. They see a page that says so, and go on offline (`pages/access.tsx`, `sync/access.ts`).
 3. The answer deletes the address and wakes the person's devices. Approved: they turn the account on, and everything on the device goes online. Rejected: they stay offline, until the administrator approves them after all.
+
+**Invited by the administrator.** Whoever is invited by someone in `ADMIN_EMAILS` is let in at once, without asking: the invitation is the approval. It counts for the address it was made for, once Google has confirmed it, while the invitation is open (7 days, not used or cancelled). It also lets in someone who is waiting already or was rejected before. Invitations from anyone else change nothing: a new person still has to be approved. **Let new people create accounts** has to be on for both.
 
 Push messages are empty, so the device asks `POST /push/why` what one was about. Whoever had an account before this was built stays in. Nobody has to ask where `ADMIN_EMAILS` is not set, because nobody could answer.
 

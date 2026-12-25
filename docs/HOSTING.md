@@ -267,7 +267,7 @@ Everything works except login, sync and sharing. Nobody needs an account.
 2. On **Account**, press **Sign in with Google** with the address from `ADMIN_EMAILS`, then **Save words and turn on**. Write down the 12 recovery words. Nobody can replace them, not even you as the administrator.
 3. Still on **Account**, check that **Manage the server** is there. If not, the address in `ADMIN_EMAILS` is a different one: correct it and publish again.
 4. Press **Turn on notifications** on each device where you want to hear that someone asks for an account.
-5. Sign in with a second Google account in a private window. It should say **Waiting for approval**. Approve it under **Manage the server**.
+5. Sign in with a second Google account in a private window. It should say **Waiting for approval**. Approve it under **Manage the server**. People you invite yourself, on **People**, don't have to wait for this.
 6. Install ExFin on your phone. Android: the browser's menu, then **Install app**. iPhone: Share in Safari, then **Add to Home Screen**.
 
 Under **Manage the server** you can also stop new accounts, pause or remove one, and close the server for maintenance. At most 100 people can have an account; the setting `MAX_USERS` changes that.

@@ -69,6 +69,8 @@ export interface Link {
   secret?: string;
   email?: string;
   until?: number;
+  /** Of an open invitation: whether a friend without an account has to be approved first. Absent where nobody has to. */
+  asksFirst?: boolean;
   /** The friend's public key, newest first. */
   pubs?: string[];
   /** An invitation I am accepting, until the server has confirmed it. */

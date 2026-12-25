@@ -33,6 +33,35 @@ export async function askers(db: Database, env: Secrets): Promise<Asker[]> {
     results.map(async a => ({ ...a, who: a.who && (await unlock(env, a.who, 'access/key').catch(() => null)) })),
   );
 }
+/**
+ * Whether someone who runs the server has invited this address, so there is nothing left to decide. Only while the
+ * invitation is open, and only while whoever made it still runs the server.
+ * @param email the scrambled address that Google confirmed
+ * @param admins their scrambled addresses
+ */
+export const invitedIn = async (db: Database, email: string, admins: string[]) =>
+  !!(await db
+    .prepare(
+      `SELECT 1 AS ok FROM invites WHERE email = ?1 AND until > ?2 AND user IN
+         (SELECT user FROM sessions WHERE joined = 1 AND email IN (SELECT value FROM json_each(?3)))`,
+    )
+    .bind(email, Date.now(), JSON.stringify(admins))
+    .first());
+/**
+ * Someone who runs the server has invited a person: if that person is waiting already, or was not let in before, they
+ * are in now, and hear it.
+ * @param me the account that made the invitation
+ */
+export async function letInvitedIn(db: Database, env: Secrets, here: URL, me: string) {
+  const { results } = await db
+    .prepare(
+      `SELECT DISTINCT u.id FROM invites i JOIN sessions s ON s.email = i.email JOIN users u ON u.id = s.user
+       WHERE i.user = ?1 AND i.until > ?2 AND u.access <> ${IN}`,
+    )
+    .bind(me, Date.now())
+    .all<{ id: string }>();
+  for (const { id } of results) await decide(db, env, here, { id, yes: true }, me);
+}
 /** Tells the devices of whoever runs the server that someone asks. `admins` are their scrambled addresses. */
 export const tellAdmins = (db: Database, env: Secrets, here: URL, admins: string[]) =>
   notify(

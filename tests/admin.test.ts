@@ -289,6 +289,66 @@ it('someone who is not let in stays out until the admin changes their mind, and 
   const cat = (await makeDevice(server)).as('cat@example.com');
   expect((await cat.signIn()).access).toBeUndefined();
 });
+it('someone the admin invited is in at once, and someone another person invited has to ask', async () => {
+  const boss = await person('boss@example.com'),
+    ann = await person('ann@example.com');
+  const invite = async (from: Device, email: string) => {
+    const id = crypto.randomUUID();
+    return { id, ...(await ask(from, 'POST', '/invites', { id, box: 'AAAA', email })) };
+  };
+  const arrives = async (email: string) => (await (await makeDevice(server)).as(email).signIn()).access;
+  // Where nobody has to ask, there is nothing to say about it.
+  expect((await invite(ann, 'zoe@example.com')).asksFirst).toBeUndefined();
+  closeDoor();
+
+  // Before they sign in. Gmail's dots don't matter, as with any invitation.
+  expect((await invite(boss, 'New.One@gmail.com')).asksFirst).toBe(false);
+  expect(await arrives('newone@gmail.com')).toBeUndefined();
+  expect((await invite(ann, 'bob@example.com')).asksFirst).toBe(true);
+  expect(await arrives('bob@example.com')).toBe('waiting');
+  expect(await arrives('stranger@example.com')).toBe('waiting');
+  expect((await ask(boss, 'GET', '/admin')).asking).toHaveLength(2);
+
+  // Someone who waits already, or was rejected, hears it. Nobody else is let in with them.
+  const cat = (await makeDevice(server)).as('cat@example.com');
+  await cat.signIn();
+  const dan = (await makeDevice(server)).as('dan@example.com'),
+    { user } = await dan.signIn();
+  await ask(boss, 'POST', '/admin/access', { id: user, yes: false });
+  await ask(cat, 'PUT', '/push', { to: 'https://fcm.googleapis.com/cat' });
+  await invite(ann, 'cat@example.com');
+  expect((await ask(cat, 'GET', '/me')).access).toBe('waiting');
+  await invite(boss, 'cat@example.com');
+  expect((await ask(cat, 'GET', '/me')).access).toBeUndefined();
+  expect((await ask(cat, 'POST', '/push/why')).why).toBe('yes');
+  expect((await ask(dan, 'GET', '/me')).access).toBe('refused');
+  await invite(boss, 'dan@example.com');
+  expect((await ask(dan, 'GET', '/me')).access).toBeUndefined();
+  expect((await ask(boss, 'GET', '/admin')).asking).toHaveLength(2);
+
+  // Not with an address that Google did not confirm, nor once it is cancelled or over a week old.
+  await invite(boss, 'eve@example.com');
+  const liar = new Browser(server);
+  server.google = { sub: 'liar', email: 'eve@example.com', claims: { email_verified: false } };
+  await liar.signIn();
+  expect((await (await liar.fetch('/api/me')).json()).access).toBe('waiting');
+  const off = await invite(boss, 'fay@example.com');
+  await ask(boss, 'DELETE', `/invites?id=${off.id}`);
+  expect(await arrives('fay@example.com')).toBe('waiting');
+  const old = await invite(boss, 'gus@example.com');
+  server.sql.prepare('UPDATE invites SET until = 1 WHERE id = ?').run(old.id);
+  expect(await arrives('gus@example.com')).toBe('waiting');
+  // Nor from someone who does not run the server any more, and never when no new accounts are allowed.
+  await invite(boss, 'hal@example.com');
+  server.env.ADMIN_EMAILS = 'other@example.com';
+  expect(await arrives('hal@example.com')).toBe('waiting');
+  server.env.ADMIN_EMAILS = 'boss@example.com';
+  await invite(boss, 'ida@example.com');
+  await ask(boss, 'PUT', '/admin', { closed: null, full: true, open: false });
+  const ida = new Browser(server);
+  server.google = { sub: 'ida', email: 'ida@example.com', claims: {} };
+  expect(await ida.signIn()).toContain('problem=full');
+});
 it('limits: by the minute, each address and account by itself, and nothing is stored', async () => {
   const now = 1e12;
   for (let i = 0; i < LIMITS.login; i++) limit('login', 'a', now);

@@ -62,6 +62,13 @@ export function Connection({ p }: { p: Person }) {
             Invitation for {open.email}, open until {day(open.until!)}. Send them the link yourself; ExFin does not send
             email.
           </p>
+          {open.asksFirst !== undefined && (
+            <p>
+              {open.asksFirst
+                ? 'If they are new to ExFin, the administrator of this server has to approve their account first.'
+                : 'You run this server, so they can start at once. You don’t have to approve them.'}
+            </p>
+          )}
           <div className="row wrap">
             <button className="primary" onClick={() => void sendLink(open, p)}>
               Send the link

@@ -157,6 +157,7 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
         title: 'Friends who use ExFin too',
         points: [
           'Both of you sign in on **Account**. Then open the friend on **People**, invite them by email address, and send them the link.',
+          'Is your friend new to ExFin? If you run the server, they can start at once. Otherwise its administrator may have to approve them first.',
           'Did a friend send you a link? It opens by itself. In an installed iPhone app, press **Enter an invitation** on **People** and paste it.',
           'You both see and can change the bills you share. Nothing else is shared.',
           'Earlier versions of a bill are kept, and a deleted one can be brought back for 30 days.',

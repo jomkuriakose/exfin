@@ -395,9 +395,13 @@ export async function invite(person: ID, email: string, myName: string): Promise
     id = await inviteId(secret),
     key = newKey();
   const box = await lockBox(secret, `${id}/invite`, { key, name: myName, user, pub: await myPub() });
-  const { until } = await api<{ until: number }>('POST', '/invites', { id, box, email: email.trim() });
+  const { until, asksFirst } = await api<{ until: number; asksFirst?: boolean }>('POST', '/invites', {
+    id,
+    box,
+    email: email.trim(),
+  });
   await change(w => {
-    w.put('links', { id, person, key, secret, email: email.trim(), until });
+    w.put('links', { id, person, key, secret, email: email.trim(), until, asksFirst });
     expectBills(w, 15);
     w.update('settings', 'main', { name: myName });
   });

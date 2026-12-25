@@ -119,7 +119,7 @@ export function AccountPage() {
           </div>
           <small>
             {me.asksFirst &&
-              'New here? The administrator of this server has to approve you first, and sees your Google address to decide. '}
+              'New here? Unless the administrator of this server invited you, they have to approve you first, and see your Google address to decide. '}
             You can also go on using ExFin without an account.
           </small>
         </Card>

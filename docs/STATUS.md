@@ -11,7 +11,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | **Published at** | https://exfin.pages.dev, for phones and computers, also without internet |
 | **Features** | All 27 parts of the list of 22 December are built |
 | **Waiting for one step** | Receipts in file storage |
-| **Tests** | 268 unit tests and 531 browser tests, run on this computer and by GitHub after every push |
+| **Tests** | 269 unit tests and 531 browser tests, run on this computer and by GitHub after every push |
 | **Not tried yet** | Real phones, and a few things that need real accounts. See [Not tried for real](#not-tried-for-real) |
 | **Costs** | Nothing: Cloudflare's free plan, and Google sign-in |
 
@@ -93,6 +93,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | Button back to the top, Find with Ctrl and K, Help, About, "Your data" | Live |
 | Admin page: accounts, use, closing the server, limits on requests | Live |
 | Admin page: removing a paused account | Live |
+| People the administrator invites start at once, without being approved. Those invited by others still ask | Built, not published yet |
 | Asking for an account: approve or reject new people, with notifications to both | Live, partly tried: with stand-ins for Google and the notification services |
 | Buy Me a Coffee button at the top of each page | Live |
 | Reading what a new version brings before updating | Live |

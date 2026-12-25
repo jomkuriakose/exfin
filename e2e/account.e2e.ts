@@ -627,7 +627,7 @@ test('asking for an account: wait or go on offline, then approved or rejected @a
     await start(page, 'GBP', SITE);
     await addAccount(page, 'Bank', '100');
     await open(page, 'account');
-    await expect(page.getByText(/has to approve you first/)).toBeVisible();
+    await expect(page.getByText(/Unless the administrator of this server invited you/)).toBeVisible();
     await google(page, email);
     await expect(page.getByRole('heading', { name: 'Waiting for approval' })).toBeVisible();
     await expect(page.getByText(`Signed in as ${email}.`)).toBeVisible();
@@ -681,6 +681,50 @@ test('asking for an account: wait or go on offline, then approved or rejected @a
     await open(other, 'notices');
     await expect(other.getByText('Your request for an ExFin account was not approved.')).toBeVisible();
     await other.context().close();
+
+    // Someone the administrator invited does not have to ask: they sign in, and accept.
+    const invited = someone(),
+      friend = await another(browser);
+    await boss.addInitScript(() => {
+      Object.defineProperty(navigator, 'share', {
+        value: async (x: { text: string }) => void (document.title = x.text),
+      });
+    });
+    await boss.reload();
+    await expect(boss.getByText(/Not those you invite yourself/)).toBeVisible();
+    await boss.getByRole('link', { name: 'People', exact: true }).last().click();
+    await boss.locator('main').getByRole('button', { name: 'Add person' }).click();
+    await dlg(boss).getByLabel('Name').fill('Friend');
+    await dlg(boss).getByRole('button', { name: 'Add person' }).click();
+    await expect(dlg(boss)).toBeHidden();
+    await boss
+      .locator('main')
+      .getByRole('button', { name: /^Friend/ })
+      .click();
+    await boss.getByRole('button', { name: 'Invite Friend' }).click();
+    await dlg(boss).getByLabel('Their email').fill(invited);
+    await dlg(boss).getByLabel('Your name').fill('Boss');
+    await dlg(boss).getByRole('button', { name: 'Make invitation' }).click();
+    await expect(boss.getByText(/so they can start at once/)).toBeVisible();
+    await shot(boss, 'invited');
+    await boss.getByRole('button', { name: 'Send the link' }).click();
+    await expect(boss).toHaveTitle(/#\/join\//);
+    await friend.goto(/http\S+/.exec(await boss.title())![0]);
+    await expect(friend.getByText(/A friend invited you to share bills/)).toBeVisible();
+    await friend.getByRole('button', { name: 'Start', exact: true }).click();
+    await friend.getByRole('button', { name: 'Go to sign-in' }).click();
+    await google(friend, invited);
+    await expect(friend.getByText(`Signed in as ${invited}. This account is new.`)).toBeVisible();
+    await expect(friend.getByText('Waiting for approval')).toHaveCount(0);
+    await friend.getByRole('button', { name: 'Save words and turn on' }).click();
+    await takeWords(friend);
+    await noDrive(friend);
+    await open(friend, 'join');
+    await expect(friend.getByRole('heading', { name: 'Boss wants to share bills with you' })).toBeVisible();
+    await friend.getByLabel('Your name').fill('Friend');
+    await friend.getByRole('button', { name: 'Accept' }).click();
+    await expect(friend.getByText(/You now share bills with Boss/)).toBeVisible();
+    await friend.context().close();
   } finally {
     await open(boss, 'admin');
     await first.click();

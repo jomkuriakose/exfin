@@ -191,6 +191,12 @@ export function AdminPage() {
           />{' '}
           New people have to be approved by me first
         </label>
+        {!d.open && (
+          <small>
+            Not those you invite yourself: invite someone on <a href="#/people">People</a>, and they can start at once
+            with that address. People whom others invite still have to be approved.
+          </small>
+        )}
       </Card>
       <Card title="Use">
         <ul className="rows">

@@ -4,7 +4,18 @@
  * @module
  */
 import { coded, newKeys, PAGE, Refused, whole, type Database, type FileStore, type Statement } from './common';
-import { accessName, askers, decide, hideAddress, IN, tellAdmins, waiting, WAITING } from './access';
+import {
+  accessName,
+  askers,
+  decide,
+  hideAddress,
+  IN,
+  invitedIn,
+  letInvitedIn,
+  tellAdmins,
+  waiting,
+  WAITING,
+} from './access';
 import { admin, serverState } from './admin';
 import { limit } from './limit';
 import { push, tell, wake } from './push';
@@ -368,6 +379,12 @@ export async function handle(req: Request, env: Env, later?: (work: Promise<unkn
       a => emailHash(env, a),
       space => changed.push(space),
     );
+    if (shared && at === 'POST /invites' && (await asksFirst(env, db))) {
+      // Whoever runs the server has decided by inviting someone. A friend of anyone else has to ask first.
+      const free = await runsServer(env, me);
+      if (free) await letInvitedIn(db, env, url, me.user);
+      return json({ ...shared, asksFirst: !free });
+    }
     if (shared) {
       const work = Promise.all(changed.map(s => tell(db, env, url, s, me.user))).catch(() => {});
       if (later) later(work);
@@ -458,12 +475,13 @@ async function finishSignIn(req: Request, url: URL, env: Env, db: Database, late
   const hash = await keyedHash(env.AUTH_SECRET!, `google/${who.sub}`),
     now = Date.now();
   const boss = await admins(env),
-    mayUse = (!!confirmed && boss.includes(confirmed)) || !(await asksFirst(env, db));
+    chosen = !!confirmed && (boss.includes(confirmed) || (await invitedIn(db, confirmed, boss))),
+    mayUse = chosen || !(await asksFirst(env, db));
   type User = { id: string; access: number };
   const find = () => db.prepare('SELECT id, access FROM users WHERE google = ?').bind(hash).first<User>();
   let user = await find();
-  // Whoever runs the server is always in. The others are if new people don't have to ask any more.
-  if (user && user.access !== IN && mayUse && (user.access === WAITING || boss.includes(confirmed ?? '')))
+  // Whoever runs the server, or was invited by them, is always in. The others are if nobody has to ask any more.
+  if (user && user.access !== IN && mayUse && (user.access === WAITING || chosen))
     await db.prepare(`UPDATE users SET access = ${IN}, who = NULL WHERE id = ?`).bind(user.id).run();
   if (!user) {
     if ((await serverState(db)).full) return problem('full');
