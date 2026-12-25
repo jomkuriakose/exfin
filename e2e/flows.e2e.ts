@@ -1047,6 +1047,25 @@ test('FIRE: begins with the retirement plan, and both keep the same ages', async
   await open(page, 'retirement/fire');
   await expect(page.getByLabel('Stop working at age', { exact: true })).toHaveValue('61');
 });
+test('FIRE: the open form follows a plan saved in another tab, but keeps what was typed', async ({ page, context }) => {
+  await start(page);
+  await restore(page, sample());
+  await open(page, 'retirement/fire');
+  const age = page.getByLabel('Stop working at age', { exact: true }),
+    other = await context.newPage();
+  await other.goto('/#/retirement');
+  const plan = async (v: string) => {
+    await other.getByLabel('Retire at age', { exact: true }).fill(v);
+    await other.getByRole('button', { name: 'Save plan' }).click();
+    await expect(other.getByRole('button', { name: 'Saved' })).toBeDisabled();
+  };
+  await plan('57');
+  await expect(age).toHaveValue('57');
+  await age.fill('63');
+  await plan('59');
+  await page.waitForTimeout(500);
+  await expect(age).toHaveValue('63');
+});
 test('repeating costs: any interval, per month, year or another cycle', async ({ page }) => {
   await start(page);
   await addAccount(page, 'Bank', '1000');

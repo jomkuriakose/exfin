@@ -31,12 +31,12 @@ export function Fire({ tabs }: { tabs: ReactNode }) {
     cur = d.settings.baseCurrency,
     year = new Date().getFullYear(),
     have = savingsOf(d),
-    [p, set] = useState<Partial<FireInput>>(() => fireInput(d.settings, usualMonth(d))),
-    [saved, setSaved] = useState(!!d.settings.fire);
-  const upd = (o: Partial<FireInput>) => {
-      set({ ...p, ...o });
-      setSaved(false);
-    },
+    kept = useMemo(() => fireInput(d.settings, usualMonth(d)), [d]),
+    // Until something is typed, the form follows what is saved, also when that changes a moment after it opened.
+    [typed, setTyped] = useState<Partial<FireInput>>(),
+    p = typed ?? kept,
+    saved = !typed && !!d.settings.fire;
+  const upd = (o: Partial<FireInput>) => setTyped({ ...p, ...o }),
     returns = (a: Asset, v: number) => upd({ returns: { ...p.returns!, [a]: v } }),
     ev = p.events ?? [];
   // Typing stays quick: the result follows a moment later.
@@ -203,7 +203,7 @@ export function Fire({ tabs }: { tabs: ReactNode }) {
             try {
               const plan = d.settings.plan;
               await update('settings', 'main', { fire: i, ...(plan && { plan: sharedWith(plan, i) }) });
-              setSaved(true);
+              setTyped(t => (t === typed ? undefined : t)); // unless typing went on meanwhile
               toast('Plan saved.');
             } catch (x) {
               fail(x);

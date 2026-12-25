@@ -13,6 +13,7 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 
 **Fixed**
 - On Android, a square flashed around everything you tapped. It is gone. What you press now lights up softly in exactly its own shape, and fades.
+- After saving a plan on Retirement and going to FIRE at once, FIRE could still show the old ages, and saving there brought them back. The same the other way round.
 - On a phone, the keyboard no longer jumps up when you add a transaction, a person, an account or anything else. You see the whole form first, and the keyboard opens when you tap a box. A search and a passphrase still open it at once.
 
 **Changed**

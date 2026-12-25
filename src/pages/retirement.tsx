@@ -29,15 +29,24 @@ export function Retirement() {
     );
   return part === 'fire' ? <Fire tabs={tabs} /> : <PlanPart tabs={tabs} />;
 }
+/** A plan to begin with. */
+const FIRST: Partial<Plan> = {
+  retireAge: 65,
+  lifeExpectancy: 95,
+  returnPct: 6,
+  inflationPct: 3,
+  taxPct: 20,
+  events: [],
+};
 function PlanPart({ tabs }: { tabs: ReactNode }) {
   const d = useData(),
     cur = d.settings.baseCurrency,
     year = new Date().getFullYear();
   const savings = savingsOf(d);
-  const [p, set] = useState<Partial<Plan>>(
-      d.settings.plan ?? { retireAge: 65, lifeExpectancy: 95, returnPct: 6, inflationPct: 3, taxPct: 20, events: [] },
-    ),
-    [saved, setSaved] = useState(!!d.settings.plan);
+  // Until something is typed, the form follows what is saved, also when that changes a moment after it opened.
+  const [typed, setTyped] = useState<Partial<Plan>>(),
+    p = typed ?? d.settings.plan ?? FIRST,
+    saved = !typed && !!d.settings.plan;
   const age = year - (p.birthYear ?? 0),
     ready =
       !!p.birthYear &&
@@ -49,10 +58,7 @@ function PlanPart({ tabs }: { tabs: ReactNode }) {
       p.lifeExpectancy! <= 120;
   const full = ready ? ({ ...p, retireExpense: p.retireExpense ?? p.expense } as Plan) : null,
     r = full && project(full, p.startSavings ?? savings);
-  const upd = (o: Partial<Plan>) => {
-      set({ ...p, ...o });
-      setSaved(false);
-    },
+  const upd = (o: Partial<Plan>) => setTyped({ ...p, ...o }),
     ev = p.events ?? [],
     retIdx = r?.points.findIndex(x => x.age === p.retireAge) ?? -1;
   return (
@@ -86,7 +92,7 @@ function PlanPart({ tabs }: { tabs: ReactNode }) {
             if (!full) return;
             try {
               await update('settings', 'main', { plan: full });
-              setSaved(true);
+              setTyped(t => (t === typed ? undefined : t)); // unless typing went on meanwhile
               toast('Plan saved.');
             } catch (x) {
               fail(x);
