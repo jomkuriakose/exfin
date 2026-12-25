@@ -93,8 +93,8 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | Button back to the top, Find with Ctrl and K, Help, About, "Your data" | Live |
 | Admin page: accounts, use, closing the server, limits on requests | Live |
 | Admin page: removing a paused account | Live |
-| People the administrator invites start at once, without being approved. Those invited by others still ask | Built, not published yet |
-| A tap lights up the button in its own shape. Add transaction opens without the keyboard and without an account chosen | Built, not published yet |
+| People the administrator invites start at once, without being approved. Those invited by others still ask | Live |
+| A tap lights up the button in its own shape. Add transaction opens without the keyboard and without an account chosen | Live |
 | Asking for an account: approve or reject new people, with notifications to both | Live, partly tried: with stand-ins for Google and the notification services |
 | Buy Me a Coffee button at the top of each page | Live |
 | Reading what a new version brings before updating | Live |

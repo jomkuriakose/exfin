@@ -6,6 +6,11 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 
 ## Not released yet
 
+**Changed** (built, but switched off on the published site until R2 file storage is turned on; receipts stay encrypted in the database until then)
+- Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
+
+## 25 December 2026: taps you can see, a calmer form, quicker invitations
+
 **Fixed**
 - On Android, a square flashed around everything you tapped. It is gone. What you press now lights up softly in exactly its own shape, and fades.
 - On a phone, the keyboard no longer jumps up when you add a transaction, a person, an account or anything else. You see the whole form first, and the keyboard opens when you tap a box. A search and a passphrase still open it at once.
@@ -15,9 +20,6 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 
 **New**
 - Someone invited by the administrator of the server can start at once, without asking for an account and waiting for approval. If they were waiting already, the invitation approves them. People invited by anyone else still have to be approved. The page of the person you invited says which it is.
-
-**Changed** (built, but switched off on the published site until R2 file storage is turned on; receipts stay encrypted in the database until then)
-- Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
 ## 25 December 2026: Back and the lock screen, with a form open
 
