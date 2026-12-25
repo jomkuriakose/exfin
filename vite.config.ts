@@ -154,5 +154,6 @@ export default defineConfig({
     strictPort: true,
     headers: { 'Content-Security-Policy': policy, 'Cross-Origin-Opener-Policy': 'same-origin' },
   },
-  test: { environment: 'node', setupFiles: ['fake-indexeddb/auto'] },
+  // Much of what is tested encrypts on purpose slowly, and a busy computer takes several times as long.
+  test: { environment: 'node', setupFiles: ['fake-indexeddb/auto'], testTimeout: 120_000, hookTimeout: 120_000 },
 });
