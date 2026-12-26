@@ -56,6 +56,23 @@ function Mini({ design, colours }: { design: Design; colours?: ColourSet }) {
 
 /** Where Chrome lists the apps it has installed. A page can't open or link to it. */
 const APPS = 'chrome://webapks';
+/** Where Chrome's experiment is that shows an installed app behind the strip. */
+const SEE_THROUGH = 'chrome://flags/#web-app-short-edges-cutout-mode';
+/** Copies an address of Chrome's own pages, because a page can't open them. */
+const CopyAddress = ({ of }: { of: string }) => (
+  <div className="row wrap">
+    <button
+      onClick={() =>
+        navigator.clipboard.writeText(of).then(
+          () => toast('Copied. Paste it into Chrome’s address bar.'),
+          () => toast('Could not copy. Type the address instead.', { bad: true }),
+        )
+      }
+    >
+      Copy the address
+    </button>
+  </div>
+);
 const STRIP_SAYS: Record<StripState, [title: string, text: ReactNode]> = {
   clear: ['See-through', 'What you see behind the swipe handle is ExFin itself. There is nothing to wait for.'],
   fits: ['Up to date', 'The strip behind the swipe handle has the colour of the look you chose.'],
@@ -73,7 +90,46 @@ const STRIP_SAYS: Record<StripState, [title: string, text: ReactNode]> = {
   ],
   unknown: ['Not known now', 'ExFin needs a connection to ask about the strip behind the swipe handle.'],
 };
-/** Tells how far the strip below the installed app on Android is, and how to have it sooner. */
+/** How to have the page behind the strip, for those who want it. Where it is so already: how to undo it. */
+const SeeThrough = ({ state }: { state: StripState }) =>
+  state === 'clear' ? (
+    <details className="chrome-steps">
+      <summary>Have a colour there again</summary>
+      <p>
+        If you turned on Chrome’s experiment for this, go to <code>{SEE_THROUGH}</code> in Chrome and choose{' '}
+        <b>Default</b>. Restart Chrome twice, then open ExFin.
+      </p>
+      <CopyAddress of={SEE_THROUGH} />
+    </details>
+  ) : (
+    <details className="chrome-steps">
+      <summary>Make the strip see-through</summary>
+      <p>
+        ExFin then goes on behind the swipe handle. So far this is an experiment in Chrome. It counts for all apps you
+        installed with Chrome, and Chrome can change or drop it at any time.
+      </p>
+      {state === 'fixed' && (
+        <p>
+          It works only if you add ExFin with Chrome, not with this browser. Chrome starts without your data, so sign in
+          there or bring a backup.
+        </p>
+      )}
+      <ol>
+        <li>
+          In Chrome, open a new tab and go to <code>{SEE_THROUGH}</code>.
+          <CopyAddress of={SEE_THROUGH} />
+        </li>
+        <li>
+          Choose <b>Enabled (Standalone also enabled)</b>. If you can’t find it there, update Chrome first.
+        </li>
+        <li>Restart Chrome twice: close it completely and open it again, two times. Then open ExFin.</li>
+      </ol>
+      <p>
+        To undo it, choose <b>Default</b> there and restart Chrome twice.
+      </p>
+    </details>
+  );
+/** Tells how far the strip below the installed app on Android is, how to have it sooner, and how to do without it. */
 function StripCard() {
   const [state, setState] = useState<StripState | null>(null),
     box = useRef<HTMLDivElement>(null);
@@ -123,20 +179,10 @@ function StripCard() {
             <li>Close ExFin completely: swipe it away from the list of open apps. Then open it again.</li>
             <li>Wait a few seconds, and close it completely once more.</li>
           </ol>
-          <div className="row wrap">
-            <button
-              onClick={() =>
-                navigator.clipboard.writeText(APPS).then(
-                  () => toast('Copied. Paste it into Chrome’s address bar.'),
-                  () => toast('Could not copy. Type the address instead.', { bad: true }),
-                )
-              }
-            >
-              Copy the address
-            </button>
-          </div>
+          <CopyAddress of={APPS} />
         </>
       )}
+      {state !== 'unknown' && <SeeThrough state={state} />}
     </Card>
   );
 }

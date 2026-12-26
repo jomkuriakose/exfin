@@ -48,6 +48,7 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
           'Also in Settings, **Design and colours** opens the Appearance page: light or dark, 16 designs, and the colours. The logo takes the same colours.',
           'On Android, the strip below the installed app takes the colour of your design too, within a day or two. To have it at once: open chrome://webapks in Chrome, press Update below ExFin, open ExFin, then close it completely and wait a few minutes.',
           'With **Same as device**, that strip gets its colour once your phone has stayed light or dark for three days. If your phone changes with the time of day, the strip stays plain white or dark grey.',
+          'The strip can also be see-through, with an experiment in Chrome. In ExFin on your phone, open Appearance and look for **Make the strip see-through** below **Strip at the bottom**.',
           '**All 348 combinations** has every combination of a Japanese book of colours from 1933. Search by number, or by names such as blue ocher.',
           'Looking for an option? Type a word such as “currency” in the search box of the menu. On a phone, it is under More.',
           'With a keyboard, press Ctrl and K (on a Mac, Command and K) to find a page, an action or a transaction.',

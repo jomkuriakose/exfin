@@ -490,6 +490,10 @@ summary {
   cursor: pointer;
   min-height: 32px;
 }
+/* Steps to do in Chrome, on the Appearance page: the button that copies an address is right below it. */
+.chrome-steps .row {
+  margin: 10px 0 12px;
+}
 .hero {
   font-size: 2.1rem;
   font-weight: 650;

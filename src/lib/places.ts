@@ -97,7 +97,7 @@ export const PLACES: Record<string, Place[]> = {
     at('Alerts', 'low balance large expense warn'),
     at('How much ExFin shows', 'basic everything simple advanced'),
     at('GST', 'tax turn on'),
-    at('Appearance', 'theme look'),
+    at('Appearance', 'theme look strip swipe handle transparent see-through'),
     at('Light or dark', 'theme night mode', 'look'),
     at('Colours', 'color theme book', 'look'),
     at('Design', 'style theme', 'look'),

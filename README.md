@@ -63,7 +63,7 @@ File names are inside `src/`.
 
 **The strip below the installed app on Android** (`installFiles` in `vite.config.ts`, `strip` in `lib/designs.ts`)
 - Android colours it from the app's install file, not from the page. The build makes an install file for each design in light and dark, and ExFin points to the one in use. The page then ends in exactly that colour (`--strip`), also below a bar that floats.
-- **It is not see-through by default.** Chrome can show an installed app behind the strip, but in December 2026 that is an experiment which is off. ExFin is ready for it: it then draws no colour of its own there, keeps its buttons above the swipe handle, and stays readable behind the clock. To try it on your own phone:
+- **It is not see-through by default.** Chrome can show an installed app behind the strip, but in December 2026 that is an experiment which is off. ExFin is ready for it: it then draws no colour of its own there, keeps its buttons above the swipe handle, and stays readable behind the clock. **Appearance** has the same steps, below **Make the strip see-through**. To try it on your own phone:
   1. In Chrome, open `chrome://flags/#web-app-short-edges-cutout-mode`. If nothing is found there, your Chrome is too old for it.
   2. Choose **Enabled (Standalone also enabled)**. The plain **Enabled** is only for apps that hide the clock.
   3. Restart Chrome twice, then open ExFin. To undo it, choose **Default** there. It counts for all apps installed with Chrome, and Chrome can change or drop it at any time.

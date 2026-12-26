@@ -9,6 +9,11 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 **Changed** (built, but switched off on the published site until R2 file storage is turned on; receipts stay encrypted in the database until then)
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
+## 26 December 2026: steps for a see-through strip
+
+**New**
+- On Android, in the installed app, **Appearance** has the steps to make the strip at the bottom of the screen see-through, and how to undo it. Look for **Make the strip see-through** below **Strip at the bottom**.
+
 ## 26 December 2026: no halo, Back closes the app, and the strip tells its status
 
 **New**

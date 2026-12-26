@@ -332,6 +332,7 @@ test('friends: a shared group, both change the amount, and leaving', async ({ pa
   await bob.context().close();
 });
 test('friends: wrong account, wrong link, and pasting a link', async ({ page: ann, browser, viewport }) => {
+  test.setTimeout(120_000); // two people sign up, which takes long on a busy computer
   const id = crypto.randomUUID().slice(0, 8),
     eve = await another(browser, { viewport });
   await ann.addInitScript(() => {

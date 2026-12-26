@@ -266,6 +266,21 @@ test('Appearance tells how far the strip is, and how to have it sooner', async (
       }, file);
   await expect(card).toContainText('Plain white or black');
   await expect(card.getByRole('listitem')).toHaveCount(0);
+  // For those who want it: how to have the page behind the strip.
+  const flag = 'chrome://flags/#web-app-short-edges-cutout-mode',
+    more = card.getByText('Make the strip see-through');
+  await more.click();
+  await expect(card).toContainText('Enabled (Standalone also enabled)');
+  await expect(card.getByRole('listitem')).toHaveCount(3);
+  await page.evaluate(() => {
+    (navigator.clipboard as any).writeText = async (t: string) => void ((window as any).copied = t);
+  });
+  await card.getByRole('button', { name: 'Copy the address' }).click();
+  expect(await page.evaluate(() => (window as any).copied)).toBe(flag);
+  expect((await new AxeBuilder({ page }).include('main').analyze()).violations.map(v => v.id)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await more.click();
+  await expect(page.locator('.toast')).toHaveCount(0, { timeout: 15_000 });
   await page.getByLabel('Theme').selectOption('dark');
   await expect(card).toContainText('Waiting for Chrome');
   await expect(page.locator('.toast')).toHaveCount(0); // it can be read just there
@@ -291,9 +306,13 @@ test('Appearance tells how far the strip is, and how to have it sooner', async (
   await page.evaluate(() => ((window as any).chrome_ = false));
   await has('');
   await expect(card).toContainText('This browser keeps the colour');
+  await more.click();
+  await expect(card).toContainText('It works only if you add ExFin with Chrome');
+  await more.click();
   await page.context().setOffline(true);
   await has('');
   await expect(card).toContainText('ExFin needs a connection');
+  await expect(more).toHaveCount(0);
   await page.context().setOffline(false);
 });
 test('without an app on an Android phone, Appearance says nothing about a strip', async ({ page }) => {
@@ -351,6 +370,13 @@ test('a bar that floats has no light line around it, and the page goes on behind
   await c.send('Emulation.setSafeAreaInsetsOverride' as any, { insets: { top: 28, bottom: 24 } });
   await expect.poll(fades).toEqual([0, 28]);
   expect(before.y - (await bar.boundingBox())!.y).toBeCloseTo(24, 0);
+  // Appearance then says so, and how to undo it.
+  const card = page.locator('.card', { has: page.getByRole('heading', { name: 'Strip at the bottom' }) });
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); // as on coming back to ExFin
+  await expect(card).toContainText('What you see behind the swipe handle is ExFin itself.');
+  await expect(card.getByText('Make the strip see-through')).toHaveCount(0);
+  await card.getByText('Have a colour there again').click();
+  await expect(card).toContainText('chrome://flags/#web-app-short-edges-cutout-mode');
 });
 test('Back on Home closes the installed app on Android, wherever someone has been before', async ({ page }) => {
   test.skip(test.info().project.name !== 'android', 'On an iPhone nothing but the person closes an app.');
