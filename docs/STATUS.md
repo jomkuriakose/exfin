@@ -99,7 +99,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | On Android, the strip below the installed app has the exact colour of the bottom of the screen, in every design | Live. Seen on a real phone with the app from Chrome. Brave only makes an icon, which keeps its first colour |
 | **Appearance** tells whether that strip is up to date | Live. “Up to date” was seen on a real phone, with the app from Chrome |
 | Back on Home closes the installed app on Android | Live |
-| The strip is see-through where Chrome allows it, and **Appearance** has the steps for it | Live, partly tried: Chrome has it only as an experiment, and it was tried with a stand-in |
+| The strip is see-through where Chrome allows it, and **Appearance** has the steps for it | Live. Works on a real phone, with the app from Chrome. Chrome has it only as an experiment |
 | Soft movement when pages, forms and messages come and go, a ring for whatever takes time, no flash of light in the dark | Live |
 | On a phone, the keyboard waits on the lock screen too, until the box is tapped | Live |
 | The installed app opens after every update, also when it is opened in the middle of one | Live |
