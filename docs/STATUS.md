@@ -97,7 +97,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | A tap lights up the button in its own shape. Add transaction opens without the keyboard and without an account chosen | Live |
 | Shorter texts, with a small **i** beside some headings that tells more | Live |
 | On Android, the strip below the installed app has the exact colour of the bottom of the screen, in every design | Live. Seen on a real phone with the app from Chrome. Brave only makes an icon, which keeps its first colour |
-| **Appearance** tells whether that strip is up to date | Live, partly tried: Chrome gives the answer “Up to date” only on a real phone |
+| **Appearance** tells whether that strip is up to date | Live. “Up to date” was seen on a real phone, with the app from Chrome |
 | Back on Home closes the installed app on Android | Live |
 | The strip is see-through where Chrome allows it | Live, partly tried: Chrome has it only as an experiment, and it was tried with a stand-in |
 | Soft movement when pages, forms and messages come and go, a ring for whatever takes time, no flash of light in the dark | Live |

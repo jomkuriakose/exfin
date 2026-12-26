@@ -148,7 +148,7 @@ Last full run on the computer: 26 December 2026, on version 1.1.0 with everythin
 
 **Found on 26 December**, while the newest tests were written: someone who tried several designs quickly could end with an earlier one, mostly in Safari's engine. Fixed.
 
-**On the Android emulator that day:** Back on Home and the swipe from the edge close the installed app, and the status of the strip is shown. For this, a stand-in takes the place of an installed app, because only Google can sign a real one. So the answer “Up to date” was tried with a simulated browser only.
+**On the Android emulator that day:** Back on Home and the swipe from the edge close the installed app, and the status of the strip is shown. For this, a stand-in takes the place of an installed app, because only Google can sign a real one. So the tests get the answer “Up to date” from a simulated browser. After publishing, it was seen on a real phone too.
 
 **How the iPhone run is counted:** 129 of the 131 passed in one run, and two when they were run again. For one of these the simulator was still dark from the test before. The other, connecting Google Drive again, needed longer than its 6 seconds on a simulator that had become slow. With more time it passed twice, and the version published before was slower there, not faster.
 
