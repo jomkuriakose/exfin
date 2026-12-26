@@ -172,7 +172,7 @@ for (const colours of ['The design’s own', 'Plum'])
     await start(page);
     await open(page, 'look');
     const plain = await (await request.get('/manifest.webmanifest')).json(),
-      bare = { theme_color: 0, background_color: 0 };
+      bare = { theme_color: 0, background_color: 0, related_applications: 0 };
     expect(await installFile(page)).toBe('./manifest.webmanifest');
     for (const theme of ['light', 'dark'] as const) {
       await page.getByLabel('Theme').selectOption(theme);
@@ -185,6 +185,8 @@ for (const colours of ['The design’s own', 'Plum'])
           .toBe(`./manifest-${design}-${theme}${own ? '' : '-other'}.webmanifest`);
         const m = await (await request.get('/' + (await installFile(page))!)).json();
         expect({ ...m, ...bare }).toEqual({ ...plain, ...bare });
+        // It names itself, so that ExFin can ask whether the installed app has it.
+        expect(m.related_applications).toEqual([{ platform: 'webapp', url: await installFile(page) }]);
         // The lowest row of the screen, as it is seen: every point of it, with whatever lies behind a bar that floats.
         const seen = async () =>
           page.evaluate(
@@ -233,6 +235,185 @@ test('the strip with Same as device: exact once the phone has stayed light or da
   expect(await on('2026-12-24')).toBe('./manifest-exfin-dark.webmanifest');
   await page.emulateMedia({ colorScheme: 'light' });
   await expect.poll(() => installFile(page)).toBe('./manifest.webmanifest');
+});
+const pickDesign = (page: Page, design: string) =>
+  page.locator(`label:has(.mini[data-design="${design}"]) input`).click();
+test('Appearance tells how far the strip is, and how to have it sooner', async ({ page }) => {
+  test.skip(test.info().project.name !== 'android', 'The strip is a thing of Android.');
+  await installed(page);
+  await page.addInitScript(() => {
+    const w = window as any;
+    w.has = 'manifest.webmanifest'; // the install file that the phone's app was made with
+    w.chrome_ = true;
+    Object.defineProperty(navigator, 'userAgentData', {
+      get: () => ({ brands: [{ brand: w.chrome_ ? 'Google Chrome' : 'Brave' }] }),
+    });
+    (navigator as any).getInstalledRelatedApps = async () => {
+      const file = document.querySelector<HTMLLinkElement>('link[rel="manifest"]')!.href,
+        apps = (await (await fetch(file)).json()).related_applications;
+      return apps
+        .map((a: any) => ({ ...a, url: new URL(a.url, file).href }))
+        .filter((a: any) => w.chrome_ && a.url === new URL(w.has, location.href).href);
+    };
+  });
+  await start(page);
+  await open(page, 'look');
+  const card = page.locator('.card', { has: page.getByRole('heading', { name: 'Strip at the bottom' }) }),
+    has = (file: string) =>
+      page.evaluate(f => {
+        (window as any).has = f;
+        document.dispatchEvent(new Event('visibilitychange')); // as on coming back to ExFin
+      }, file);
+  await expect(card).toContainText('Plain white or black');
+  await expect(card.getByRole('listitem')).toHaveCount(0);
+  await page.getByLabel('Theme').selectOption('dark');
+  await expect(card).toContainText('Waiting for Chrome');
+  await expect(page.locator('.toast')).toHaveCount(0); // it can be read just there
+  // Someone who chooses far down the page is told once, and led there.
+  await pickDesign(page, 'glass');
+  await expect(page.locator('.toast')).toContainText('The strip at the bottom of the screen follows later.');
+  await pickDesign(page, 'garden');
+  await expect(page.locator('html')).toHaveAttribute('data-design', 'garden');
+  await expect(page.locator('.toast')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Why?' }).click();
+  await expect(card).toBeInViewport();
+  await expect(card).toContainText('chrome://webapks');
+  await expect(card.getByRole('listitem')).toHaveCount(3);
+  // An update to one of the looks tried on the way is not the last word.
+  await has('manifest-glass-dark.webmanifest');
+  await page.waitForTimeout(300);
+  await expect(card).toContainText('Waiting for Chrome');
+  await has('manifest-garden-dark.webmanifest');
+  await expect(card).toContainText('Up to date');
+  await expect(card.getByRole('button')).toHaveCount(0);
+  expect((await new AxeBuilder({ page }).include('main').analyze()).violations.map(v => v.id)).toEqual([]);
+  // Brave only puts an icon on the Home screen, and never changes it.
+  await page.evaluate(() => ((window as any).chrome_ = false));
+  await has('');
+  await expect(card).toContainText('This browser keeps the colour');
+  await page.context().setOffline(true);
+  await has('');
+  await expect(card).toContainText('ExFin needs a connection');
+  await page.context().setOffline(false);
+});
+test('without an app on an Android phone, Appearance says nothing about a strip', async ({ page }) => {
+  await start(page);
+  await open(page, 'look');
+  await expect(page.getByLabel('Theme')).toBeVisible();
+  await expect(page.getByText('Strip at the bottom')).toHaveCount(0);
+});
+test('someone who tries looks quickly gets the last one, also when it is the first again', async ({ page }) => {
+  await start(page);
+  await open(page, 'look');
+  const press = (designs: string[]) =>
+      page.evaluate(async list => {
+        for (const d of list) {
+          document.querySelector<HTMLInputElement>(`label:has(.mini[data-design="${d}"]) input`)!.click();
+          await new Promise(done => setTimeout(done, 15));
+        }
+      }, designs),
+    shown = async (design: string) => {
+      await page.waitForTimeout(700); // until every change is through
+      await expect(page.locator('html')).toHaveAttribute('data-design', design);
+      await expect(page.locator(`label:has(.mini[data-design="${design}"]) input`)).toBeChecked();
+      expect(await page.evaluate(() => JSON.parse(localStorage.getItem('look')!).design)).toBe(design);
+    };
+  await press(['glass', 'neo', 'bento', 'raw', 'garden']);
+  await shown('garden');
+  await press(['glass', 'garden']);
+  await shown('garden');
+  await press(['swiss', 'apple', 'garden', 'flat', 'garden', 'apple']);
+  await shown('apple');
+});
+test('a bar that floats has no light line around it, and the page goes on behind it where the strip is see-through', async ({
+  page,
+}) => {
+  test.skip(test.info().project.name !== 'android', 'The strip is a thing of Android.');
+  await installed(page);
+  await start(page);
+  await open(page, 'look');
+  const bar = page.locator('.tabs'),
+    fades = () =>
+      page.evaluate(() => [
+        parseFloat(getComputedStyle(document.body, '::after').height),
+        parseFloat(getComputedStyle(document.body, '::before').height),
+      ]);
+  for (const design of ['apple', 'glass', 'bento']) {
+    await pickDesign(page, design);
+    await expect(page.locator('html')).toHaveAttribute('data-design', design);
+    for (const side of ['top', 'right', 'bottom', 'left'])
+      await expect(bar, `${design}, ${side}`).toHaveCSS(`border-${side}-color`, 'rgba(0, 0, 0, 0)');
+  }
+  expect(await fades()).toEqual([48, 0]);
+  // As with the experiment in Chrome that draws installed apps behind the clock and the swipe handle.
+  const c = await page.context().newCDPSession(page),
+    before = (await bar.boundingBox())!;
+  await c.send('Emulation.setSafeAreaInsetsOverride' as any, { insets: { top: 28, bottom: 24 } });
+  await expect.poll(fades).toEqual([0, 28]);
+  expect(before.y - (await bar.boundingBox())!.y).toBeCloseTo(24, 0);
+});
+test('Back on Home closes the installed app on Android, wherever someone has been before', async ({ page }) => {
+  test.skip(test.info().project.name !== 'android', 'On an iPhone nothing but the person closes an app.');
+  await installed(page);
+  await start(page);
+  const index = () => page.evaluate(() => (window as any).navigation.currentEntry.index),
+    tab = (name: string) => page.locator('.tabs').getByRole('link', { name }).click(),
+    home = page.getByRole('heading', { name: 'Welcome to ExFin' });
+  await tab('History');
+  await expect(page).toHaveURL(/#\/transactions/);
+  await tab('Shared');
+  await expect(page).toHaveURL(/#\/shared/);
+  // Elsewhere, Back goes to the page before, as always.
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/transactions/);
+  await tab('More');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(page).toHaveURL(/#\/settings/);
+  expect(await index()).toBeGreaterThan(1);
+  await tab('Home');
+  await expect(home).toBeVisible();
+  await expect.poll(index).toBe(0);
+  await expect(page).toHaveURL(/#\/home/);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  // Buttons and forms work as before, and Back closes a form first.
+  await tab('History');
+  await expect(page).toHaveURL(/#\/transactions/);
+  await tab('Home');
+  await tab('More'); // straight after
+  await expect(page).toHaveURL(/#\/more/);
+  // To and fro without a pause, faster than anyone presses.
+  for (let i = 0; i < 12; i++)
+    await page.evaluate(async n => {
+      document.querySelectorAll<HTMLElement>('.tabs a')[n % 2 ? 0 : 1 + (n % 3)].click();
+      await new Promise(done => setTimeout(done, 90));
+    }, i);
+  await page.waitForTimeout(1200); // until nothing waits any more
+  await expect(page).toHaveURL(/#\/home/);
+  await expect(home).toBeVisible();
+  await expect.poll(index).toBe(0);
+  await page.getByRole('button', { name: 'Add transaction' }).last().click();
+  await expect(page.locator('dialog')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('dialog')).toHaveCount(0);
+  await expect(home).toBeVisible();
+  // Loaded again somewhere else, and then Home.
+  await tab('Shared');
+  await tab('More');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'More' })).toBeVisible();
+  await tab('Home');
+  await expect(home).toBeVisible();
+  await expect.poll(index).toBe(0);
+  await page.goBack();
+  expect(page.url()).toBe('about:blank'); // what was there before ExFin: on a phone, the app closes
+});
+test('in a browser, Back on Home goes to the page before', async ({ page }) => {
+  await start(page);
+  await open(page, 'accounts');
+  await open(page, 'home');
+  await expect(page.getByRole('heading', { name: 'Welcome to ExFin' })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/accounts/);
 });
 test('what lights up under a finger stays inside the bar, in every design', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'The bar is on small screens.');

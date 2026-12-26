@@ -6,6 +6,7 @@
 import { keepLook, lastLook } from '../data/look';
 import { seeing, stays, strip, type Design, type Mode, type Seen } from '../lib/designs';
 import { today } from '../lib/dates';
+import { ANDROID_APP } from './device';
 import { moves } from './moves';
 
 /** Everything about how ExFin looks. */
@@ -29,13 +30,15 @@ const VARS = ['--deep', '--beside', '--accent-dark', '--third'],
   dark = matchMedia('(prefers-color-scheme: dark)');
 const listeners = new Set<() => void>();
 let now = PLAIN,
+  /** What was asked for last. It can be a moment ahead of what is shown. */
+  wanted = PLAIN,
   bars: Kept['bars'] = {},
   seen: Seen | null = null;
 const device = (): Mode => (dark.matches ? 'dark' : 'light'),
   mode = (): Mode => (now.theme === 'auto' ? device() : now.theme);
 
-/** ExFin was put on the Home screen of an Android phone. The system then has a strip of its own behind the swipe handle. */
-if (/Android/.test(navigator.userAgent) && matchMedia('(display-mode: standalone)').matches) root.dataset.strip = '';
+/** The system has a strip of its own behind the swipe handle there. */
+if (ANDROID_APP) root.dataset.strip = '';
 
 /** The coin and its slice. `Logo` in common.tsx and index.html draw the same. */
 export const COIN = 'M256 256V116a140 140 0 1 0 140 140z',
@@ -121,10 +124,12 @@ function show(look: Look) {
 }
 /** Changes the look. The old one fades into the new one, where the browser can do that. */
 export function wear(look: Look) {
-  if (JSON.stringify(look) === JSON.stringify(now)) return;
+  if (JSON.stringify(look) === JSON.stringify(wanted)) return;
+  wanted = look;
   if (!document.startViewTransition || !moves() || document.visibilityState !== 'visible') return show(look);
-  // When the next change comes before this one is over, the browser drops the movement, not the change.
-  document.startViewTransition(() => show(look)).ready.catch(() => {});
+  // When the next change comes before this one is over, the browser drops the movement, not the change. Whoever tries
+  // several quickly gets the last one, also when that is the one they began with.
+  document.startViewTransition(() => show(wanted)).ready.catch(() => {});
 }
 /** Shows the look of the last time, before anything else is known. */
 export function wearLast() {
@@ -133,6 +138,6 @@ export function wearLast() {
   const { theme, design, own, vars } = { ...PLAIN, ...l };
   seen = l.seen ?? null;
   bars = { ...l.bars };
-  now = { theme, design, own, vars: { ...vars } };
+  now = wanted = { theme, design, own, vars: { ...vars } };
   show(now);
 }

@@ -9,6 +9,19 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 **Changed** (built, but switched off on the published site until R2 file storage is turned on; receipts stay encrypted in the database until then)
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
+## 26 December 2026: no halo, Back closes the app, and the strip tells its status
+
+**New**
+- On Android, in the installed app, **Appearance** now tells how far the strip at the bottom of the screen is: up to date, or still waiting for Chrome. It also says how to have it in a few minutes.
+- In the installed app on Android, Back on Home closes ExFin, also with a swipe, wherever you have been before. Elsewhere, Back still goes to the page before, and closes an open form first.
+
+**Fixed**
+- In the designs with a floating bar at the bottom, a light line around the bar looked like a halo. It is gone.
+- When you tried several looks quickly, an earlier one could stay. Now the one you chose last always counts.
+
+**Changed**
+- If your Chrome draws installed apps behind Android's swipe handle, the strip is see-through and ExFin goes on behind it. In December 2026 that is an experiment in Chrome that you would have to turn on yourself. The README tells how.
+
 ## 25 December 2026: smooth movement, and a bottom edge that matches
 
 **Changed**

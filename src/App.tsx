@@ -33,7 +33,7 @@ import { MenuSearch } from './ui/MenuSearch';
 import { ToTop } from './ui/ToTop';
 import type { TxPreset } from './ui/TxForm';
 import { watchAccess } from './sync/access';
-import { steadyLinks } from './ui/history';
+import { homeCloses, steadyLinks } from './ui/history';
 import { startSync, syncNow, useSync } from './sync/engine';
 import { NotesButton } from './ui/Notes';
 import { network, setNetwork } from './data/network';
@@ -166,6 +166,7 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
   }, []);
   useEffect(startSync, []);
   useEffect(steadyLinks, []);
+  useEffect(homeCloses, []);
   useEffect(watchAccess, []);
   // While someone is using ExFin, the notification itself is not shown, so say it here.
   useEffect(() => {

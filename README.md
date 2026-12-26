@@ -63,8 +63,13 @@ File names are inside `src/`.
 
 **The strip below the installed app on Android** (`installFiles` in `vite.config.ts`, `strip` in `lib/designs.ts`)
 - Android colours it from the app's install file, not from the page. The build makes an install file for each design in light and dark, and ExFin points to the one in use. The page then ends in exactly that colour (`--strip`), also below a bar that floats.
-- It can't be see-through: Chrome shows an installed app behind it only if the app also hides the clock at the top. That was still so in Chrome's own code in December 2026. If it changes, ExFin already leaves room there.
-- Chrome looks at the install file about once a day, and changes the app later, while the phone charges on Wi-Fi. To do it at once: open `chrome://webapks` in Chrome, press **Update** below ExFin, open ExFin, and close it completely. The strip changes within a few minutes.
+- **It is not see-through by default.** Chrome can show an installed app behind the strip, but in December 2026 that is an experiment which is off. ExFin is ready for it: it then draws no colour of its own there, keeps its buttons above the swipe handle, and stays readable behind the clock. To try it on your own phone:
+  1. In Chrome, open `chrome://flags/#web-app-short-edges-cutout-mode`. If nothing is found there, your Chrome is too old for it.
+  2. Choose **Enabled (Standalone also enabled)**. The plain **Enabled** is only for apps that hide the clock.
+  3. Restart Chrome twice, then open ExFin. To undo it, choose **Default** there. It counts for all apps installed with Chrome, and Chrome can change or drop it at any time.
+- Chrome looks at the install file about once a day, when ExFin is opened, and changes the app later, while the phone charges on Wi-Fi. So of several looks tried, the one in use at that moment counts. To do it at once: open `chrome://webapks` in Chrome, press **Update** below ExFin, open ExFin, and close it completely. The strip changes within a few minutes.
+- **Appearance** tells how far it is (`ui/strip.ts`). A page can't read `chrome://webapks`, but it can ask Chrome whether an app with a certain install file is there. So each install file names itself in `related_applications`, and ExFin asks about the one in use. Chrome answers this only for apps that Google has signed, so it can't be tried on an emulator.
+- Brave only puts an icon on the Home screen. It keeps the colour of the day when it was added. To change it, remove the icon and add it again.
 - With **Same as device**, ExFin names a colour once the phone has stayed light or dark for three days. Until then, and on phones that change with the time of day, the strip is plain white or dark grey.
 
 **Movement** (`ui/moves.ts`, the part *Movement* in `styles.css`): forms, pages, messages and the first screen come and go softly, in a quarter of a second or less, and nothing waits for it. What closes is only shown for a moment longer and takes no taps. After the phone's Back gesture a page doesn't fade, because the phone moves it already. With less movement chosen on the device there is none. `Wait` in `ui/common.tsx` is the ring beside words for anything that can take time.
@@ -182,6 +187,7 @@ The other calculations are in `lib/planning.ts`. None of this is financial or ta
 
 **Works like an app**
 - Installs on Android, iPhone and desktop, works offline, and says when a new version is ready.
+- In the installed app on Android, Back on Home closes ExFin (`homeCloses` in `ui/history.ts`): on coming to Home, the pages seen before are left out of the way back.
 - The phone's Back button closes an open form. If you have entered something, ExFin asks before it discards it. Forms stay above the keyboard. On a phone they open without it, and so does the lock screen: it comes when you tap a box.
 - A button that is held a little longer is still a press. Browsers answer it with a menu for websites instead (`ui/taps.ts` for Android, `-webkit-touch-callout` in `styles.css` for iPhones). Links to other websites keep that menu.
 - Charts have text labels, and line and column charts can be read as a table. Colours follow the device's light or dark setting.
@@ -637,7 +643,7 @@ npm run check
 
 This runs formatting, type checks and the 272 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about six minutes. GitHub runs all of them on every push too.
 
-On 25 December 2026 all 272 unit tests and 590 browser tests passed, including in Safari's engine, 137 in real Chrome on an Android 16 emulator, and 131 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 26 December 2026 all 272 unit tests and 605 browser tests passed, including in Safari's engine. The day before, 137 passed in real Chrome on an Android 16 emulator, and 131 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 

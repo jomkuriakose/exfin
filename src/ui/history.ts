@@ -5,8 +5,12 @@
  *
  * A dialog that may refuse, to ask first, needs an entry for each Back it answers. Chrome skips entries added
  * without a tap or a key press, and would leave the app, so they are added while someone fills in the form.
+ *
+ * In the installed app on an Android phone, Back on Home closes ExFin, as people know it from other apps.
  * @module
  */
+import { ANDROID_APP } from './device';
+
 interface Entry {
   id: string;
   /** False: it stays open. With `force` it has to close. */
@@ -21,12 +25,17 @@ const SPARE = 3;
 let entries: Entry[] = [],
   own = false,
   leaving = false,
+  homing = false,
+  trips = 0,
   next: (() => void) | null = null;
 
 const push = (e: Entry) => history.pushState({ dialog: e.id, n: ++e.depth }, '');
 /** Whether the last move was forward. Browsers without this always say no. */
 let forward = false;
-type Moves = EventTarget & { currentEntry: { index: number } | null };
+type Moves = EventTarget & {
+  currentEntry: { index: number } | null;
+  entries(): { sameDocument: boolean }[];
+};
 const moves = (globalThis as { navigation?: Moves }).navigation;
 moves?.addEventListener('currententrychange', e => {
   forward = ((e as Event & { from?: { index: number } }).from?.index ?? 0) < (moves.currentEntry?.index ?? 0);
@@ -34,6 +43,7 @@ moves?.addEventListener('currententrychange', e => {
 addEventListener('popstate', () => {
   if (own) {
     own = false;
+    if (homing) return arrived();
     if (skip()) return;
     const f = next;
     next = null;
@@ -91,7 +101,50 @@ function settle() {
     const f = next;
     next = null;
     f();
+  } else endAtHome();
+}
+/**
+ * Coming to Home ends the way back: Back would go through the pages seen before, one by one, and closes the app only
+ * after the last of them. Nothing on a page can close the app, but Back on the first page does. So this goes back to the
+ * first page and makes that one Home. Nothing of it can be seen.
+ */
+function endAtHome() {
+  if (own || leaving || entries.length || !/^(#\/?(home)?)?$/.test(location.hash)) return;
+  const all = moves?.entries() ?? [],
+    at = moves?.currentEntry?.index ?? 0;
+  let first = at;
+  // A page from before a visit to Google would load ExFin anew.
+  while (all[first - 1]?.sameDocument) first--;
+  if (first === at) return;
+  own = homing = true;
+  const mine = ++trips;
+  history.go(first - at);
+  // If the browser goes nowhere, it says nothing. Buttons must not wait for it.
+  setTimeout(() => homing && mine === trips && arrived(), 1000);
+}
+/** The first page is there. The address changes before anyone is told of a new page, so that page is never shown. */
+function arrived() {
+  own = homing = false;
+  history.replaceState(null, '', '#/home');
+  scrollTo(0, 0);
+  // A form that was opened in this moment needs its place in the history again.
+  entries = entries.filter(e => !e.closed);
+  for (const e of entries) {
+    e.depth = 0;
+    push(e);
   }
+  const f = next;
+  next = null;
+  f?.();
+}
+/** Makes Back on Home close the app, where ExFin is an app on an Android phone. Returns how to stop. */
+export function homeCloses(): () => void {
+  if (!ANDROID_APP) return () => {};
+  // After those who show the new page.
+  const later = () => void setTimeout(endAtHome);
+  later();
+  addEventListener('hashchange', later);
+  return () => removeEventListener('hashchange', later);
 }
 /**
  * Tells the Back button about a dialog that has just opened.

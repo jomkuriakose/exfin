@@ -145,7 +145,13 @@ const installFiles = () => ({
           this.emitFile({
             type: 'asset',
             fileName: file,
-            source: JSON.stringify({ ...base, theme_color: colour, background_color: PAGE[d][i] }),
+            source: JSON.stringify({
+              ...base,
+              theme_color: colour,
+              background_color: PAGE[d][i],
+              // Each file names itself: that is how ExFin learns which one the installed app has (ui/strip.ts).
+              related_applications: [{ platform: 'webapp', url: `./${file}` }],
+            }),
           });
         }
       });

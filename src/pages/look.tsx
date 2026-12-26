@@ -2,17 +2,28 @@
  * How ExFin looks: the design, light or dark, and the colours, with every combination of the book.
  * @module
  */
-import { useDeferredValue, useMemo, useState, type CSSProperties } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { COLOURS, type Colour, type ColourSet, type NamedSet } from '../lib/colours';
 import { DESIGNS, type Design } from '../lib/designs';
 import { coloursOf, DESIGN_INFO, roles, rolesFor } from '../lib/looks';
 import type { Settings } from '../lib/types';
 import { COMBINATIONS } from '../lib/wada';
-import { Card, fail, Field, Page, Seg, Sheet } from '../ui/common';
+import { Card, fail, Field, Page, Seg, Sheet, toast } from '../ui/common';
+import { ANDROID_APP } from '../ui/device';
+import { onLook } from '../ui/look';
+import { stripState, type StripState } from '../ui/strip';
 import { change, DEFAULT_SETTINGS, useStore } from '../data/store';
 
 const set = (o: Partial<Settings>) =>
-  void change(w => void w.put('settings', { ...DEFAULT_SETTINGS, ...w.get('settings', 'main'), ...o })).catch(fail);
+  void change(w => {
+    const now = { ...DEFAULT_SETTINGS, ...w.get('settings', 'main') };
+    if ((Object.keys(o) as (keyof Settings)[]).some(k => o[k] !== now[k])) w.put('settings', { ...now, ...o });
+  }).catch(fail);
+/**
+ * For a round button. It counts every press, not only a change: someone who tries several quickly can be ahead of what
+ * the page shows, and the browser says nothing about a press on the one that still looks chosen.
+ */
+const picks = (o: Partial<Settings>) => ({ onChange: () => {}, onClick: () => set(o) });
 
 /** The colours of a set, side by side. */
 export const Swatch = ({ colours }: { colours: Colour[] }) => (
@@ -43,6 +54,93 @@ function Mini({ design, colours }: { design: Design; colours?: ColourSet }) {
   );
 }
 
+/** Where Chrome lists the apps it has installed. A page can't open or link to it. */
+const APPS = 'chrome://webapks';
+const STRIP_SAYS: Record<StripState, [title: string, text: ReactNode]> = {
+  clear: ['See-through', 'What you see behind the swipe handle is ExFin itself. There is nothing to wait for.'],
+  fits: ['Up to date', 'The strip behind the swipe handle has the colour of the look you chose.'],
+  plain: [
+    'Plain white or black',
+    'With Same as device, the strip has no colour of its own. Choose Light or Dark, and it takes the colour of your design.',
+  ],
+  waits: [
+    'Waiting for Chrome',
+    'The strip behind the swipe handle still has an earlier colour. Chrome changes it by itself, mostly within a day or two, while the phone charges on Wi-Fi. If you try several looks, the last one counts.',
+  ],
+  fixed: [
+    'Set when you added ExFin',
+    'This browser keeps the colour that the strip behind the swipe handle had on that day. For the colour of your look now, make a backup, remove ExFin from the Home screen, and add it again.',
+  ],
+  unknown: ['Not known now', 'ExFin needs a connection to ask about the strip behind the swipe handle.'],
+};
+/** Tells how far the strip below the installed app on Android is, and how to have it sooner. */
+function StripCard() {
+  const [state, setState] = useState<StripState | null>(null),
+    box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let last = 0,
+      told = false;
+    const ask = async (chosen: boolean) => {
+      const mine = ++last,
+        now = await stripState();
+      if (mine !== last) return; // another look was chosen in the meantime
+      setState(now);
+      const at = box.current?.getBoundingClientRect();
+      if (!chosen || told || now !== 'waits' || (at && at.top >= 0 && at.bottom <= innerHeight)) return;
+      told = true; // once is enough for someone who tries several
+      toast('The strip at the bottom of the screen follows later.', {
+        action: {
+          label: 'Why?',
+          run: () => box.current?.scrollIntoView({ block: 'center' }),
+        },
+      });
+    };
+    void ask(false);
+    const look = onLook(() => void ask(true)),
+      seen = () => void (document.visibilityState === 'visible' && ask(false));
+    document.addEventListener('visibilitychange', seen);
+    return () => {
+      last = -1;
+      look();
+      document.removeEventListener('visibilitychange', seen);
+    };
+  }, []);
+  if (!state) return null;
+  const [title, text] = STRIP_SAYS[state];
+  return (
+    <Card title="Strip at the bottom">
+      <div ref={box} role="status">
+        <b>{title}</b>
+        <p>{text}</p>
+      </div>
+      {state === 'waits' && (
+        <>
+          <b>To have it in a few minutes</b>
+          <ol>
+            <li>
+              In Chrome, open a new tab and go to <code>{APPS}</code>. Press <b>Update ExFin</b> there.
+            </li>
+            <li>Close ExFin completely: swipe it away from the list of open apps. Then open it again.</li>
+            <li>Wait a few seconds, and close it completely once more.</li>
+          </ol>
+          <div className="row wrap">
+            <button
+              onClick={() =>
+                navigator.clipboard.writeText(APPS).then(
+                  () => toast('Copied. Paste it into Chrome’s address bar.'),
+                  () => toast('Could not copy. Type the address instead.', { bad: true }),
+                )
+              }
+            >
+              Copy the address
+            </button>
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}
+
 /** The Appearance page. */
 export function LookPage() {
   const s = useStore().settings,
@@ -60,24 +158,25 @@ export function LookPage() {
           </select>
         </Field>
       </Card>
+      {ANDROID_APP && <StripCard />}
       <Card title="Colours">
         <fieldset className="colours">
           <legend className="sr">Colours</legend>
           <label>
-            <input type="radio" name="colours" checked={!colours} onChange={() => set({ colours: undefined })} />
+            <input type="radio" name="colours" checked={!colours} {...picks({ colours: undefined })} />
             <Swatch colours={DESIGN_INFO[design].own.map(hex => ({ hex: hex!, name: '' }))} />
             The design’s own
           </label>
           {(Object.keys(COLOURS) as NamedSet[]).map(k => (
             <label key={k}>
-              <input type="radio" name="colours" checked={colours === k} onChange={() => set({ colours: k })} />
+              <input type="radio" name="colours" checked={colours === k} {...picks({ colours: k })} />
               <Swatch colours={coloursOf(k)} />
               {COLOURS[k].label}
             </label>
           ))}
           {number && (
             <label>
-              <input type="radio" name="colours" checked onChange={() => {}} />
+              <input type="radio" name="colours" checked {...picks({ colours })} />
               <Swatch colours={coloursOf(number)} />
               <span>
                 Number {number}
@@ -101,7 +200,7 @@ export function LookPage() {
             <label key={k}>
               <Mini design={k} colours={colours} />
               <span className="design-name">
-                <input type="radio" name="design" checked={design === k} onChange={() => set({ design: k })} />
+                <input type="radio" name="design" checked={design === k} {...picks({ design: k })} />
                 <b>{DESIGN_INFO[k].name}</b>
               </span>
               <small>{DESIGN_INFO[k].from}</small>
@@ -161,7 +260,7 @@ function Book({ chosen, onClose }: { chosen?: ColourSet; onClose: () => void }) 
           <label key={n}>
             <Swatch colours={colours} />
             <span className="design-name">
-              <input type="radio" name="book" checked={chosen === n} onChange={() => set({ colours: n })} />
+              <input type="radio" name="book" checked={chosen === n} {...picks({ colours: n })} />
               <b>{n}</b>
             </span>
             <small>{names(colours)}</small>

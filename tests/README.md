@@ -7,7 +7,7 @@ There are two sets:
 | Set | Folder | Tests | Time | What it does |
 |---|---|---|---|---|
 | **Unit tests** | `tests/` | 272 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
-| **Browser tests** | `e2e/` | 590, plus 26 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
+| **Browser tests** | `e2e/` | 605, plus 35 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
 
 ## Run them
 
@@ -117,7 +117,7 @@ Helpers: `helpers.ts` (sample records), `vault.ts` (a fresh encrypted database),
 | File | Covers |
 |---|---|
 | `flows.e2e.ts` | Everyday use: accounts, transactions, splits, groups, budgets, rules, repeating, search |
-| `platform.e2e.ts` | Screen sizes, accessibility, offline use, installing, updates, Back button, keyboard, hostile text, crash screen, 10,000 transactions, every design and the colours, the strip below the installed app, movement, held buttons, a start with missing files, the start picture for iPhones, the small i, Find, the search in the menu |
+| `platform.e2e.ts` | Screen sizes, accessibility, offline use, installing, updates, Back button, keyboard, hostile text, crash screen, 10,000 transactions, every design and the colours, the strip below the installed app and its status, Back on Home, movement, held buttons, a start with missing files, the start picture for iPhones, the small i, Find, the search in the menu |
 | `data.e2e.ts` | Import, export, backup, restore, Google Drive, the backup folder, the Share button |
 | `security.e2e.ts` | App lock, fingerprint (simulated), moving from version 1.0, two tabs |
 | `account.e2e.ts` | Sign-in, two devices, losing a device, deleting the account |
@@ -129,12 +129,12 @@ Helpers: `helpers.ts` (common steps such as adding an account), `local.mjs` (the
 
 ## Latest results
 
-Last full run: 25 December 2026, on version 1.1.0 with everything in the [change log](../CHANGELOG.md).
+Last full run on the computer: 26 December 2026, on version 1.1.0 with everything in the [change log](../CHANGELOG.md). On the emulator and the simulator: 25 December.
 
 | Where | Passed | Skipped | Failed |
 |---|---|---|---|
 | Unit tests | 272 | 0 | 0 |
-| Chrome at desktop, Android and iPhone size, and Safari's engine | 590 | 26 | 0 |
+| Chrome at desktop, Android and iPhone size, and Safari's engine | 605 | 35 | 0 |
 | Android 16 emulator, real Chrome | 137 | 16 | 0 |
 | iPhone 17 simulator (iOS 27.3), real Safari | 131 | 23 | 0 |
 
@@ -146,7 +146,9 @@ Last full run: 25 December 2026, on version 1.1.0 with everything in the [change
 - On Windows with a touch screen, holding a button would have done nothing, because the menu comes there only once the finger is lifted. This was found by reading, and is tested with events in that order, not on a real one.
 - Without a graphics card, the last row of the screen was one shade darker than the strip in three dark designs. Only GitHub's computers showed it. The bar now goes on a little below the screen.
 
-**How the computer run is counted:** 588 of the 590 passed in one run. The last two faults above were found after it, on GitHub. For them came one more test, which applies to two of the four kinds. What the fixes touch was then run again here, and GitHub runs all tests on every push.
+**Found on 26 December**, while the newest tests were written: someone who tried several designs quickly could end with an earlier one, mostly in Safari's engine. Fixed.
+
+**On the Android emulator that day:** Back on Home and the swipe from the edge close the installed app, and the status of the strip is shown. For this, a stand-in takes the place of an installed app, because only Google can sign a real one. So the answer “Up to date” was tried with a simulated browser only.
 
 **How the iPhone run is counted:** 129 of the 131 passed in one run, and two when they were run again. For one of these the simulator was still dark from the test before. The other, connecting Google Drive again, needed longer than its 6 seconds on a simulator that had become slow. With more time it passed twice, and the version published before was slower there, not faster.
 

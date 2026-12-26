@@ -1,6 +1,6 @@
 # Status of ExFin
 
-What works, how far each part has been tried, and what comes next. As of **25 December 2026**, version 1.1.0.
+What works, how far each part has been tried, and what comes next. As of **26 December 2026**, version 1.1.0.
 
 How each feature works: [main README](../README.md). What changed and when: [changes](../CHANGELOG.md).
 
@@ -11,7 +11,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | **Published at** | https://exfin.pages.dev, for phones and computers, also without internet |
 | **Features** | All 27 parts of the list of 22 December are built |
 | **Waiting for one step** | Receipts in file storage |
-| **Tests** | 272 unit tests and 590 browser tests, run on this computer and by GitHub after every push |
+| **Tests** | 272 unit tests and 605 browser tests, run on this computer and by GitHub after every push |
 | **Not tried yet** | Real phones, and a few things that need real accounts. See [Not tried for real](#not-tried-for-real) |
 | **Costs** | Nothing: Cloudflare's free plan, and Google sign-in |
 
@@ -96,7 +96,10 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | People the administrator invites start at once, without being approved. Those invited by others still ask | Live |
 | A tap lights up the button in its own shape. Add transaction opens without the keyboard and without an account chosen | Live |
 | Shorter texts, with a small **i** beside some headings that tells more | Live |
-| On Android, the strip below the installed app has the exact colour of the bottom of the screen, in every design | Live. Not seen on a real phone yet: Android looks for it about once a day |
+| On Android, the strip below the installed app has the exact colour of the bottom of the screen, in every design | Live. Seen on a real phone with the app from Chrome. Brave only makes an icon, which keeps its first colour |
+| **Appearance** tells whether that strip is up to date | Live, partly tried: Chrome gives the answer “Up to date” only on a real phone |
+| Back on Home closes the installed app on Android | Live |
+| The strip is see-through where Chrome allows it | Live, partly tried: Chrome has it only as an experiment, and it was tried with a stand-in |
 | Soft movement when pages, forms and messages come and go, a ring for whatever takes time, no flash of light in the dark | Live |
 | On a phone, the keyboard waits on the lock screen too, until the box is tapped | Live |
 | The installed app opens after every update, also when it is opened in the middle of one | Live |
