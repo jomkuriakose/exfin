@@ -18,6 +18,8 @@ const firstOf = (day: string) => `${day.slice(0, 8)}01`;
 const daysOf = (first: string) =>
   Array.from({ length: Number(addDays(addMonths(first, 1), -1).slice(8)) }, (_, i) => addDays(first, i));
 
+/** A value of a day as text: in full, short, or as short as it gets. */
+type Show = (v: number, how?: 'compact' | 'bare') => string;
 /** The calendar, with the transactions of the chosen day below it. */
 export function HeatCalendar({ txs }: { txs: Tx[] }) {
   const d = useData(),
@@ -40,8 +42,7 @@ export function HeatCalendar({ txs }: { txs: Tx[] }) {
       return m;
     }, [days, d, what, span, first.slice(0, 7), year]),
     scale = useMemo(() => scaleOf([...values.values()]), [values]);
-  const show = (v: number, short = false) =>
-      HEATS[what].money ? fmt(v, cur, short ? { compact: true } : undefined) : String(v),
+  const show: Show = (v, how) => (HEATS[what].money ? fmt(v, cur, how && { [how]: true }) : String(v)),
     say = (date: string) => {
       const n = days.get(date)?.length ?? 0;
       return `${fmtDate(date, LONG)}: ${n ? `${HEATS[what].money ? `${HEATS[what].label} ${show(values.get(date) ?? 0)}, ` : ''}${count(n, 'transaction')}` : 'no transactions'}`;
@@ -142,7 +143,7 @@ function Month({
   day: string;
   values: Map<string, number>;
   scale: Scale;
-  show: (v: number, short?: boolean) => string;
+  show: Show;
   say: (date: string) => string;
   onDay: (date: string) => void;
   onAdd: (date: string) => void;
@@ -181,7 +182,12 @@ function Month({
                 onClick={() => onDay(date)}
               >
                 <span>{Number(date.slice(8))}</span>
-                {!small && v !== 0 && <b>{show(v, true)}</b>}
+                {!small && v !== 0 && (
+                  <>
+                    <b>{show(v, 'compact')}</b>
+                    <b className="narrow">{show(v, 'bare')}</b>
+                  </>
+                )}
               </button>
               {!small && (
                 <button
@@ -201,7 +207,7 @@ function Month({
   );
 }
 /** What the colours stand for. */
-function Key({ scale, show, both }: { scale: Scale; show: (v: number, short?: boolean) => string; both: boolean }) {
+function Key({ scale, show, both }: { scale: Scale; show: Show; both: boolean }) {
   if (!scale.tops.some(v => v !== undefined)) return <p className="muted">Nothing to colour in this time.</p>;
   return (
     <div className="heat-key">
@@ -211,7 +217,7 @@ function Key({ scale, show, both }: { scale: Scale; show: (v: number, short?: bo
             <span key={i}>
               <i data-level={i + 1} />
               {both && <i data-level={i + 1} data-less />}
-              up to {show(v, true)}
+              up to {show(v, 'compact')}
             </span>
           ),
       )}

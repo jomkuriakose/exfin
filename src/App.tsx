@@ -551,6 +551,7 @@ function Welcome() {
           }
       });
       go(to === 'home' && getData().device.invite ? 'join' : to);
+      scrollTo(0, 0); // Home has the address of this screen, so nothing else does it
     } catch (e) {
       fail(e);
     }

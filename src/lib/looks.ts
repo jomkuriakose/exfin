@@ -113,7 +113,7 @@ export const DESIGN_INFO: Record<Design, DesignInfo> = {
   garden: {
     name: 'Digital garden',
     from: 'The independent web',
-    idea: 'A personal notebook with wavy lines, handwriting and a small leaf for a pointer.',
+    idea: 'A personal notebook with uneven edges, handwriting and a small leaf for a pointer.',
     own: ['#2f5233', '#f2c879', '#d98f7a'],
   },
 };

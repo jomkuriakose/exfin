@@ -241,6 +241,8 @@ test('app lock: refreshing the page does not lock it, a new tab does', async ({ 
   await other.close();
   await page.getByRole('button', { name: 'Lock ExFin' }).click();
   await expect(locked(page)).toBeVisible();
+  // The lock screen goes back to the first page of the history. A refresh in that moment would be forgotten.
+  await page.waitForFunction(() => !((window as any).navigation?.currentEntry?.index > 0));
   await page.reload();
   await expect(locked(page)).toBeVisible();
 });

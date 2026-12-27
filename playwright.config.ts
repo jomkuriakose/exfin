@@ -24,7 +24,10 @@ webServer: [
     { name: 'android', use: { ...devices['Pixel 7'], channel: 'chrome' } },
     { name: 'iphone-size', use: { ...iphone, channel: 'chrome' } },
     // Real Chrome on a connected Android phone or emulator. Run with --workers=1: there is only one Chrome.
-    ...(process.env.E2E_ANDROID ? [{ name: 'android-device', use: { channel: 'chrome' } }] : []),
+    // Answers may come later there: an emulator stands still for seconds when the computer is busy.
+    ...(process.env.E2E_ANDROID
+      ? [{ name: 'android-device', expect: { timeout: 15_000 }, use: { channel: 'chrome', actionTimeout: 15_000 } }]
+      : []),
     ...(process.env.E2E_WEBKIT ? [{ name: 'iphone-webkit', use: { ...devices['iPhone 15'] } }] : []),
   ],
 });

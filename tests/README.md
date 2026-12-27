@@ -6,8 +6,8 @@ There are two sets:
 
 | Set | Folder | Tests | Time | What it does |
 |---|---|---|---|---|
-| **Unit tests** | `tests/` | 272 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
-| **Browser tests** | `e2e/` | 605, plus 35 that don't apply | 6 minutes | Uses the whole app in real browsers, as a person would |
+| **Unit tests** | `tests/` | 274 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
+| **Browser tests** | `e2e/` | 633, plus 55 that don't apply | 15 minutes | Uses the whole app in real browsers, as a person would |
 
 ## Run them
 
@@ -129,44 +129,49 @@ Helpers: `helpers.ts` (common steps such as adding an account), `local.mjs` (the
 
 ## Latest results
 
-Last full run on the computer: 26 December 2026, on version 1.1.0 with everything in the [change log](../CHANGELOG.md). On the emulator and the simulator: 25 December.
+Last full run on the computer, the emulator and the simulator: the night to 27 December 2026, on version 1.1.0 with everything in the [change log](../CHANGELOG.md).
 
 | Where | Passed | Skipped | Failed |
 |---|---|---|---|
-| Unit tests | 272 | 0 | 0 |
-| Chrome at desktop, Android and iPhone size, and Safari's engine | 605 | 35 | 0 |
-| Android 16 emulator, real Chrome | 137 | 16 | 0 |
-| iPhone 17 simulator (iOS 27.3), real Safari | 131 | 23 | 0 |
+| Unit tests | 274 | 0 | 0 |
+| Chrome at desktop, Android and iPhone size, and Safari's engine | 633 | 55 | 0 |
+| Android 16 emulator, real Chrome | 145 | 21 | 0 |
+| iPhone 17 simulator (iOS 27.3), real Safari | 148 | 25 | 0 |
 
-**What the runs found:** six faults, all fixed.
-- When a file failed to load after ExFin had started, the page loaded again by itself, and what had just been typed was gone.
-- Right after an update, the page of the version before could stay empty, because its files were no longer there.
-- On an iPhone, holding a tab or a tile a little longer brought up Safari's preview of a link, and the page did not open.
-- On Android, the same brought up Chrome's menu for links, and the page did not open.
-- On Windows with a touch screen, holding a button would have done nothing, because the menu comes there only once the finger is lifted. This was found by reading, and is tested with events in that order, not on a real one.
-- Without a graphics card, the last row of the screen was one shade darker than the strip in three dark designs. Only GitHub's computers showed it. The bar now goes on a little below the screen.
+**What the check of 26 December found:** ten faults, all fixed. The first three were seen in daily use, on real devices.
+- In the design Skeuomorphic, the bar at the bottom of the installed app was see-through.
+- On a tablet, the page began under the clock.
+- In the design Digital garden, a thick dashed box lay around accounts, and links had a wavy line.
+- When the file with the styles failed to load at the start, the page could stay plain.
+- On a narrow phone, the amount on a day of the calendar was cut off.
+- The hint in the search box was cut off on a phone.
+- On the page About, the headline had little room on a phone.
+- Small buttons and links took a tap only on their drawn shape.
+- After Erase everything, the first page showed for a moment and ignored a tap.
+- In the installed app on Android, Home opened where it had last been scrolled to.
 
-**Found on 26 December**, while the newest tests were written: someone who tried several designs quickly could end with an earlier one, mostly in Safari's engine. Fixed.
+**How the runs are counted:** on the computer, everything passed in one run. On Android too. On the iPhone, the files ran one after another. Tests that failed because of the temporary tool, or were new, ran again after the tool was corrected.
 
-**How the computer run is counted:** 604 of the 605 passed in the last full run. One, where two people sign up, ran out of its 40 seconds because the computer was slow just then. It now has 120 like the tests beside it, and passed twice in each of the four kinds of browser.
+**The check of 25 December found** six faults, all fixed: a page that loaded again by itself after a file had failed, an empty page right after an update, menus of Safari, Chrome and Windows for a button that is held, and a last row of the screen in another shade without a graphics card.
 
-**On the Android emulator that day:** Back on Home and the swipe from the edge close the installed app, and the status of the strip is shown. For this, a stand-in takes the place of an installed app, because only Google can sign a real one. So the tests get the answer “Up to date” from a simulated browser. After publishing, it was seen on a real phone too.
+**On the Android emulator on 25 December:** Back on Home and the swipe from the edge close the installed app, and the status of the strip is shown. For this, a stand-in takes the place of an installed app, because only Google can sign a real one. So the tests get the answer “Up to date” from a simulated browser. After publishing, it was seen on a real phone too.
 
-**How the iPhone run is counted:** 129 of the 131 passed in one run, and two when they were run again. For one of these the simulator was still dark from the test before. The other, connecting Google Drive again, needed longer than its 6 seconds on a simulator that had become slow. With more time it passed twice, and the version published before was slower there, not faster.
+A temporary tool runs these tests in Safari. It is not part of this project, so the run cannot be repeated with a command from here. It taps by script, not with a finger. Of the 25 skipped tests, some are left out from the start: they need a second tab side by side, a hardware keyboard, or something Safari does not have. The others were tried and cannot pass with that tool: they need a mouse pointer, a clock that can be set, the setting for less movement, a download, a click that Safari itself makes, or a page without the tool's own script. They pass in Safari's engine on the computer wherever they apply. Three of those things were done by hand instead, with real touches: a pressed button lights up in its own shape, the calendar closes when its button is pressed again, and a held button opens what it says.
 
-A temporary tool runs these tests in Safari. It is not part of this project, so the run cannot be repeated with a command from here. It taps by script, not with a finger. Of the 23 skipped tests, 14 are left out from the start: they need a second tab side by side, a hardware keyboard, or something Safari does not have. The other 9 were tried and cannot pass with that tool: they need a mouse pointer, a clock that can be set, the setting for less movement, a download, a click that Safari itself makes, or a page without the tool's own script. They pass in Safari's engine on the computer wherever they apply. Three of those things were done by hand instead, with real touches: a pressed button lights up in its own shape, the calendar closes when its button is pressed again, and a held button opens what it says.
-
-**On Android** one test passed only when it was run again: two devices staying in step, on an emulator that had just started. Another, the held button, needs a real finger. It was done by hand, see below, and is now skipped there.
+**On Android** the held button needs a real finger. It was done by hand, see below, and is skipped there.
 
 **After a jam in Safari:** the temporary tool erased ExFin's storage many times in a row, and once Safari never finished doing so. ExFin then showed "Still opening" until Safari was closed completely. It was not seen in normal use. The page now says that this helps.
 
-**Two failures without an explanation.** "A new transaction starts as an expense" (`iphone-webkit`) failed twice around midnight on 25 December, each time as the first test of a run beside three others. The currency chosen on the first page was lost, because the page had loaded a second time, 5 seconds after the first. The same test then passed more than 100 times, and the first page alone kept the choice in more than 250 starts. The cause is not known. It is not a file of the start that fails, comes late or hangs, not the automatic lock, and not the start picture: each of these was tried. It was never seen on GitHub or in real Safari. Nothing that was saved can get lost by it. When a test fails, the report now says how often its page was loaded.
+**Three failures without an explanation.** "app lock: refreshing the page does not lock it" (`android-device`) stopped once on 27 December, in one of ten rounds on the emulator: the part of ExFin that makes it work offline was not ready within two minutes. It was ready every time in all later tries: 60 fresh starts, 45 rounds of the same test and 159 of the moment between two tests on the emulator, and 240 of those on the computer. The cause is not known. If this happened to a person, ExFin would work, but not without a connection until it is opened again.
+
+"A new transaction starts as an expense" (`iphone-webkit`) failed twice around midnight on 25 December, each time as the first test of a run beside three others. The currency chosen on the first page was lost, because the page had loaded a second time, 5 seconds after the first. The same test then passed more than 100 times, and the first page alone kept the choice in more than 250 starts. The cause is not known. It is not a file of the start that fails, comes late or hangs, not the automatic lock, and not the start picture: each of these was tried. It was never seen on GitHub or in real Safari. Nothing that was saved can get lost by it. When a test fails, the report now says how often its page was loaded.
 
 "login: two devices stay in step" (`iphone-webkit`) has stood still a few times for 8 seconds after pressing Continue on the stand-in for Google, and then passed every time when it was run again, last 18 times out of 18. The server had answered within a second. The cause could be the stand-in or the browser engine.
 
 **Why tests are skipped:** each needs something that browser doesn't have, such as a simulated fingerprint reader, a phone menu, or a second separate browser.
 
 **By hand, with real taps:**
+- iPhone simulator, on 27 December, in Safari: Start, the form for a transaction, a tap just below a small button, the date calendar and the small i with a tap beside them, the plus on a day of the calendar, saving with the keyboard open, and held buttons. All worked. One thing to know: a button held for two seconds opens nothing. Held for one second, it does.
 - iPhone simulator, on 25 December, as an app on the Home Screen: starting, starting in the middle of an update, updating, the lock screen and its keyboard, unlocking, forms with the keyboard open, held buttons, a design with a floating bar, and the change from light to dark. The start and the press on a button were filmed and looked at picture by picture. This found two faults, both fixed: the app could stay on a bare page after an update, and a held button brought up Safari's preview.
 - iPhone simulator, on 25 December: setting up, the form for a transaction with its keyboard, an amount with commas and Backspace, the calendar, and a held button.
 - iPhone simulator, on 23 December, version 1.1.0: setting up, the Your data page, adding an account, and an expense with a photo from the gallery, cropped by dragging a corner.

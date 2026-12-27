@@ -9,6 +9,21 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 **Changed** (built, but switched off on the published site until R2 file storage is turned on; receipts stay encrypted in the database until then)
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
+## 27 December 2026: ten repairs after a full check
+
+**Fixed**
+- When the file with ExFin's colours and layout did not arrive at the first try, ExFin could stay plain and unformatted, mostly in Safari. It now always asks for the file again by itself, and says so if it still does not come.
+- In the design Skeuomorphic, the bar at the bottom of the installed app on Android was see-through, so that its words lay over the text of the page. It is solid again.
+- On a tablet, the top of the menu and of the page lay under the clock of the installed app. They now begin below it, in every design, and the end of the page stays clear of the swipe handle.
+- In the design Digital garden, a thick dashed box was drawn around accounts and dates, where only a thin line belongs. Links there now have a plain line below them: the wavy one looked like a spelling mistake.
+- In the calendar on a phone, the amount on a day could be cut off, so that ₹12.3K looked like ₹12.3. It is now shorter, such as 12K, and always whole. The plus on the chosen day no longer covers the number of the day.
+- After **Erase everything**, the first page showed for a moment and did not react to a tap. ExFin now starts again cleanly.
+- In the installed app on Android, Home opened where you had last scrolled to. It now opens at its top.
+
+**Better**
+- On a phone and a tablet, small buttons and links take a tap over a larger area, 44 points high, as Apple advises. They look the same as before, or a little higher.
+- The hint in the search box for transactions is short enough for every phone, and on the page About the headline has the whole width of the screen.
+
 ## 26 December 2026: steps for a see-through strip
 
 **New**

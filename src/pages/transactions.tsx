@@ -123,7 +123,7 @@ export function Transactions() {
           type="search"
           className="grow"
           aria-label="Search transactions"
-          placeholder="Search description, tag, person, amount"
+          placeholder="Any word or amount"
           value={q}
           onChange={e => setQ(e.target.value)}
         />

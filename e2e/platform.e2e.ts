@@ -143,7 +143,10 @@ test('installable', async ({ page, request }) => {
   // Android would paint the strip under an installed app in it, day and night. Without it, that strip is light or dark
   // as the phone is. The files for a fixed choice name one: see the next test.
   expect(m.theme_color).toBeUndefined();
-  for (const i of m.icons) expect((await request.get('/' + i.src)).ok()).toBe(true);
+  for (const i of m.icons) {
+    const r = await request.get('/' + i.src);
+    expect([r.ok(), r.headers()['content-type'], (await r.body()).length > 500]).toEqual([true, i.type, true]);
+  }
   test.skip(!!process.env.E2E_WEBKIT && test.info().project.name === 'iphone-webkit');
   const c = await page.context().newCDPSession(page);
   await page.evaluate(() => navigator.serviceWorker.ready);
@@ -224,6 +227,10 @@ test('the strip with Same as device: exact once the phone has stayed light or da
   await page.emulateMedia({ colorScheme: 'dark' });
   await start(page);
   const on = async (day: string) => {
+    // The simulated dark ends a moment early for the page that is left. It would note this computer's own setting.
+    await page.evaluate(() => {
+      Storage.prototype.setItem = () => {};
+    });
     await page.clock.setSystemTime(`${day}T10:00:00`);
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Welcome to ExFin' })).toBeVisible();
@@ -377,6 +384,369 @@ test('a bar that floats has no light line around it, and the page goes on behind
   await expect(card.getByText('Make the strip see-through')).toHaveCount(0);
   await card.getByText('Have a colour there again').click();
   await expect(card).toContainText('chrome://flags/#web-app-short-edges-cutout-mode');
+});
+for (const app of [false, true])
+  test(`the bar at the bottom covers what is behind it, in every design: ${app ? 'the installed app' : 'the browser'}`, async ({
+    page,
+  }) => {
+    // For a picture, Safari's engine gets a style that ExFin's own rules refuse, and says so each time.
+    test.skip(test.info().project.name !== 'android', 'One screen of a phone is enough.');
+    test.setTimeout(120_000); // every design, light and dark
+    await page.emulateMedia({ reducedMotion: 'reduce' }); // a design that is still fading in would be measured halfway
+    if (app) await installed(page);
+    await start(page);
+    await open(page, 'look');
+    // Nothing but one colour behind the bar: first black, then white. What differs is what shows through.
+    await page.evaluate(() => {
+      const d = document.createElement('div');
+      d.id = 'behind';
+      Object.assign(d.style, { position: 'fixed', inset: '0', zIndex: '8', display: 'none' });
+      document.body.append(d);
+    });
+    const bar = page.locator('.tabs'),
+      behind = (colour: string) =>
+        page.evaluate(c => {
+          const d = document.getElementById('behind')!;
+          d.style.display = c ? 'block' : 'none';
+          d.style.background = c;
+        }, colour),
+      seen = async (colour: string) => {
+        await behind(colour);
+        const b = (await bar.boundingBox())!;
+        // Without the round ends of a bar that floats, and without the edge that fades into the strip.
+        const clip = { x: b.x + 24, y: b.y + 6, width: b.width - 48, height: 48 };
+        return (await page.screenshot({ clip })).toString('base64');
+      };
+    for (const theme of ['light', 'dark'] as const) {
+      await page.getByLabel('Theme').selectOption(theme);
+      for (const design of DESIGNS) {
+        await pickDesign(page, design);
+        await expect(page.locator('html')).toHaveAttribute('data-design', design);
+        const through = async () => {
+          const shots = [await seen('#000'), await seen('#fff')];
+          await behind('');
+          return page.evaluate(async list => {
+            const [a, b] = await Promise.all(
+              list.map(async png => {
+                const i = new Image(),
+                  c = document.createElement('canvas').getContext('2d')!;
+                i.src = 'data:image/png;base64,' + png;
+                await i.decode();
+                [c.canvas.width, c.canvas.height] = [i.width, i.height];
+                c.drawImage(i, 0, 0);
+                return c.getImageData(0, 0, i.width, i.height).data;
+              }),
+            );
+            // Without the ten pixels that differ most: at a corner of a button, one is sometimes drawn a shade
+            // differently from one picture to the next. Even a thin line that is see-through has hundreds.
+            return a.map((v, k) => Math.abs(v - b[k])).sort()[a.length - 1 - 4 * 10];
+          }, shots);
+        };
+        // Two designs are of glass: a hint of it, blurred, and never enough to read or to disturb. More than one look,
+        // as a design needs a moment to settle. What is see-through stays so.
+        await expect
+          .poll(through, { message: `${design}, ${theme}`, timeout: 3000 })
+          .toBeLessThanOrEqual(['apple', 'glass'].includes(design) ? 50 : 2);
+      }
+    }
+  });
+test('on a wide screen too, nothing lies behind the clock or the swipe handle, in every design', async ({ page }) => {
+  test.skip(test.info().project.name !== 'android', 'A tablet with Android, as the installed app.');
+  test.setTimeout(90_000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await installed(page);
+  await page.setViewportSize({ width: 900, height: 700 }); // so low that the menu has to be scrolled
+  const c = await page.context().newCDPSession(page),
+    clock = 34,
+    handle = 24;
+  await c.send('Emulation.setSafeAreaInsetsOverride' as any, { insets: { top: clock, bottom: handle } });
+  await page.goto('/');
+  const top = async (what: Locator) => (await what.boundingBox())!.y;
+  await expect(page.locator('.welcome')).toBeVisible();
+  expect(await top(page.locator('.welcome > *').first())).toBeGreaterThanOrEqual(clock);
+  await start(page);
+  await open(page, 'look');
+  const side = page.locator('.side'),
+    links = side.getByRole('link');
+  for (const design of DESIGNS) {
+    await pickDesign(page, design);
+    await expect(page.locator('html')).toHaveAttribute('data-design', design);
+    await page.evaluate(() => scrollTo(0, 0));
+    await side.evaluate(e => e.scrollTo(0, 0));
+    expect(await top(page.locator('.side .logo')), `${design}, menu`).toBeGreaterThanOrEqual(clock);
+    expect(await top(page.locator('h1')), `${design}, page`).toBeGreaterThanOrEqual(clock);
+    // Scrolled to its end, the menu stays below the clock, and its last line is above the handle.
+    await side.evaluate(e => e.scrollTo(0, e.scrollHeight));
+    const end = (await links.last().boundingBox())!;
+    expect(end.y + end.height, `${design}, end of the menu`).toBeLessThanOrEqual(700 - handle);
+    expect(await side.evaluate(e => e.clientTop), `${design}, what is scrolled`).toBe(clock);
+    // What fades out behind the clock does not lie over the menu.
+    expect(
+      await page.evaluate(() => !!document.elementFromPoint(100, 40)?.closest('.side')),
+      `${design}, the menu is on top`,
+    ).toBe(true);
+  }
+  await newTx(page);
+  expect(await top(page.locator('dialog.sheet[open]'))).toBeGreaterThanOrEqual(clock);
+});
+/** For what only a phone shows: a narrow screen in a browser on the computer, or the phone's own screen. That is slower. */
+async function onPhone(page: Page, time?: number) {
+  test.skip(['desktop', 'iphone-size'].includes(test.info().project.name), 'Phones only.');
+  const computer = !!page.viewportSize();
+  if (time || !computer) test.setTimeout(computer ? time! : 300_000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  if (computer) await page.setViewportSize({ width: 360, height: 740 });
+}
+test('a line between rows is one line, and no link looks like a spelling mistake, in every design', async ({
+  page,
+}) => {
+  test.skip(['android', 'iphone-size'].includes(test.info().project.name), 'The same rules on every screen.');
+  if (!page.viewportSize()) test.setTimeout(300_000); // a real phone or its simulator is slower
+  await start(page);
+  await addAccount(page, 'Bank', '100');
+  await addAccount(page, 'Cash', '50');
+  const form = await newTx(page);
+  await form.getByLabel('Amount').fill('5');
+  await form.getByLabel('Description').fill('Tea');
+  await saveTx(page);
+  const faults = (at: string) =>
+    page.evaluate(place => {
+      const out: string[] = [],
+        lines = (e: Element, own: string) => {
+          const s = getComputedStyle(e) as any;
+          for (const side of ['Top', 'Right', 'Bottom', 'Left'])
+            if (side !== own && parseFloat(s[`border${side}Width`])) out.push(`${place}: ${e.tagName} ${side}`);
+        };
+      document.querySelectorAll('.rows > li + li').forEach(e => lines(e, 'Top'));
+      document.querySelectorAll('.txs h3').forEach(e => lines(e, 'Bottom'));
+      for (const e of document.querySelectorAll('a, button.link'))
+        if (getComputedStyle(e).textDecorationStyle === 'wavy') out.push(`${place}: ${e.textContent}`);
+      return out;
+    }, at);
+  for (const design of DESIGNS) {
+    await open(page, 'look');
+    await pickDesign(page, design);
+    await expect(page.locator('html')).toHaveAttribute('data-design', design);
+    await open(page, '');
+    await expect(page.locator('.rows > li + li').first()).toBeVisible();
+    expect(await faults(`${design}, Home`)).toEqual([]);
+    await open(page, 'transactions');
+    await expect(page.locator('.txs h3').first()).toBeVisible();
+    expect(await faults(`${design}, History`)).toEqual([]);
+  }
+});
+test('a finger can hit every button: 44 points high, and none reaches over another, in every design', async ({
+  page,
+}) => {
+  await onPhone(page, 120_000); // every page
+  await start(page);
+  await addAccount(page, 'Bank', '100');
+  /** What takes the tap, which can be more than what is drawn. A day of the calendar has less room for its plus. */
+  const small = (at: string) =>
+    page.evaluate(where => {
+      const out = new Set<string>();
+      for (const e of document.querySelectorAll<HTMLElement>('button, .button, summary')) {
+        const r = e.getBoundingClientRect(),
+          more = getComputedStyle(e, '::after');
+        if (!r.width || e.closest('.sr, .skip, .side, .heat.small, .daypick, .crop')) continue;
+        const own = more.content !== 'none' && more.position === 'absolute' ? parseFloat(more.height) || 0 : 0;
+        if (Math.max(r.height, own) < (e.matches('.heat-add') ? 30 : 43.9))
+          out.add(
+            `${where}: ${e.className || e.tagName} "${(e.ariaLabel || e.textContent || '').trim().slice(0, 30)}"`,
+          );
+      }
+      return [...out];
+    }, at);
+  /** Places where the invisible part of one button lies over something else that takes a tap. */
+  const taken = (at: string) =>
+    page.evaluate(where => {
+      const out = new Set<string>(),
+        what = 'button, .button, a[href], input, select, textarea, summary',
+        name = (e: Element) =>
+          `${e.className || e.tagName} "${(e.ariaLabel || e.textContent || '').trim().slice(0, 30)}"`;
+      for (const e of (document.querySelector('dialog[open]') ?? document).querySelectorAll<HTMLElement>(what)) {
+        if (!e.getClientRects().length || e.closest('.sr, .skip, .crop')) continue;
+        e.scrollIntoView({ block: 'center', behavior: 'instant' });
+        const r = e.getBoundingClientRect(),
+          x = r.x + r.width / 2,
+          y = r.y + r.height / 2;
+        for (const [px, py] of [
+          [x, y],
+          [x, r.top + 3],
+          [x, r.bottom - 3],
+          [r.left + 3, y],
+          [r.right - 3, y],
+        ]) {
+          const hit = document.elementFromPoint(px, py)?.closest<HTMLElement>(`${what}, .chip`);
+          // The plus on the corner of its own day is meant to be there. What it leaves of the day is checked below.
+          if (!hit || hit === e || hit.contains(e) || e.contains(hit) || hit.matches('.heat-add')) continue;
+          const h = hit.getBoundingClientRect();
+          if (px < h.left || px > h.right || py < h.top || py > h.bottom)
+            out.add(`${where}: ${name(hit)} lies over ${name(e)}`);
+        }
+      }
+      scrollTo(0, 0);
+      return [...out];
+    }, at);
+  const low: string[] = [];
+  for (const p of PAGES) {
+    await open(page, p);
+    await page.waitForTimeout(80);
+    low.push(...(await small(p)), ...(await taken(p)));
+  }
+  await open(page, 'shared');
+  await page.getByRole('button', { name: 'Add activity' }).click();
+  await expect(dlg(page).getByLabel('Activity name')).toBeVisible();
+  low.push(...(await small('activity')), ...(await taken('activity')));
+  await page.keyboard.press('Escape');
+  await open(page, 'transactions');
+  await page.getByRole('button', { name: 'Calendar' }).click();
+  await expect(page.locator('.heat-day').first()).toBeVisible();
+  low.push(...(await small('calendar')), ...(await taken('calendar')));
+  // The plus on the chosen day covers its number in no design, and a tap in the middle still means the day.
+  const chosen = (design: string) =>
+    page.locator('.heat-day[aria-pressed="true"]').evaluate((e, name) => {
+      const text = document.createRange(),
+        b = e.getBoundingClientRect(),
+        plus = e.nextElementSibling!.getBoundingClientRect();
+      text.selectNodeContents(e.querySelector('span')!);
+      const covered = text.getBoundingClientRect().right > plus.left + 1,
+        middle = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest('button') !== e;
+      return [covered && `${name}: number covered`, middle && `${name}: middle taken`].filter(x => x !== false);
+    }, design);
+  for (const type of ['Expense', 'Shared bill', 'Transfer', 'Investment']) {
+    await newTx(page, type);
+    low.push(...(await small(type)), ...(await taken(type)));
+    await page.keyboard.press('Escape');
+    await expect(dlg(page)).toBeHidden();
+  }
+  for (const design of DESIGNS) {
+    await open(page, 'look');
+    await pickDesign(page, design);
+    await expect(page.locator('html')).toHaveAttribute('data-design', design);
+    for (const p of ['home', 'transactions']) {
+      await open(page, p);
+      await page.waitForTimeout(60);
+      low.push(...(await small(`${design}, ${p}`)));
+    }
+    await open(page, 'transactions?view=calendar');
+    await expect(page.locator('.heat-day[aria-pressed="true"]')).toBeVisible();
+    await page.locator('.heat-day[aria-pressed="true"]').scrollIntoViewIfNeeded();
+    low.push(...(await chosen(design)));
+  }
+  expect(low).toEqual([]);
+});
+test('the hint in the search box is not cut off on a narrow phone, in every design', async ({ page }) => {
+  await onPhone(page);
+  await start(page);
+  for (const design of DESIGNS) {
+    await open(page, 'look');
+    await pickDesign(page, design);
+    await expect(page.locator('html')).toHaveAttribute('data-design', design);
+    await open(page, 'transactions');
+    const box = page.getByRole('searchbox', { name: 'Search transactions' });
+    await expect(box).toBeVisible();
+    const [text, room] = await box.evaluate((e: HTMLInputElement) => {
+      const s = getComputedStyle(e),
+        c = document.createElement('canvas').getContext('2d')!;
+      c.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+      return [
+        c.measureText(e.placeholder).width,
+        e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight),
+      ];
+    });
+    expect(text, design).toBeLessThanOrEqual(room);
+  }
+});
+test('the amount on a day of the calendar is never cut off on a narrow phone, in every design', async ({ page }) => {
+  await onPhone(page);
+  await start(page);
+  await addAccount(page, 'Bank', '100');
+  const form = await newTx(page);
+  await form.getByLabel('Amount').fill('987654');
+  await form.getByLabel('Description').fill('House');
+  await saveTx(page);
+  await open(page, 'transactions?view=calendar');
+  const cut: string[] = [];
+  // The longest: with a minus. In lakhs where the device is set to India.
+  await page.getByLabel('Colour the days by').selectOption({ label: 'Income less spending' });
+  for (const design of DESIGNS) {
+    await open(page, 'look');
+    await pickDesign(page, design);
+    await expect(page.locator('html')).toHaveAttribute('data-design', design);
+    await open(page, 'transactions?view=calendar');
+    const amount = page.locator('.heat-day[aria-current] b').filter({ visible: true });
+    await expect(amount, design).toHaveText(/988K|9\.9L/);
+    const [text, room] = await amount.evaluate(e => {
+      const words = document.createRange(),
+        s = getComputedStyle(e.parentElement!);
+      words.selectNodeContents(e);
+      return [
+        words.getBoundingClientRect().width,
+        e.parentElement!.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight),
+      ];
+    });
+    if (text > room + 0.5) cut.push(`${design}: ${text} wide, room for ${room}`);
+  }
+  expect(cut).toEqual([]);
+});
+test('About on a phone: the logo is above the headline, which has room', async ({ page }) => {
+  await start(page);
+  await open(page, 'about');
+  const logo = (await page.locator('.about svg').first().boundingBox())!,
+    words = (await page.locator('.about .hero').boundingBox())!,
+    narrow = await page.evaluate(() => innerWidth <= 560);
+  if (narrow) {
+    expect(words.y).toBeGreaterThanOrEqual(logo.y + logo.height);
+    expect(words.x).toBeCloseTo(logo.x, 0);
+  } else expect(words.x).toBeGreaterThanOrEqual(logo.x + logo.width);
+});
+test('after everything is erased, no other screen shows before ExFin starts again', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Bank', '100');
+  await open(page, 'settings');
+  let seen = 0;
+  await page.exposeFunction('sawFirstScreen', () => void seen++);
+  await page.getByRole('button', { name: 'Erase this device' }).click();
+  // Looks at every picture that the old page still draws. The new page does not have this.
+  await page.evaluate(() => {
+    const look = () => {
+      if (document.querySelector('.welcome')?.getClientRects().length) (window as any).sawFirstScreen();
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  const again = page.waitForEvent('load');
+  await dlg(page).getByRole('button', { name: 'Erase everything' }).click();
+  await again;
+  await expect(page.getByLabel('Main currency')).toBeVisible();
+  expect(seen).toBe(0);
+  // The first press counts.
+  await page.getByRole('button', { name: 'Restore a backup' }).click();
+  await expect(page).toHaveURL(/#\/backup/);
+});
+test('Home opens at its top: after the first start, and in the installed app on Android', async ({ page }) => {
+  test.skip(test.info().project.name !== 'android', 'Only there does going Home go back in the history.');
+  await installed(page);
+  await page.setViewportSize({ width: 915, height: 330 }); // so low that Home can be scrolled
+  await page.goto('/');
+  await page.getByLabel('Main currency').selectOption('GBP');
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await page.getByRole('button', { name: 'Start' }).click();
+  await expect(page.locator('.side')).toBeVisible();
+  const down = () => page.evaluate(() => scrollY),
+    side = (name: string) => page.locator('.side').getByRole('link', { name, exact: true }).click();
+  await expect.poll(down).toBe(0);
+  for (let i = 0; i < 2; i++) {
+    await page.evaluate(() => scrollTo(0, 60));
+    await expect.poll(down).toBe(60);
+    await side('Shared');
+    await expect(page).toHaveURL(/#\/shared/);
+    await side('Home');
+    await expect(page).toHaveURL(/#\/home/);
+    await page.waitForTimeout(400); // the browser scrolls a moment after going back
+    expect(await down()).toBe(0);
+  }
 });
 test('Back on Home closes the installed app on Android, wherever someone has been before', async ({ page }) => {
   test.skip(test.info().project.name !== 'android', 'On an iPhone nothing but the person closes an app.');
@@ -630,8 +1000,15 @@ const tabPicture = (page: Page) => page.locator('link[rel="icon"]').getAttribute
 async function hardToRead(page: Page, at: string) {
   // Colours that are still changing would be measured halfway.
   await still(page);
-  const r = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze(),
-    wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  const measure = () => new AxeBuilder({ page }).withRules(['color-contrast']).analyze();
+  let r = await measure();
+  if (r.violations.length) {
+    // A message can begin to fade while it is measured. What is really hard to read still is a moment later.
+    await page.waitForTimeout(500);
+    await still(page);
+    r = await measure();
+  }
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   return [
     ...r.violations.flatMap(v => v.nodes.map(n => `${at} ${n.target}`)),
     ...(wide > 0 ? [`${at} is ${wide} too wide`] : []),
@@ -819,7 +1196,7 @@ test('movement: what closes leaves softly and takes no taps, and not where less 
   expect(await moving()).toEqual([]);
 });
 test('the search in the menu: every page and part is found and shown', async ({ page, isMobile }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(test.info().project.name === 'android-device' ? 360_000 : 120_000);
   await start(page);
   await restore(page, sample());
   const box = page.getByRole('combobox', { name: 'Search the menu' }),
@@ -1182,13 +1559,54 @@ test('a page of the version before still starts when the new one has just taken 
     writeFileSync(files[1], html);
   }
 });
-test('a file that does not arrive at the start is asked for again', async ({ page }) => {
-  let refused = 0;
-  await page.route(/assets\/index-[\w-]+\.css/, r => (refused ? r.continue() : (refused++, r.abort())));
+for (const late of [false, true])
+  test(`a file that does not arrive at the start is asked for again${late ? ', also when that is known late' : ''}`, async ({
+    page,
+  }) => {
+    let refused = 0;
+    await page.route(/assets\/index-[\w-]+\.css/, async r => {
+      // Not once but until ExFin has noticed: Safari asks twice by itself, early and for real.
+      if (await page.evaluate(() => sessionStorage.getItem('again')).catch(() => null)) return r.continue();
+      refused++;
+      return r.abort();
+    });
+    // The browser can tell that the styles failed after ExFin has started. Here it always does.
+    if (late)
+      await page.addInitScript(() =>
+        addEventListener(
+          'error',
+          e => {
+            const file = e.target;
+            if (!(file instanceof HTMLLinkElement)) return;
+            if (!document.querySelector('[data-opening]')) return sessionStorage.setItem('late', 'yes');
+            e.stopImmediatePropagation();
+            const started = new MutationObserver(() => {
+              if (document.querySelector('[data-opening]')) return;
+              started.disconnect();
+              file.dispatchEvent(new Event('error'));
+            });
+            started.observe(document, { childList: true, subtree: true });
+          },
+          true,
+        ),
+      );
+    await page.goto('/');
+    // It may show itself bare for a moment. Then it opens once more, with its styles.
+    await expect
+      .poll(() => page.evaluate(() => getComputedStyle(document.body).margin).catch(() => 'opening'))
+      .toBe('0px');
+    await expect(page.getByRole('heading', { name: 'Set up in a moment' })).toBeVisible();
+    expect(refused).toBeGreaterThan(0);
+    if (late) expect(await page.evaluate(() => sessionStorage.getItem('late'))).toBe('yes');
+  });
+test('ExFin says so when its styles never arrive', async ({ page }) => {
+  // Otherwise it could have them from there.
+  await page.addInitScript(() => (navigator.serviceWorker.register = () => new Promise(() => {})));
+  await page.route(/assets\/index-[\w-]+\.css/, r => r.abort());
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Set up in a moment' })).toBeVisible();
-  expect(refused).toBe(1);
-  expect(await page.evaluate(() => getComputedStyle(document.body).margin)).toBe('0px');
+  await expect(page.getByText('ExFin could not load. Check your connection')).toBeVisible({ timeout: 15_000 });
+  await page.waitForTimeout(1500);
+  await expect(page.getByRole('heading', { name: 'Set up in a moment' })).toBeHidden();
 });
 test('a file that fails once ExFin has started does not load the page again', async ({ page }) => {
   // The browser fetches the other screens while the opening screen is still there. Here that fails at once.
@@ -1324,10 +1742,12 @@ test.describe('while the other screens are still loading', () => {
     await page.getByLabel('Main currency').selectOption('GBP');
     await page.getByRole('button', { name: 'Start', exact: true }).click();
     await page.getByRole('button', { name: 'Add transaction' }).filter({ visible: true }).click();
-    await expect(page.getByText('Opening ExFin…')).toBeVisible();
+    // Not by its words alone: after a slow start, the first opening screen is still fading away here, without a role.
+    const opening = page.getByRole('status').filter({ hasText: 'Opening ExFin…' });
+    await expect(opening).toBeVisible();
     send();
     await expect(dlg(page).getByLabel('Amount')).toBeVisible(); // what was pressed too early still happens
-    await expect(page.getByText('Opening ExFin…')).toHaveCount(0);
+    await expect(opening).toHaveCount(0);
   });
   // Their styles come with the first file. For that one, see "a file that does not arrive at the start".
   test('says so when their code did not arrive, and keeps what was done', async ({ page }) => {
@@ -1711,10 +2131,15 @@ test('on a phone no button stays lit after a tap, and what gets the focus is not
     const top = document.querySelector('nav.tabs')!.getBoundingClientRect().top,
       out: string[] = [];
     for (const e of document.querySelectorAll<HTMLElement>('main button, main select, main input')) {
-      e.scrollIntoView({ block: 'nearest' });
-      await new Promise(requestAnimationFrame);
-      const b = e.getBoundingClientRect();
-      if (b.height && b.bottom > top + 1) out.push(e.textContent || e.tagName);
+      const hidden = async () => {
+        e.scrollIntoView({ block: 'nearest' });
+        await new Promise(requestAnimationFrame);
+        const b = e.getBoundingClientRect();
+        return b.height && b.bottom > top + 1;
+      };
+      // A page that is still filling can move just then. What is really under the bar still is a moment later.
+      if ((await hidden()) && (await new Promise(r => setTimeout(r, 400)), await hidden()))
+        out.push(e.textContent || e.tagName);
     }
     return out;
   });

@@ -103,13 +103,14 @@ function settle() {
     f();
   } else endAtHome();
 }
+const atHome = () => /^(#\/?(home)?)?$/.test(location.hash);
 /**
  * Coming to Home ends the way back: Back would go through the pages seen before, one by one, and closes the app only
  * after the last of them. Nothing on a page can close the app, but Back on the first page does. So this goes back to the
  * first page and makes that one Home. Nothing of it can be seen.
  */
 function endAtHome() {
-  if (own || leaving || entries.length || !/^(#\/?(home)?)?$/.test(location.hash)) return;
+  if (own || leaving || entries.length || !atHome()) return;
   const all = moves?.entries() ?? [],
     at = moves?.currentEntry?.index ?? 0;
   let first = at;
@@ -126,6 +127,7 @@ function endAtHome() {
 function arrived() {
   own = homing = false;
   history.replaceState(null, '', '#/home');
+  history.scrollRestoration = 'manual';
   scrollTo(0, 0);
   // A form that was opened in this moment needs its place in the history again.
   entries = entries.filter(e => !e.closed);
@@ -140,8 +142,11 @@ function arrived() {
 /** Makes Back on Home close the app, where ExFin is an app on an Android phone. Returns how to stop. */
 export function homeCloses(): () => void {
   if (!ANDROID_APP) return () => {};
-  // After those who show the new page.
-  const later = () => void setTimeout(endAtHome);
+  const later = () => {
+    // Going back to the first page, the browser would also scroll to where that page was left. Home opens at its top.
+    history.scrollRestoration = atHome() ? 'manual' : 'auto';
+    setTimeout(endAtHome); // after those who show the new page
+  };
   later();
   addEventListener('hashchange', later);
   return () => removeEventListener('hashchange', later);
@@ -213,10 +218,14 @@ export const holdHistory = () => void (leaving = true);
 /**
  * Loads ExFin again, from any dialog. A dialog that closes meanwhile would step back in the history, and that makes
  * the browser forget the loading, so from here on none does.
+ *
+ * The page is gone at once. Otherwise the next screen would show for a moment, for example the first one after
+ * everything was erased, and a press on it would lead nowhere.
  * @param to the page to open, or the same one
  * @returns never finishes: the page is on its way out
  */
 export function startOver(to?: string): Promise<never> {
+  document.getElementById('root')!.style.display = 'none';
   const move = () => {
     leaving = true;
     if (to) location.hash = `/${to}`;

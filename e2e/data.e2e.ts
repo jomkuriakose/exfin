@@ -462,7 +462,10 @@ test.describe('Google Drive', () => {
     );
     await open(page, 'settings');
     await page.getByRole('button', { name: 'Erase this device' }).click();
+    // Erasing opens the page again. The one before shows the first page for a moment too, and takes no press with it.
+    const again = page.waitForEvent('load');
     await dlg(page).getByRole('button', { name: 'Erase everything' }).click();
+    await again;
     await page.getByRole('button', { name: 'Restore a backup' }).click();
     await expect(page.getByRole('button', { name: 'Set up Google Drive' })).toBeVisible();
     await open(page, 'security');

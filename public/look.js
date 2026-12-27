@@ -29,15 +29,18 @@ let trying = false;
 addEventListener(
   'error',
   e => {
-    const says = document.querySelector('[data-opening]');
-    if (trying || !says || !(e.target instanceof HTMLScriptElement || e.target instanceof HTMLLinkElement)) return;
+    const says = document.querySelector('[data-opening]'),
+      // The browser can tell that these failed just after ExFin has started. Without them it would stay bare for good.
+      styles = e.target instanceof HTMLLinkElement && /\/assets\/index-[^/]*\.css$/.test(e.target.href);
+    if (trying || !(says || styles) || !(e.target instanceof HTMLScriptElement || e.target instanceof HTMLLinkElement))
+      return;
     try {
       const last = Number(sessionStorage.getItem('again'));
       if (Date.now() - last > 20000) {
         sessionStorage.setItem('again', Date.now());
         trying = true;
         // Without its styles, ExFin would show itself bare in the meantime.
-        if (e.target.rel === 'stylesheet') document.documentElement.hidden = true;
+        if (styles) document.documentElement.hidden = true;
         // Safari on iPhone remembers that a file failed, also over a refresh. So it is told to ask for them afresh.
         const files = [...document.querySelectorAll('script[src], link[href*="/assets/"]')].map(f => f.src || f.href),
           wait = ms => new Promise(done => setTimeout(done, ms));
@@ -52,7 +55,14 @@ addEventListener(
     } catch {
       // Without storage it can't tell a second time from the first, so it doesn't try again.
     }
-    says.textContent = 'ExFin could not load. Check your connection, then open it again. Your data is not affected.';
+    let place = says;
+    if (styles) {
+      // ExFin starts without its styles too, and would show itself bare. This takes its place.
+      document.getElementById('root').hidden = true;
+      place = document.body.appendChild(document.createElement('p'));
+    }
+    place.textContent =
+      'ExFin could not load. Check your connection, then open it again. Your data is not affected.';
   },
   true,
 );

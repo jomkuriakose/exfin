@@ -101,21 +101,30 @@ export function tidyAmount(text: string, opts: { signed?: boolean; pasted?: bool
 /**
  * An amount as text, with the commas as chosen in Settings.
  * @param minor the amount in the smallest unit
- * @param opts sign: also show a plus. compact: short, such as 1.2K
+ * @param opts sign: also show a plus. compact: short, such as $12.3K. bare: as short as it gets, such as 12K, for a
+ *   place that is too narrow for more and has the currency beside it
  */
-export function fmt(minor: number, currency: string, opts: { sign?: boolean; compact?: boolean } = {}): string {
+export function fmt(
+  minor: number,
+  currency: string,
+  opts: { sign?: boolean; compact?: boolean; bare?: boolean } = {},
+): string {
   const d = digits(currency),
     amount = (minor || 0) / 10 ** d;
   const f = new Intl.NumberFormat(numberLocale(), {
-    style: 'currency',
-    currency,
-    currencyDisplay: 'narrowSymbol',
+    ...(opts.bare
+      ? { notation: 'compact' }
+      : {
+          style: 'currency',
+          currency,
+          currencyDisplay: 'narrowSymbol',
+          ...(opts.compact
+            ? { notation: 'compact', maximumFractionDigits: 1, minimumFractionDigits: 0 }
+            : { minimumFractionDigits: d, maximumFractionDigits: d }),
+        }),
     signDisplay: opts.sign ? 'exceptZero' : 'negative',
-    ...(opts.compact
-      ? { notation: 'compact', maximumFractionDigits: 1, minimumFractionDigits: 0 }
-      : { minimumFractionDigits: d, maximumFractionDigits: d }),
   });
-  if (!opts.compact || grouping !== 'indian') return f.format(amount);
+  if (!(opts.compact || opts.bare) || grouping !== 'indian') return f.format(amount);
   // Older browsers write T for thousand in India, which reads as trillion.
   return f
     .formatToParts(amount)

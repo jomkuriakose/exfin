@@ -2,7 +2,7 @@
  * The book of colours, the jobs its colours get, and the designs.
  * @module
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { BOOK_SIZE, COLOURS, isColours, type ColourSet } from '../src/lib/colours';
 import { DESIGNS, seeing, stays, strip, type Seen } from '../src/lib/designs';
@@ -92,6 +92,19 @@ it('every design has a style, and sets everything that the small pictures use', 
     for (const v of ['bg', 'surface', 'ink', 'line', 'strong', 'r', 'r-button', 'edge', 'lift', 'font', 'head'])
       expect(own, `${d} --${v}`).toContain(`--${v}:`);
   }
+});
+it('every value that the styles use exists: a browser leaves out the whole line if one is missing', () => {
+  const css = (readFileSync('src/styles.css', 'utf8') + readFileSync('src/designs.css', 'utf8')).replace(
+      /\/\*[^]*?\*\//g,
+      '',
+    ),
+    // Some are set by the program: the colours of a combination, the strip, a chart.
+    code = readdirSync('src', { recursive: true, encoding: 'utf8' })
+      .filter(f => /\.tsx?$/.test(f))
+      .map(f => readFileSync(`src/${f}`, 'utf8'))
+      .join(),
+    set = new Set([...css.matchAll(/(--[\w-]+)\s*:/g), ...code.matchAll(/(--[\w-]+)/g)].map(m => m[1]));
+  expect([...css.matchAll(/var\((--[\w-]+)/g)].map(m => m[1]).filter(v => !set.has(v))).toEqual([]);
 });
 /** One colour laid over another, as color-mix does. */
 const over = (a: string, b: string, part: number) =>

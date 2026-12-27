@@ -31,12 +31,13 @@ export const test = base.extend<{ watch: void }, { phone: Phone | null }>({
     await use(phone?.context ?? context);
   },
   page: async ({ context, phone }, use, info) => {
+    // Before the page is made: on a busy computer that alone can take long.
+    if (phone) info.setTimeout(info.timeout * 3);
     const page = await context.newPage();
     if (!phone) {
       await use(page);
       return;
     }
-    info.setTimeout(info.timeout * 3);
     const c = await context.newCDPSession(page);
     await context.setOffline(false);
     for (const port of ['5197', '5198'])
@@ -70,8 +71,9 @@ export const test = base.extend<{ watch: void }, { phone: Phone | null }>({
       page.on('pageerror', e => errors.push(String(e)));
       page.on('console', m => {
         // The second is a setting for Chrome. WebKit on Linux calls it an error, and ignores it as it should.
+        // The third: Chrome says so when a page is left while it fetches the icon. "installable" asks for every icon.
         const fine =
-          /Failed to load resource|^Viewport argument key "interactive-widget" not recognized and ignored\.$/;
+          /Failed to load resource|^Viewport argument key "interactive-widget" not recognized and ignored\.$|^Error while trying to use the following icon from the Manifest/;
         if (m.type() === 'error' && !fine.test(m.text())) errors.push(m.text());
       });
       await use();

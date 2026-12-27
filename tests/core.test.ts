@@ -245,6 +245,27 @@ describe('money', () => {
     old.mockRestore();
     expect(fmt(40000000, 'INR', { compact: true })).toBe('₹4L');
   });
+  it('the shortest amounts have no currency, and decimals only below ten', () => {
+    setGrouping('indian');
+    const inr = (n: number) => fmt(n * 100, 'INR', { bare: true });
+    expect([12345, 1234, 45.4, 987654, -987654, 12345678].map(inr)).toEqual([
+      '12K',
+      '1.2K',
+      '45',
+      '9.9L',
+      '-9.9L',
+      '1.2Cr',
+    ]);
+    const old = vi.spyOn(Intl.NumberFormat.prototype, 'formatToParts').mockReturnValue([
+      { type: 'integer', value: '12' },
+      { type: 'compact', value: 'T' },
+    ] as Intl.NumberFormatPart[]);
+    expect(inr(12345)).toBe('12K');
+    old.mockRestore();
+    setGrouping('thousands');
+    expect(fmt(98765400, 'GBP', { bare: true })).toBe('988K');
+    setGrouping();
+  });
   it('converts between currencies with different decimals', () => {
     expect(convert(1000, 'JPY', 'USD', 'USD', { JPY: 0.0065 })).toBe(650);
     expect(convert(1, 'EUR', 'USD', 'USD', {})).toBeNull();
