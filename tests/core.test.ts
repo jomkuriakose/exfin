@@ -72,7 +72,7 @@ describe('ledger', () => {
     shared: { payers: { me: 9000 }, shares: { me: 3000, a: 3000, b: 3000 }, mode: 'equal' },
   });
   it('counts only my share as spending, but the whole payment leaves the account', () => {
-    expect(myExpense(dinner)).toBe(3000);
+    expect(myExpense(dinner, data())).toBe(3000);
     expect(accountDelta(dinner, 'chk')).toBe(-9000);
     expect(owedToMe(dinner)).toEqual({ a: 3000, b: 3000 });
   });
@@ -83,7 +83,7 @@ describe('ledger', () => {
       shared: { payers: { a: 1000 }, shares: { me: 500, a: 500 }, mode: 'equal' },
     });
     expect(owedToMe(t)).toEqual({ a: -500 });
-    expect(myExpense(t)).toBe(500);
+    expect(myExpense(t, data())).toBe(500);
     expect(accountDelta(t, 'chk')).toBe(0);
   });
   it('several payers', () => {
@@ -103,8 +103,8 @@ describe('ledger', () => {
     });
     expect(personBalances([dinner, s]).a.USD).toBe(0);
     expect(accountDelta(s, 'chk')).toBe(3000);
-    expect(myExpense(s)).toBe(0);
-    expect(lines(s, 'income', data().settings)).toEqual([]);
+    expect(myExpense(s, data())).toBe(0);
+    expect(lines(s, 'income', data())).toEqual([]);
   });
   it('making the suggested group payments settles every person', () => {
     const g = (o: object) =>
@@ -157,7 +157,7 @@ describe('ledger', () => {
         { tagId: 'fun', amount: 3000 },
       ],
     };
-    expect(lines(t, 'expense', data().settings).map(l => l.amount)).toEqual([2000, 1000]);
+    expect(lines(t, 'expense', data()).map(l => l.amount)).toEqual([2000, 1000]);
   });
   it('drills into nested tags', () => breakdownOk());
 });

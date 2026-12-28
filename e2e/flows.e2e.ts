@@ -6,6 +6,7 @@ import {
   dlg,
   download,
   expect,
+  hardToRead,
   newTx,
   open,
   person,
@@ -14,6 +15,7 @@ import {
   saveTx,
   setDate,
   start,
+  still,
   test,
 } from './helpers';
 
@@ -384,8 +386,10 @@ test('receipt: a photo is cropped, turned and made smaller', async ({ page }) =>
   await d.getByLabel(CHOOSE).setInputFiles(file);
   const crop = page.getByRole('dialog', { name: 'Crop the receipt' });
   // Cut off the right half: the corner is dragged with a finger or mouse, then moved with the keys.
-  const corner = crop.getByRole('button', { name: /^Bottom right corner/ }),
-    box = (await crop.locator('.crop').boundingBox())!;
+  const corner = crop.getByRole('button', { name: /^Bottom right corner/ });
+  await corner.hover();
+  await still(page); // Measured while the window still slides open, the photo would be somewhere else.
+  const box = (await crop.locator('.crop').boundingBox())!;
   await corner.hover();
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * 0.6, box.y + box.height - 20, { steps: 5 });
@@ -914,6 +918,7 @@ test('GST: from the form to the totals and the file', async ({ page }) => {
   await d.getByRole('button', { name: 'More details' }).click();
   await expect(d.getByText('GST', { exact: true })).toHaveCount(0); // off until asked for
   await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
   await open(page, 'settings');
   await page.getByLabel('Keep GST records').click();
   await expect(page.getByLabel('Keep GST records')).toBeChecked();
@@ -1495,4 +1500,1159 @@ test('split by amount or percent: the rest goes to those not typed, and typed on
   await saveTx(page);
   await open(page, 'people');
   await expect(page.getByRole('button', { name: /^Ana/ })).toContainText('owes you £25.00');
+});
+/** Nothing on the page that is hard to read or to use with a screen reader. */
+const readable = async (page: Page) => {
+  await still(page);
+  expect(await hardToRead(page)).toEqual([]);
+};
+/** Adds a group of you and others. Without a kind it is left as the form offers it. */
+async function addGroup(page: Page, name: string, who: string[], kind?: 'Joint group') {
+  await open(page, 'shared');
+  await page.locator('main').getByRole('button', { name: 'Add group' }).click();
+  const d = dlg(page);
+  await expect(d.getByRole('button', { name: 'Simple group' })).toHaveAttribute('aria-pressed', 'true');
+  if (kind) await d.getByRole('button', { name: kind }).click();
+  await d.getByLabel('Group name').fill(name);
+  for (const n of who) await person(page, n);
+  return d;
+}
+const saveGroup = async (page: Page, name: string) => {
+  await dlg(page)
+    .getByRole('button', { name: /^(Add|Save) group$/ })
+    .click();
+  await expect(dlg(page)).toBeHidden();
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+  await page.waitForFunction(() => !history.state?.dialog);
+};
+test('joint group: pays and shares like a person, with parts of 60 and 40', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Bank', '1000');
+  let d = await addGroup(page, 'Our family', ['Ravi'], 'Joint group');
+  await expect(d.getByLabel('Everyone has the same part')).toBeChecked();
+  await d.getByLabel('Everyone has the same part').uncheck();
+  await d.getByLabel('You: part').fill('0');
+  await d.getByLabel('Ravi: part').fill('0');
+  await expect(d.getByRole('alert')).toHaveText('Give at least one person a part.');
+  await expect(d.getByRole('button', { name: 'Add group' })).toBeDisabled();
+  await d.getByLabel('You: part').fill('3');
+  await d.getByLabel('Ravi: part').fill('2');
+  await expect(d.getByText('60%')).toBeVisible();
+  await readable(page);
+  await saveGroup(page, 'Our family');
+
+  // Paid by me, all of it for the group.
+  const main = page.locator('main');
+  await page.getByRole('button', { name: 'Add payment' }).click();
+  d = dlg(page);
+  const whom = d.getByRole('group', { name: 'For' });
+  await expect(whom.getByRole('button', { name: 'Our family' })).toHaveAttribute('aria-pressed', 'true');
+  await d.getByLabel('Amount', { exact: true }).fill('50');
+  await expect(d.getByText('Your part: £30.00')).toBeVisible();
+  await expect(d.getByRole('group', { name: 'How to split' })).toHaveCount(0);
+  await d.getByLabel('Description').fill('Groceries');
+  await readable(page);
+  await saveTx(page);
+  await expect(main).toContainText('spent by the group. Your part is £30.00.');
+  await expect(main).toContainText('Our family pays you');
+  await expect(main.getByRole('button', { name: /Groceries/ })).toContainText('-£50.00');
+  await readable(page);
+
+  // From the plain expense form, one tap away. The group pays this one itself.
+  d = await newTx(page);
+  await expect(whom.getByRole('button', { name: 'You' })).toHaveAttribute('aria-pressed', 'true');
+  await d.getByLabel('Amount', { exact: true }).fill('20');
+  await d.getByLabel('Description').fill('Milk');
+  await whom.getByRole('button', { name: 'Our family' }).click();
+  await expect(d.getByRole('button', { name: 'Shared bill' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(d.getByLabel('Amount', { exact: true })).toHaveValue('20');
+  await d.getByRole('button', { name: 'Our family paid', exact: true }).click();
+  await expect(d.getByLabel(/^From account/)).toHaveCount(0);
+  await saveTx(page);
+  // The group pays for something of mine. Back to "You" leaves who paid as it is.
+  d = await newTx(page, 'Shared bill');
+  await d.getByLabel('Amount', { exact: true }).fill('15');
+  await d.getByLabel('Description').fill('Shoes');
+  await whom.getByRole('button', { name: 'Our family' }).click();
+  await d.getByRole('button', { name: 'Our family paid', exact: true }).click();
+  await whom.getByRole('button', { name: 'You' }).click();
+  await saveTx(page);
+
+  // With a friend: the group takes the place of its members, and can count as two.
+  d = await newTx(page, 'Shared bill');
+  await d.getByLabel('Amount', { exact: true }).fill('30');
+  await d.getByLabel('Description').fill('Dinner');
+  await person(page, 'Meera');
+  await expect(d.getByRole('button', { name: 'Remove You' })).toBeVisible();
+  await d.getByRole('button', { name: 'Our family', exact: true }).click();
+  await expect(d.getByRole('button', { name: 'Remove You' })).toHaveCount(0);
+  await expect(d.getByText('Your part: £9.00')).toBeVisible();
+  await d.getByRole('button', { name: 'Count Our family as 2 people' }).click();
+  await expect(d.getByText('Your part: £12.00')).toBeVisible();
+  await saveTx(page);
+  d = await newTx(page);
+  await d.getByLabel('Amount', { exact: true }).fill('7');
+  await d.getByLabel('Description').fill('Lunch');
+  await saveTx(page);
+
+  // 30 + 12 + 15 + 12 + 7 is mine. Without the group 15 + 7. The group spent 50 + 20 + 20.
+  await open(page, 'home');
+  const eyes = (n: string) => page.getByRole('group', { name: 'Whose spending' }).getByRole('button', { name: n });
+  await expect(main).toContainText('Spent this month£76.00');
+  await eyes('Without group').click();
+  await expect(main).toContainText('Spent on your own this month£22.00');
+  await expect(main).toContainText('Left out: your part of the group£54.00');
+  await expect(main.getByRole('button', { name: /Groceries/ })).toHaveCount(0);
+  await readable(page);
+  await eyes('Whole group').click();
+  await expect(main).toContainText('Spent by the group this month£90.00');
+  await expect(main).toContainText('Your part of it£54.00');
+  await expect(main.getByRole('button', { name: /Lunch/ })).toHaveCount(0);
+  // The choice holds on other pages, and after a new start.
+  await page.reload();
+  await expect(main).toContainText('Spent by the group this month£90.00');
+  await open(page, 'transactions');
+  await expect(eyes('Whole group')).toHaveAttribute('aria-pressed', 'true');
+  await expect(main).toContainText('Spent £90.00');
+  await expect(main).not.toContainText('income');
+  await open(page, 'insights');
+  await expect(main.locator('.hero')).toHaveText('£90.00');
+  await expect(main.getByRole('heading', { name: 'Net worth, last 12 months' })).toHaveCount(0);
+  await eyes('All mine').click();
+  await expect(main.locator('.hero')).toHaveText('£76.00');
+
+  // Settling up: 50 + 20 of the dinner, less the shoes. Meera owes me, as I paid.
+  await open(page, 'people');
+  await expect(main.getByRole('button', { name: /^Our family/ })).toContainText('owes you £55.00');
+  await expect(main.getByRole('button', { name: /^Meera/ })).toContainText('owes you £10.00');
+  await main.getByRole('button', { name: /^Our family/ }).click();
+  await expect(page.getByRole('heading', { name: 'Our family', level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: 'Settle' }).click();
+  await expect(dlg(page).getByLabel('Amount', { exact: true })).toHaveValue('55.00');
+  await expect(dlg(page).getByLabel('Group')).toHaveCount(0);
+  await saveTx(page);
+  await expect(main).toContainText('Everyone is settled up.');
+  await expect(main).toContainText('spent by the group. Your part is £54.00.');
+  // 1000 - 50 - 30 - 7 + 55.
+  await open(page, 'accounts');
+  await expect(main.getByRole('button', { name: /^Bank/ })).toContainText('£968.00');
+});
+test('joint group: a friend and the group settle, debts can be off, and by name', async ({ page }) => {
+  await start(page);
+  await addGroup(page, 'Home', ['Ravi'], 'Joint group');
+  await saveGroup(page, 'Home');
+  const main = page.locator('main');
+  await page.getByRole('button', { name: 'Add payment' }).click();
+  let d = dlg(page);
+  await d.getByLabel('Amount', { exact: true }).fill('40');
+  await d.getByLabel('Description').fill('Tickets');
+  await d.getByRole('button', { name: 'Home paid', exact: true }).click();
+  await person(page, 'Meera');
+  await expect(d.getByLabel('Group')).toHaveValue(''); // Meera would not know the group
+  await saveTx(page);
+  await expect(main).toContainText('Meera pays Home');
+  await page.getByRole('button', { name: 'Settle' }).click();
+  await saveTx(page);
+  await expect(main).toContainText('Everyone is settled up.');
+  await open(page, 'people');
+  await expect(main.getByRole('button', { name: /^Meera/ })).toContainText('settled up');
+
+  // By name, as before the group was a joint one: it is still the group's spending, and 5 of it is mine.
+  await open(page, 'shared');
+  await main.getByRole('button', { name: /^Home/ }).click();
+  await page.getByRole('button', { name: 'Add payment' }).click();
+  d = dlg(page);
+  await d.getByLabel('Amount', { exact: true }).fill('10');
+  await d.getByLabel('Description').fill('Tea');
+  await d.getByRole('button', { name: 'Split between its people by name' }).click();
+  await expect(d.getByRole('button', { name: 'Remove Ravi' })).toBeVisible();
+  await expect(d.getByLabel('Group')).not.toHaveValue('');
+  await saveTx(page);
+  await expect(main).toContainText('£30.00spent by the group. Your part is £15.00.');
+  await expect(main).toContainText('Ravi pays you');
+
+  // No debts: nothing about owing, here or among the people.
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  d = dlg(page);
+  await expect(d.getByRole('group', { name: 'Kind of group' })).toHaveCount(0);
+  await expect(d.getByRole('button', { name: 'Make it an activity' })).toHaveCount(0);
+  await d.getByLabel(/Keep track of who/).uncheck();
+  await saveGroup(page, 'Home');
+  await expect(main).not.toContainText('Who pays whom');
+  await expect(main).not.toContainText('Balances');
+  await expect(main.getByRole('button', { name: /Tea/ })).not.toContainText('lent');
+  await open(page, 'people');
+  await expect(main.getByRole('button', { name: /^Ravi/ })).toContainText('settled up');
+});
+test('joint group: from a backup, from a simple group with bills, and two of them', async ({ page }) => {
+  const doc: any = sample(0);
+  doc.tables.groups.push({ id: 'g2', name: 'Parents', memberIds: ['p2'], joint: { parts: { me: 1, p2: 1 } } });
+  await start(page);
+  await restore(page, doc);
+  const main = page.locator('main'),
+    eyes = (n: string) => page.getByRole('group', { name: 'Whose spending' }).getByRole('button', { name: n });
+  await open(page, 'shared/g1');
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await dlg(page).getByRole('button', { name: 'Joint group' }).click();
+  await expect(dlg(page).getByText('can’t be made a simple one again')).toBeVisible();
+  await saveGroup(page, 'Trip');
+  // Its bill of 90 stays, and is the group's spending now. A third of it is mine.
+  await expect(main).toContainText('£90.00');
+  await expect(main).toContainText('Your part is £30.00');
+  await expect(main).toContainText('Sam pays you');
+  await page.getByRole('button', { name: 'Add payment' }).click();
+  await dlg(page).getByLabel('Amount', { exact: true }).fill('9');
+  await saveTx(page);
+  await open(page, 'shared/g2');
+  await page.getByRole('button', { name: 'Add payment' }).click();
+  await dlg(page).getByLabel('Amount', { exact: true }).fill('8');
+  await saveTx(page);
+  // Without groups: nothing. One of them can be put back, but not both taken away.
+  await open(page, 'transactions?from=2020-01-01');
+  await eyes('Whole group').click();
+  await expect(main).toContainText('Spent £107.00');
+  const show = page.getByRole('group', { name: 'Show', exact: true });
+  await show.getByRole('button', { name: 'Trip' }).click();
+  await expect(main).toContainText('Spent £8.00');
+  await show.getByRole('button', { name: 'Parents' }).click();
+  await expect(main).toContainText('Spent £8.00');
+  await eyes('Without group').click();
+  await expect(main).toContainText('Spent £33.00');
+  await readable(page);
+});
+/** The row of an account, a person or a transaction on the page. */
+const rowOf = (page: Page, name: string) =>
+  page
+    .locator('main')
+    .getByRole('button', { name: new RegExp('^' + name) })
+    .first();
+test('joint account: the group pays from it, money goes in and out, and my part is mine', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Bank', '1000');
+  await addGroup(page, 'Our family', ['Ravi'], 'Joint group');
+  await saveGroup(page, 'Our family');
+  const main = page.locator('main'),
+    joint = 'Home account (GBP)';
+  // Until the group has an account, nothing asks for one.
+  await page.getByRole('button', { name: 'Add payment' }).click();
+  let d = dlg(page);
+  await d.getByRole('button', { name: 'Our family paid', exact: true }).click();
+  await expect(d.getByLabel('From account')).toHaveCount(0);
+  await d.getByRole('button', { name: 'Close' }).click();
+  await page.waitForFunction(() => !history.state?.dialog);
+
+  await page.getByRole('button', { name: 'Add joint account' }).click();
+  await expect(d.getByLabel('Belongs to')).toHaveValue(/.+/);
+  await expect(d.getByLabel('Type').getByRole('option', { name: 'Investment' })).toHaveCount(1);
+  await d.getByLabel('Name').fill('Home account');
+  await d.getByLabel('Balance when you start').fill('200');
+  await readable(page);
+  await d.getByRole('button', { name: 'Add account' }).click();
+  await expect(d).toBeHidden();
+  await page.waitForFunction(() => !history.state?.dialog);
+  // Half of it is mine: 1000 + 100.
+  await open(page, 'accounts');
+  await expect(main).toContainText('Your part of them is £100.00');
+  await open(page, 'home');
+  await expect(main.locator('.hero')).toHaveText('£1,100.00');
+
+  // An expense still starts without an account. Choosing the joint one makes the group pay, for itself.
+  d = await newTx(page);
+  const from = d.getByLabel('From account'),
+    whom = d.getByRole('group', { name: 'For' }).getByRole('button', { name: 'Our family' });
+  await expect(from.locator('option:checked')).toHaveText('No account');
+  await expect(from.locator('optgroup')).toHaveAttribute('label', 'Our family');
+  await d.getByLabel('Amount', { exact: true }).fill('40');
+  await d.getByLabel('Description').fill('Groceries');
+  await from.selectOption({ label: joint });
+  await expect(whom).toHaveAttribute('aria-pressed', 'true');
+  await expect(d.getByText('Your part: £20.00')).toBeVisible();
+  // My own account again: I paid, for the group. And back.
+  await from.selectOption({ label: 'Bank (GBP)' });
+  await expect(d.getByText('Only you can see which accounts you used.')).toBeVisible();
+  await expect(whom).toHaveAttribute('aria-pressed', 'true');
+  await from.selectOption({ label: joint });
+  await readable(page);
+  await saveTx(page);
+  await expect(rowOf(page, 'Groceries')).toContainText('Our family paid from Home account');
+  await expect(rowOf(page, 'Groceries')).toContainText('-£20.00');
+  // Nobody owes anything for it, and it opens the way it was saved.
+  await rowOf(page, 'Groceries').click();
+  await expect(from.locator('option:checked')).toHaveText(joint);
+  await saveTx(page);
+
+  // From the group's page: in, out and an income.
+  const family = async () => {
+    await open(page, 'shared');
+    await main.getByRole('button', { name: /^Our family/ }).click();
+    await expect(page.getByRole('heading', { name: 'Our family', level: 1 })).toBeVisible();
+  };
+  await family();
+  await page.getByRole('button', { name: 'Put money in' }).click();
+  await expect(d.getByLabel(/^From/).locator('option:checked')).toHaveText('Bank (GBP)');
+  await expect(d.getByLabel(/^To/).locator('option:checked')).toHaveText(joint);
+  await expect(d.getByLabel('Put in by')).toHaveCount(0);
+  await expect(d.getByText('Everyone in Our family sees this. Not which account of yours.')).toBeVisible();
+  await d.getByLabel('Amount', { exact: true }).fill('300');
+  await saveTx(page);
+  await page.getByRole('button', { name: 'Put money in' }).click();
+  await d.getByLabel(/^From/).selectOption({ label: 'Outside ExFin' });
+  await d.getByLabel('Put in by').selectOption({ label: 'Ravi' });
+  await d.getByLabel('Amount', { exact: true }).fill('100');
+  await readable(page);
+  await saveTx(page);
+  await page.getByRole('button', { name: 'Take money out' }).click();
+  await d.getByLabel('Amount', { exact: true }).fill('50');
+  await d.getByLabel(/^To/).selectOption({ label: 'Outside ExFin' });
+  await expect(d.getByLabel('Taken out by').locator('option:checked')).toHaveText('You');
+  await saveTx(page);
+  await page.getByRole('button', { name: 'Add income' }).click();
+  await d.getByLabel('Amount', { exact: true }).fill('10');
+  await d.getByLabel('Description').fill('Interest');
+  await saveTx(page);
+  // 200 - 40 + 300 + 100 - 50 + 10.
+  await expect(main).toContainText('£520.00in the accounts of the group. Your part is £260.00.');
+  await expect(main).toContainText('You£300.00 in, £50.00 out£250.00');
+  await expect(main).toContainText('£40.00spent by the group. Your part is £20.00.');
+  await expect(main).toContainText('Everyone is settled up.');
+  await expect(rowOf(page, 'Transfer')).toContainText(/Home account to you|Ravi to Home account|Bank to Home account/);
+  await readable(page);
+
+  // 1000 - 300 is my own. Half of 520 is mine too.
+  await open(page, 'home');
+  const eyes = (n: string) => page.getByRole('group', { name: 'Whose spending' }).getByRole('button', { name: n });
+  await expect(main.locator('.hero')).toHaveText('£960.00');
+  await expect(main).toContainText('Income this month£5.00');
+  await eyes('Without group').click();
+  await expect(main.locator('.hero')).toHaveText('£700.00');
+  await expect(rowOf(page, 'Home account')).toHaveCount(0);
+  await eyes('Whole group').click();
+  await expect(main).toContainText('What the group has');
+  await expect(main.locator('.hero')).toHaveText('£520.00');
+  await expect(main).toContainText('Income of the group this month£10.00');
+  await expect(rowOf(page, 'Home account')).toContainText('Our family, your part £260.00');
+  await readable(page);
+  await open(page, 'insights');
+  await expect(main.getByRole('heading', { name: 'What the group has, last 12 months' })).toBeVisible();
+  await main.getByRole('button', { name: 'Income' }).click();
+  await expect(main.locator('.hero').first()).toHaveText('£10.00');
+  await eyes('All mine').click();
+  await expect(main.locator('.hero').first()).toHaveText('£5.00');
+});
+test('joint account: from an account of mine, and what the form allows', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Bank', '1000');
+  await addAccount(page, 'Savings', '50');
+  const main = page.locator('main');
+  let d = await newTx(page);
+  await d.getByLabel('Amount', { exact: true }).fill('30');
+  await d.getByLabel('Description').fill('Secret');
+  await d.getByLabel('From account').selectOption({ label: 'Bank (GBP)' });
+  await saveTx(page);
+  await open(page, 'accounts');
+  await rowOf(page, 'Bank').click();
+  await expect(page.getByRole('button', { name: 'Make it a joint account' })).toHaveCount(0); // there is no group yet
+  for (const n of ['Our family', 'Parents']) {
+    await addGroup(page, n, ['Ravi'], 'Joint group');
+    await saveGroup(page, n);
+  }
+  await open(page, 'accounts');
+  await rowOf(page, 'Bank').click();
+  await page.getByRole('button', { name: 'Make it a joint account' }).click();
+  await d.getByLabel('Joint group').selectOption({ label: 'Our family' });
+  await expect(d).toContainText('the £970.00 in it now moves there');
+  await readable(page);
+  await d.getByRole('button', { name: 'Make it a joint account' }).click();
+  await expect(main).toContainText('Checking balance of Our family'.replace('Checking', 'Savings'));
+  await expect(main.locator('.hero')).toHaveText('£970.00');
+  await expect(main).not.toContainText('Secret');
+  await expect(page.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0); // money went through it
+  await open(page, 'accounts');
+  await expect(main).toContainText('Your part of them is £485.00');
+  await page.getByText('Archived (1)').click();
+  await expect(main.locator('details').getByRole('button', { name: /^Bank/ })).toContainText('£0.00');
+
+  // An account of the other group, too. One can be deleted while nothing goes through it.
+  await page.getByRole('button', { name: 'Add account' }).click();
+  await d.getByLabel('Name').fill('Garden');
+  await d.getByLabel('Type').selectOption({ label: 'Savings' });
+  await d.getByLabel('Belongs to').selectOption({ label: 'Parents' });
+  await expect(d.getByLabel('Type').locator('option:checked')).toHaveText('Savings');
+  await d.getByRole('button', { name: 'Add account' }).click();
+  await expect(d).toBeHidden();
+  await page.waitForFunction(() => !history.state?.dialog);
+  await rowOf(page, 'Garden').click();
+  await expect(page.getByRole('button', { name: 'Delete', exact: true })).toBeVisible();
+
+  // Money can't go straight from one group to the other: neither would see where it came from.
+  await page.getByRole('button', { name: 'Put money in' }).click();
+  await d.getByLabel('Amount', { exact: true }).fill('5');
+  await d.getByLabel(/^From/).selectOption({ label: 'Bank (GBP)' });
+  await d.getByRole('button', { name: 'Add transaction' }).click();
+  await expect(d.getByText('Money can’t go straight from one joint group to another.')).toBeVisible();
+  await d.getByLabel(/^From/).selectOption({ label: 'Savings (GBP)' });
+  await saveTx(page);
+  await expect(main.locator('.hero')).toHaveText('£5.00');
+
+  // "Add payment" on the account's page: the group pays. Another type keeps the account.
+  await page.getByRole('button', { name: 'Add payment' }).click();
+  await expect(d.getByLabel('From account').locator('option:checked')).toHaveText('Garden (GBP)');
+  await d.getByRole('button', { name: 'Income', exact: true }).click();
+  await expect(d.getByLabel('Into account').locator('option:checked')).toHaveText('Garden (GBP)');
+  await d.getByRole('button', { name: 'Transfer', exact: true }).click();
+  await expect(d.getByLabel(/^From/).locator('option:checked')).toHaveText('Garden (GBP)');
+  await expect(d.getByLabel(/^To/).locator('option:checked')).toHaveText('Savings (GBP)');
+  await d.getByRole('button', { name: 'Expense', exact: true }).click();
+  await expect(d.getByLabel('From account').locator('option:checked')).toHaveText('Garden (GBP)');
+  await d.getByRole('button', { name: 'Investment', exact: true }).click();
+  await expect(d.getByLabel('From account').locator('option:checked')).toHaveText('Garden (GBP)');
+  await expect(d).toContainText('The group buys it, and your part counts as yours.');
+  await d.getByRole('button', { name: 'Expense', exact: true }).click();
+  await d.getByLabel('Amount', { exact: true }).fill('2');
+  await d.getByLabel('From account').selectOption({ label: 'Garden (GBP)' });
+  // Several paid: each group that did says from which account.
+  await d.getByRole('button', { name: 'You also paid' }).click();
+  await d.getByRole('button', { name: 'Everyone paid the same' }).click();
+  await d.getByLabel('From account').selectOption({ label: 'Savings (GBP)' });
+  await expect(d.getByLabel('Account of Parents').locator('option:checked')).toHaveText('Garden (GBP)');
+  await expect(d.getByLabel('From account').locator('optgroup')).toHaveCount(0);
+  await readable(page);
+  await saveTx(page);
+  await expect(main.locator('.hero')).toHaveText('£4.00');
+
+  // Settling up with the group: my account on my side, the group's on its side.
+  d = await newTx(page, 'Settle up');
+  await d.getByLabel('Amount', { exact: true }).fill('1');
+  await d.getByRole('button', { name: 'Change You' }).click();
+  for (const [who, name] of [
+    ['Paid by', 'Parents'],
+    ['Paid to', 'You'],
+  ]) {
+    await d.getByLabel(who).fill(name);
+    await d.getByLabel(who).press('Enter');
+  }
+  await d.getByLabel('Into account').selectOption({ label: 'Savings (GBP)' });
+  await expect(d.getByLabel('Account of Parents').locator('option:checked')).toHaveText('Garden (GBP)');
+  await saveTx(page);
+  await expect(main.locator('.hero')).toHaveText('£3.00');
+});
+test('joint budget: limits and a target for all that the group spends', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Bank', '1000');
+  await addGroup(page, 'Our family', ['Ravi'], 'Joint group');
+  await saveGroup(page, 'Our family');
+  const main = page.locator('main'),
+    d = dlg(page),
+    line = (n: string) => main.locator('button.budget').filter({ hasText: n }),
+    eyes = (n: string) => page.getByRole('group', { name: 'Whose spending' }).getByRole('button', { name: n }),
+    done = async () => {
+      await expect(d).toBeHidden();
+      await page.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
+    },
+    family = async () => {
+      await open(page, 'shared');
+      await main.getByRole('button', { name: /^Our family/ }).click();
+      await expect(page.getByRole('heading', { name: 'Our family', level: 1 })).toBeVisible();
+    };
+  await expect(main).toContainText('Set a limit for all that Our family spends');
+  // A target counts what the group's accounts gain, and it has none yet.
+  await page.getByRole('button', { name: 'Add target' }).click();
+  await expect(d.getByLabel('Belongs to').locator('option:checked')).toHaveText('Our family');
+  await expect(d).toContainText('Add a joint account to Our family first.');
+  await expect(d.getByRole('button', { name: 'Add target' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await done();
+  await page.getByRole('button', { name: 'Add budget' }).click();
+  await expect(d).toContainText('Everyone in Our family sees this budget and can change it.');
+  await d.getByLabel('All spending, not one category').check();
+  await d.getByLabel(/^Amount/).fill('500');
+  await d.getByRole('button', { name: 'Add budget' }).click();
+  await done();
+  await expect(line('All spending')).toContainText('£500.00 left');
+  // One for a category, which is made here.
+  await page.getByRole('button', { name: 'Add budget' }).click();
+  await d.getByLabel('Category of Our family').fill('Groceries');
+  await d.getByLabel('Category of Our family').press('Enter');
+  await expect(d.getByRole('button', { name: 'Remove Groceries' })).toBeVisible();
+  await d.getByLabel(/^Amount/).fill('100');
+  await readable(page);
+  await d.getByRole('button', { name: 'Add budget' }).click();
+  await done();
+
+  await page.getByRole('button', { name: 'Add payment' }).click();
+  await d.getByLabel('Amount', { exact: true }).fill('90');
+  await d.getByLabel('Description').fill('Market');
+  await d.getByLabel('Category of Our family').click();
+  await d.getByRole('button', { name: 'Groceries', exact: true }).click();
+  await expect(d).toContainText('Everyone in Our family sees the category.');
+  await expect(d.getByLabel('Your own tags')).toBeVisible();
+  await readable(page);
+  await saveTx(page);
+  await expect(line('Groceries')).toContainText('£10.00 left');
+  await expect(line('All spending')).toContainText('£410.00 left');
+  await expect(rowOf(page, 'Market')).toContainText('Groceries');
+  // The next one is sorted by itself. It opens as it was saved, and the category can go.
+  await page.getByRole('button', { name: 'Add payment' }).click();
+  await d.getByLabel('Amount', { exact: true }).fill('20');
+  await d.getByLabel('Description').fill('market');
+  await expect(d.getByRole('button', { name: 'Remove Groceries' })).toBeVisible();
+  await saveTx(page);
+  await expect(line('Groceries')).toContainText('£10.00 over');
+  await page.getByRole('button', { name: 'Add payment' }).click();
+  await d.getByLabel('Amount', { exact: true }).fill('5');
+  await d.getByLabel('Description').fill('Market');
+  await d.getByRole('button', { name: 'Remove Groceries' }).click();
+  await d.getByLabel('Description').fill('Market ');
+  await expect(d.getByRole('button', { name: 'Remove Groceries' })).toHaveCount(0);
+  await saveTx(page);
+  await expect(line('Groceries')).toContainText('£110.00 of £100.00 per month');
+  await expect(line('All spending')).toContainText('£115.00 of £500.00 per month');
+  await main.getByRole('button', { name: /^No category/ }).click();
+  await expect(d).toHaveCount(0);
+  await expect(page.getByLabel('Only without a category of Our family')).toBeChecked();
+  const markets = main.getByRole('button', { name: /^market/i });
+  await expect(markets).toHaveCount(1);
+  await page.getByLabel('Only without a category of Our family').uncheck();
+  await page.getByRole('button', { name: 'Filters' }).click();
+  await expect(markets).toHaveCount(3);
+
+  // Home warns, and leads to the group.
+  await open(page, 'home');
+  await expect(main).toContainText('Our family: All spending');
+  await main.getByText('Our family: Groceries is £10.00 over budget.').click();
+  await expect(page.getByRole('heading', { name: 'Our family', level: 1 })).toBeVisible();
+
+  // My own tag of that name is inside another one. My part counts in my own budget for it.
+  await open(page, 'budgets');
+  await expect(line('Groceries')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Add budget' }).click();
+  await expect(d.getByLabel('Belongs to').locator('option:checked')).toHaveText('You');
+  await d.getByLabel('Tag', { exact: true }).fill('Groceries');
+  await d.getByLabel('Tag', { exact: true }).press('Enter');
+  await expect(d.getByRole('button', { name: 'Remove Food / Groceries' })).toBeVisible();
+  await d.getByLabel(/^Amount/).fill('200');
+  await d.getByRole('button', { name: 'Add budget' }).click();
+  await done();
+  await expect(line('Groceries').first()).toContainText('£55.00 of £200.00 per month');
+  await expect(line('Groceries').last()).toContainText('£110.00 of £100.00 per month');
+  await readable(page);
+  await eyes('Without group').click();
+  await expect(line('Groceries')).toHaveCount(1);
+  await expect(line('Groceries')).toContainText('£0.00 of £200.00');
+  await eyes('Whole group').click();
+  await expect(line('Groceries')).toHaveCount(1);
+  await expect(line('Groceries')).toContainText('£110.00 of £100.00');
+  await expect(main).not.toContainText('Left to budget');
+  // Added from here, it is for the group.
+  await page.getByRole('button', { name: 'Add budget' }).click();
+  await expect(d.getByLabel('Belongs to').locator('option:checked')).toHaveText('Our family');
+  await d.getByLabel('All spending, not one category').check();
+  await expect(d.getByText('There is already a budget like this.')).toBeVisible();
+  await d.getByLabel(/^Every(Week|$)/).selectOption({ label: 'Year' });
+  await d.getByLabel(/^Amount/).fill('5000');
+  await d.getByRole('button', { name: 'Add budget' }).click();
+  await done();
+  await expect(line('All spending')).toHaveCount(2);
+  await eyes('All mine').click();
+
+  // Changed, deleted and brought back.
+  await family();
+  await line('Groceries').click();
+  await expect(d.getByLabel('Belongs to')).toBeDisabled();
+  await d.getByLabel(/^Amount/).fill('150');
+  await d.getByRole('button', { name: 'Save budget' }).click();
+  await done();
+  await expect(line('Groceries')).toContainText('£40.00 left');
+  await line('Groceries').click();
+  await d.getByRole('button', { name: 'Delete' }).click();
+  await done();
+  await expect(line('Groceries')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(line('Groceries')).toContainText('£40.00 left');
+
+  // Now with an account, and something to save in it.
+  await page.getByRole('button', { name: 'Add joint account' }).click();
+  await d.getByLabel('Name').fill('Home account');
+  await d.getByRole('button', { name: 'Add account' }).click();
+  await done();
+  await family();
+  await page.getByRole('button', { name: 'Add target' }).click();
+  await expect(d.getByLabel('What counts').locator('option')).toHaveText([
+    'Everything the group keeps',
+    'Money put into Home account',
+  ]);
+  await d.getByLabel(/^Amount/).fill('400');
+  await readable(page);
+  await d.getByRole('button', { name: 'Add target' }).click();
+  await done();
+  await page.getByRole('button', { name: 'Put money in' }).click();
+  await d.getByLabel('Amount', { exact: true }).fill('300');
+  await saveTx(page);
+  await expect(line('All saving')).toContainText('£300.00 saved');
+  await expect(line('All saving')).toContainText('£100.00 to go');
+  await readable(page);
+});
+test('joint budget: categories of the group on the Tags page, in an import and for several', async ({ page }) => {
+  const doc: any = sample(0),
+    fam = 'fam';
+  doc.tables.groups.push({
+    id: fam,
+    name: 'Our family',
+    memberIds: ['p1'],
+    joint: {
+      categories: [
+        { id: 'cf', name: 'Food at home' },
+        { id: 'cs', name: 'School' },
+      ],
+      budgets: [
+        {
+          id: 'jb',
+          kind: 'expense',
+          tagId: 'cf',
+          period: 'month',
+          amount: 10000,
+          currency: 'GBP',
+          rollover: false,
+          startDate: daysAgo(40),
+        },
+      ],
+    },
+  });
+  doc.tables.accounts.push({
+    id: 'j1',
+    name: 'Home account',
+    type: 'checking',
+    currency: 'GBP',
+    order: 10,
+    openingBalance: 0,
+    groupId: fam,
+  });
+  await start(page);
+  await restore(page, doc);
+  const main = page.locator('main'),
+    d = dlg(page),
+    done = async () => {
+      await expect(d).toBeHidden();
+      await page.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
+    };
+  // What the statement calls it becomes a category of the group, and no tag of mine.
+  await open(page, 'import');
+  await page.getByLabel('Into account').selectOption({ label: 'Home account (GBP)' });
+  await page.getByLabel('Statement file').setInputFiles({
+    name: 'a.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(
+      `Date,Description,Amount,Category\n${daysAgo(0)},Bakery,-12.50,food at home\n${daysAgo(0)},Fuel,-20.00,Car\n`,
+    ),
+  });
+  await expect(page.getByLabel('Turn categories into those of Our family')).toBeChecked();
+  await page.getByRole('button', { name: 'Import 2', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Transactions', exact: true })).toBeVisible();
+  await expect(rowOf(page, 'Bakery')).toContainText('Food at home');
+  await expect(rowOf(page, 'Fuel')).toContainText('Car');
+  await open(page, 'shared/fam');
+  await expect(main.locator('button.budget')).toContainText('£12.50 of £100.00 per month');
+
+  await open(page, 'tags');
+  const card = main.locator('section, .card').filter({ hasText: 'Categories of Our family' }).last();
+  await expect(card.getByRole('button', { name: /^(Car|Food at home|School)/ })).toHaveCount(3);
+  await readable(page);
+  await card.getByRole('button', { name: 'Add category' }).click();
+  await expect(d.getByLabel('Inside')).toHaveCount(0);
+  await d.getByLabel('Name').fill('school');
+  await expect(d.getByText('That category already exists here.')).toBeVisible();
+  await d.getByLabel('Name').fill('Pets / dog');
+  await d.getByRole('button', { name: 'Add category' }).click();
+  await done();
+  await card.getByRole('button', { name: /^Pets-dog/ }).click();
+  await d.getByLabel('Name').fill('Pets');
+  await readable(page);
+  await d.getByRole('button', { name: 'Save category' }).click();
+  await done();
+  await expect(card.getByRole('button', { name: /^Pets/ })).toBeVisible();
+
+  // Several chosen ones get another category. My own tags are added next to it.
+  await open(page, 'transactions');
+  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  await page.getByRole('button', { name: /^Select all/ }).click();
+  await main.getByLabel('Category of Our family for 2 of them').click();
+  await main.getByRole('button', { name: 'Pets', exact: true }).click();
+  await expect(rowOf(page, 'Bakery')).toContainText('Pets');
+  await expect(rowOf(page, 'Fuel')).toContainText('Pets');
+  // Any tag and any category can be looked for.
+  await page.getByRole('button', { name: 'Filters' }).click();
+  await page.getByLabel('Tag', { exact: true }).click();
+  await main.getByRole('button', { name: 'Pets (Our family)', exact: true }).click();
+  await expect(main.getByRole('button', { name: /^(Bakery|Fuel)/ })).toHaveCount(2);
+
+  // Deleting one takes its budget along, and leaves the payments.
+  await open(page, 'tags');
+  await card.getByRole('button', { name: /^Food at home/ }).click();
+  await d.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.getByRole('dialog').last()).toContainText('It is deleted for everyone in Our family');
+  await page.getByRole('dialog').last().getByRole('button', { name: 'Delete category' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
+  await expect(card.getByRole('button', { name: /^Food at home/ })).toHaveCount(0);
+  await open(page, 'shared/fam');
+  await expect(main.locator('button.budget')).toHaveCount(0);
+  // Several at once, which only wide screens offer.
+  await open(page, 'home');
+  if (await page.getByRole('button', { name: 'Add several' }).isVisible()) {
+    await page.getByRole('button', { name: 'Add several' }).click();
+    await d.getByLabel(/^Account/).selectOption({ label: 'Home account (GBP)' });
+    await d.getByLabel('Description 1').fill('Pens');
+    await d.getByLabel('Amount 1').fill('3');
+    await d.getByLabel('Category 1').click();
+    await d.getByRole('button', { name: 'School', exact: true }).click();
+    await d.getByRole('button', { name: 'Add 1' }).click();
+    await done();
+    await open(page, 'accounts/j1');
+    await expect(rowOf(page, 'Pens')).toContainText('School');
+  }
+});
+test('joint account: an import leaves out what is there, and asks which account it was', async ({ page }) => {
+  const doc: any = sample(0),
+    fam = 'fam',
+    paid = (o: object) => ({
+      type: 'shared',
+      date: '2026-01-31',
+      amount: 1250,
+      currency: 'GBP',
+      tags: [],
+      status: 'cleared',
+      createdAt: 5000,
+      ...o,
+    });
+  doc.tables.groups.push({ id: fam, name: 'Our family', memberIds: ['p1'], joint: {} });
+  doc.tables.accounts.push({
+    id: 'j1',
+    name: 'Home account',
+    type: 'checking',
+    currency: 'GBP',
+    order: 10,
+    openingBalance: 0,
+    groupId: fam,
+  });
+  const all = { [fam]: 1250 };
+  doc.tables.transactions.push(
+    paid({
+      id: 'cafe',
+      description: 'Cafe',
+      shared: { payers: all, shares: all, mode: 'equal', groupId: fam, accounts: { [fam]: 'j1' } },
+    }),
+    paid({
+      id: 'milk',
+      description: 'Milk',
+      date: daysAgo(0),
+      shared: { payers: all, shares: all, mode: 'equal', groupId: fam },
+    }),
+  );
+  await start(page);
+  await restore(page, doc);
+  const main = page.locator('main'),
+    d = dlg(page);
+  // Entered without an account, such as by a friend's older ExFin.
+  await open(page, 'home');
+  await expect(main).toContainText('Which account of Our family was it?');
+  await main.getByRole('button', { name: /Milk.*Which account/ }).click();
+  await expect(d.getByLabel('From account').locator('option:checked')).toHaveText('Home account (GBP)');
+  await saveTx(page);
+  await expect(main).not.toContainText('Which account of Our family was it?');
+  // Someone else had the first of these already.
+  await open(page, 'import');
+  await page.getByLabel('Into account').selectOption({ label: 'Home account (GBP)' });
+  await expect(main).toContainText('Everyone in Our family sees what you import here');
+  await page.getByLabel('Statement file').setInputFiles({
+    name: 'a.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(
+      'Date,Description,Amount\n2026-01-31,CAFE 123,-12.50\n2026-01-30,Gas,-20.00\n2026-01-29,Interest,3.00\n',
+    ),
+  });
+  await expect(main).toContainText('2 new, 1 already there');
+  await page.getByRole('button', { name: 'Import 2', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Transactions', exact: true })).toBeVisible();
+  await open(page, 'accounts/j1');
+  await expect(main.locator('.hero')).toHaveText('-£42.00');
+  await expect(rowOf(page, 'Gas')).toContainText('Our family paid from Home account');
+  // Several at once, which only wide screens offer. The group pays these too.
+  await open(page, 'home');
+  if (await page.getByRole('button', { name: 'Add several' }).isVisible()) {
+    await page.getByRole('button', { name: 'Add several' }).click();
+    await d.getByLabel(/^Account/).selectOption({ label: 'Home account (GBP)' });
+    await expect(d).toContainText('Everyone in Our family sees these.');
+    await d.getByLabel('Description 1').fill('Bread');
+    await d.getByLabel('Amount 1').fill('3');
+    await d.getByRole('button', { name: 'Add 1' }).click();
+    await expect(d).toBeHidden();
+    await open(page, 'accounts/j1');
+    await expect(main.locator('.hero')).toHaveText('-£45.00');
+    await expect(rowOf(page, 'Bread')).toContainText('Our family paid from Home account');
+  }
+  // The accounts of a group keep it from being deleted, also without any bill.
+  await open(page, 'shared/fam');
+  await expect(page.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Archive', exact: true })).toBeVisible();
+});
+test('joint repeats: rent of the group, with my part of it, due ones, and it stops for everyone', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Bank', '1000');
+  await addGroup(page, 'Our family', ['Ravi'], 'Joint group');
+  await saveGroup(page, 'Our family');
+  const main = page.locator('main'),
+    d = dlg(page),
+    card = main.locator('.card').filter({ has: page.getByRole('heading', { name: 'Repeating payments' }) }),
+    all = main.locator('.card', { hasText: 'All repeating transactions' }),
+    costs = main.locator('.card', { hasText: 'What repeating payments cost' }).locator('.hero'),
+    line = (n: string) => card.getByRole('listitem').filter({ hasText: n }),
+    eyes = (n: string) => page.getByRole('group', { name: 'Whose spending' }).getByRole('button', { name: n }),
+    done = async () => {
+      await expect(d).toBeHidden();
+      await page.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
+    },
+    family = async () => {
+      await open(page, 'shared');
+      await main.getByRole('button', { name: /^Our family/ }).click();
+      await expect(page.getByRole('heading', { name: 'Our family', level: 1 })).toBeVisible();
+    };
+  await page.getByRole('button', { name: 'Add joint account' }).click();
+  await d.getByLabel('Name').fill('Home account');
+  await d.getByLabel('Balance when you start').fill('500');
+  await d.getByRole('button', { name: 'Add account' }).click();
+  await done();
+  await family();
+  await expect(card).toContainText('ExFin adds each payment once');
+
+  // Rent, each month from today. The form begins with the group’s account.
+  await page.getByRole('button', { name: 'Add repeating payment' }).click();
+  await expect(d.getByLabel('From account').locator('option:checked')).toHaveText('Home account (GBP)');
+  await expect(d.getByLabel('Repeat')).toHaveValue('month');
+  await expect(d).toContainText('Everyone in Our family sees it, and can change or stop it. Whoever opens ExFin first');
+  await d.getByLabel('Amount', { exact: true }).fill('300');
+  await d.getByLabel('Description').fill('Rent');
+  await readable(page);
+  await saveTx(page);
+  await expect(card).toContainText('£300.00 a month on average.');
+  await expect(line('Rent')).toContainText('added automatically');
+  await expect(line('Rent')).not.toContainText('Our family');
+  await readable(page);
+
+  // One that is asked about. Its first day was eight days ago, so the second one waits.
+  await page.getByRole('button', { name: 'Add repeating payment' }).click();
+  await d.getByLabel('Amount', { exact: true }).fill('20');
+  await d.getByLabel('Description').fill('Cleaning');
+  await setDate(page, d.getByLabel(/^Date/), daysAgo(8));
+  await d.getByLabel('Repeat').selectOption('week');
+  await d.getByLabel('Add automatically on the due date').uncheck();
+  await expect(d).not.toContainText('Whoever opens ExFin first');
+  await saveTx(page);
+  await expect(card.getByRole('heading', { name: 'Due now' })).toBeVisible();
+  await readable(page);
+  await card.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(card.getByRole('heading', { name: 'Due now' })).toHaveCount(0);
+  await expect(main.getByRole('button', { name: /^Cleaning/ })).toHaveCount(2);
+  // Someone from outside is in it: then it is mine alone, and not on the page of the group.
+  await page.getByRole('button', { name: 'Add repeating payment' }).click();
+  await d.getByLabel('Amount', { exact: true }).fill('30');
+  await d.getByLabel('Description').fill('Garage');
+  await d.getByLabel('Add a person').fill('Meera');
+  await d.getByLabel('Add a person').press('Enter');
+  await expect(d).toContainText('Someone from outside Our family is in it, so it is yours.');
+  await saveTx(page);
+  await expect(line('Rent')).toBeVisible();
+  await expect(line('Garage')).toHaveCount(0);
+  // And one that has nothing to do with the group.
+  const own = await newTx(page);
+  await own.getByLabel('Amount', { exact: true }).fill('10');
+  await own.getByLabel('Description').fill('Gym');
+  await own.getByLabel('Repeat').selectOption('month');
+  await expect(own).not.toContainText('sees it, and can change');
+  await saveTx(page);
+
+  // Nothing is added twice.
+  await page.reload();
+  await page.waitForTimeout(500);
+  await open(page, 'accounts');
+  await expect(main.getByRole('button', { name: /^Home account/ })).toContainText('£130.00'); // 500 - 300 - 2 × 20 - 30
+  await open(page, 'home');
+  await expect(
+    main.locator('.card', { hasText: 'Coming up' }).getByRole('listitem').filter({ hasText: 'Cleaning' }),
+  ).toContainText('Our family');
+  await open(page, 'recurring');
+  await expect(all.getByRole('listitem').filter({ hasText: 'Rent' })).toContainText('Our family. Every month');
+  await expect(all.getByRole('listitem').filter({ hasText: 'Garage' })).not.toContainText('Our family.');
+  await eyes('Whole group').click();
+  await expect(all).toContainText('Rent');
+  await expect(all).not.toContainText('Gym');
+  await eyes('Without group').click();
+  await expect(all).toContainText('Gym');
+  await expect(all).not.toContainText('Rent');
+  await expect(costs).toHaveText('£10.00');
+  await readable(page);
+  await eyes('All mine').click();
+
+  // A higher rent, and then none any more. What was paid stays.
+  await family();
+  await line('Rent').getByRole('button', { name: 'Edit' }).click();
+  await d.getByLabel('Amount', { exact: true }).fill('320');
+  await d.getByRole('button', { name: 'Save changes' }).click();
+  await done();
+  await expect(line('Rent')).toContainText('£320.00');
+  for (const n of ['Rent', 'Cleaning']) {
+    await line(n).getByRole('button', { name: 'Stop' }).click();
+    await expect(d).toContainText('It stops for everyone in Our family. Transactions already added stay.');
+    await d.getByRole('button', { name: 'Stop repeating' }).click();
+    await done();
+    await expect(line(n)).toHaveCount(0);
+  }
+  await expect(card).toContainText('ExFin adds each payment once');
+  await expect(main.getByRole('button', { name: /^Rent/ })).toHaveCount(1);
+});
+test('joint repeats: asks for my account, and an account that goes takes its income along', async ({ page }) => {
+  const once = { currency: 'GBP', tags: [], status: 'pending' },
+    fam = 'fam',
+    doc: any = sample(0);
+  doc.tables.people = [{ id: 'r', name: 'Ravi' }];
+  doc.tables.groups = [{ id: fam, name: 'Our family', memberIds: ['r'], joint: {} }];
+  doc.tables.accounts.push({
+    id: 'j1',
+    name: 'Home account',
+    type: 'checking',
+    currency: 'GBP',
+    order: 9,
+    openingBalance: 0,
+    groupId: fam,
+  });
+  doc.tables.recurring = [
+    {
+      id: 'net',
+      freq: 'month',
+      startDate: daysAgo(-5),
+      autoAdd: true,
+      template: {
+        ...once,
+        type: 'shared',
+        amount: 2000,
+        description: 'Broadband',
+        check: 'account',
+        shared: { payers: { me: 2000 }, shares: { [fam]: 2000 }, mode: 'equal', groupId: fam },
+      },
+    },
+    {
+      id: 'interest',
+      freq: 'month',
+      startDate: daysAgo(-6),
+      autoAdd: true,
+      template: {
+        ...once,
+        type: 'income',
+        amount: 300,
+        description: 'Interest',
+        accountId: 'j1',
+        shared: { payers: { [fam]: 300 }, shares: { [fam]: 300 }, mode: 'equal', groupId: fam },
+      },
+    },
+  ];
+  await start(page);
+  await restore(page, doc);
+  const main = page.locator('main'),
+    d = dlg(page),
+    line = (n: string) => main.getByRole('listitem').filter({ hasText: n }).filter({ hasText: 'Stop' });
+  await open(page, 'shared/fam');
+  await expect(line('Broadband')).toContainText('You pay it. Press Edit to choose your account.');
+  await readable(page);
+  await line('Broadband').getByRole('button', { name: 'Edit' }).click();
+  await d.getByLabel('From account').selectOption({ index: 1 });
+  await d.getByRole('button', { name: 'Save changes' }).click();
+  await expect(d).toBeHidden();
+  await page.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
+  await expect(line('Broadband')).not.toContainText('You pay it.');
+  await expect(line('Interest')).toBeVisible();
+  // Without its account, an income of the group has nowhere to go.
+  await open(page, 'accounts/j1');
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await d.getByRole('button', { name: /^Delete/ }).click();
+  await expect(d).toBeHidden();
+  await page.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
+  await open(page, 'shared/fam');
+  await expect(line('Broadband')).toBeVisible();
+  await expect(line('Interest')).toHaveCount(0);
+});
+test('joint investments: what the group holds, its gain, and my part of it', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Bank', '1000');
+  await addGroup(page, 'Our family', ['Ravi'], 'Joint group');
+  await saveGroup(page, 'Our family');
+  const main = page.locator('main'),
+    d = dlg(page),
+    card = main.locator('.card').filter({ has: page.getByRole('heading', { name: 'Investments', exact: true }) }),
+    line = (n: string) => card.getByRole('listitem').filter({ hasText: n }),
+    eyes = (n: string) => page.getByRole('group', { name: 'Whose investments' }).getByRole('button', { name: n }),
+    done = async () => {
+      await expect(d).toBeHidden();
+      await page.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
+    },
+    family = async () => {
+      await open(page, 'shared');
+      await main.getByRole('button', { name: /^Our family/ }).click();
+      await expect(page.getByRole('heading', { name: 'Our family', level: 1 })).toBeVisible();
+    };
+  await expect(card).toContainText('that Our family owns together');
+  await readable(page);
+  await card.getByRole('button', { name: 'Add investment account' }).click();
+  await expect(d.getByLabel('Type').locator('option:checked')).toHaveText('Investment');
+  await expect(d.getByLabel('Belongs to').locator('option:checked')).toHaveText('Our family');
+  await d.getByLabel('Name').fill('Family demat');
+  await d.getByRole('button', { name: 'Add account' }).click();
+  await done();
+  await family();
+  await card.getByRole('button', { name: 'Add holding' }).click();
+  await expect(d.getByLabel(/^Account/).locator('option:checked')).toHaveText('Family demat (GBP)');
+  await expect(d).toContainText('Everyone in Our family sees this holding, what was paid for it and its price.');
+  await d.getByLabel('Name or symbol').fill('World fund');
+  await d.getByLabel('Kind').selectOption({ label: 'Fund or ETF' });
+  await d.getByLabel('Quantity').fill('10');
+  await d.getByLabel(/Price now/).fill('60');
+  await d.getByLabel(/Total paid/).fill('400');
+  await readable(page);
+  await d.getByRole('button', { name: 'Add holding' }).click();
+  await done();
+  await expect(card.locator('.hero')).toHaveText('£600.00');
+  await expect(card).toContainText('+£200.00 (50.0%) since purchase');
+  await expect(card).toContainText('Your part is £300.00.');
+  await card.getByRole('button', { name: 'Update prices' }).click();
+  await d.getByLabel('World fund (GBP)').fill('70');
+  await d.getByRole('button', { name: 'Save prices' }).click();
+  await done();
+  await expect(line('World fund')).toContainText('£700.00');
+  await readable(page);
+
+  // Beside one of my own: all mine, without the group, and the whole group.
+  await addAccount(page, 'ISA', '', { type: 'Investment' });
+  await rowOf(page, 'ISA').click();
+  await main.getByRole('button', { name: 'Add holding' }).click();
+  await expect(d.getByLabel(/^Account/).locator('option:checked')).toHaveText('ISA (GBP)');
+  await d.getByLabel('Name or symbol').fill('Gold');
+  await d.getByLabel('Quantity').fill('1');
+  await d.getByLabel(/Price now/).fill('50');
+  await d.getByRole('button', { name: 'Add holding' }).click();
+  await done();
+  await expect(main.locator('.hero')).toHaveText('£50.00');
+  await open(page, 'investments');
+  const total = main.locator('.hero').first();
+  await expect(total).toHaveText('£400.00');
+  await expect(main).toContainText(
+    'A joint account. Your part of the £700.00 in it is £350.00, and that counts above.',
+  );
+  await readable(page);
+  await eyes('Without group').click();
+  await expect(total).toHaveText('£50.00');
+  await expect(main).not.toContainText('World fund');
+  await eyes('Whole group').click();
+  await expect(main).toContainText('What the group holds');
+  await expect(total).toHaveText('£700.00');
+  await expect(main).not.toContainText('Gold');
+  await expect(main).not.toContainText('The mix you aim for');
+  await readable(page);
+  await eyes('All mine').click();
+  await open(page, 'home');
+  await expect(main).toContainText('£1,400.00'); // 1,000 + half of 700 + 50
+
+  // The group buys more, and gets a dividend. A target counts what it buys.
+  await open(page, 'accounts');
+  await rowOf(page, 'Family demat').click();
+  await expect(page.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0); // something is in it
+  await page.getByRole('button', { name: 'Add payment' }).click();
+  await d.getByRole('button', { name: 'Investment', exact: true }).click();
+  await expect(d).toContainText('Update the holding on the page of Our family.');
+  await expect(d).toContainText('Everyone in Our family sees this. The group buys it, and your part counts as yours.');
+  await d.getByLabel('Amount', { exact: true }).fill('70');
+  await d.getByLabel('Description').fill('More of it');
+  await saveTx(page);
+  await page.getByRole('button', { name: 'Add payment' }).click();
+  await d.getByRole('button', { name: 'Investment', exact: true }).click();
+  await d.getByLabel(/^Action/).selectOption('dividend');
+  await expect(d).toContainText('It is an income of the group');
+  await d.getByLabel('Amount', { exact: true }).fill('6');
+  await d.getByLabel('Description').fill('Paid out');
+  await saveTx(page);
+  await expect(main.locator('.hero')).toHaveText('£700.00'); // it is worth what it holds
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(d).toContainText('Fixed, because the account has holdings.');
+  await expect(d.getByLabel(/^Type/)).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await done();
+  await family();
+  await expect(main.getByRole('button', { name: /^More of it/ })).toContainText('£70.00');
+  await expect(main.getByRole('button', { name: /^Paid out/ })).toContainText('+£6.00');
+  await expect(main).toContainText('£0.00spent by the group.');
+  await main.getByRole('button', { name: 'Add target' }).click();
+  await d.getByRole('button', { name: 'Invest', exact: true }).click();
+  await expect(d).toContainText('What the group puts into its investment accounts or buys');
+  await d.getByLabel(/^Amount/).fill('100');
+  await d.getByRole('button', { name: 'Add target' }).click();
+  await done();
+  await expect(main.locator('button.budget')).toContainText('£70.00 of £100.00 per month');
+  await readable(page);
+
+  // Deleted, and brought back.
+  await line('World fund').getByRole('button').click();
+  await d.getByRole('button', { name: 'Delete' }).click();
+  await done();
+  await expect(line('World fund')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(line('World fund')).toContainText('£700.00');
+});
+test('joint investments: an account of mine with holdings becomes a joint one, and one moves back', async ({
+  page,
+}) => {
+  await start(page);
+  await addAccount(page, 'Broker', '', { type: 'Investment' });
+  const main = page.locator('main'),
+    d = dlg(page),
+    done = async () => {
+      await expect(d).toBeHidden();
+      await page.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
+    },
+    held = main.locator('.card').filter({ has: page.getByRole('heading', { name: 'Holdings' }) });
+  await rowOf(page, 'Broker').click();
+  for (const [n, price] of [
+    ['Fund', '30'],
+    ['Gold', '50'],
+  ]) {
+    await held.getByRole('button', { name: 'Add holding' }).click();
+    await d.getByLabel('Name or symbol').fill(n);
+    await d.getByLabel('Quantity').fill('2');
+    await d.getByLabel(/Price now/).fill(price);
+    await d.getByRole('button', { name: 'Add holding' }).click();
+    await done();
+  }
+  await expect(main.locator('.hero')).toHaveText('£160.00');
+  await addGroup(page, 'Our family', ['Ravi'], 'Joint group');
+  await saveGroup(page, 'Our family');
+  await open(page, 'accounts');
+  await rowOf(page, 'Broker').click();
+  await page.getByRole('button', { name: 'Make it a joint account' }).click();
+  await expect(d).toContainText('and its 2 holdings, worth £160.00, move there');
+  await expect(d).toContainText('sees what it holds, what was paid for that, and all that goes through it.');
+  await readable(page);
+  await d.getByRole('button', { name: 'Make it a joint account' }).click();
+  await expect(main).toContainText('Investment balance of Our family');
+  await expect(main.locator('.hero')).toHaveText('£160.00');
+  await expect(held).toContainText('Gold');
+  await open(page, 'accounts');
+  await expect(main).toContainText('Your part of them is £80.00');
+  // The gold is mine after all.
+  await addAccount(page, 'My broker', '', { type: 'Investment' });
+  await rowOf(page, 'Broker').click();
+  await held.getByRole('button', { name: /^Gold/ }).click();
+  await d.getByLabel(/^Account/).selectOption({ label: 'My broker (GBP)' });
+  await expect(d).toContainText('It is then yours alone. Our family no longer has it.');
+  await d.getByRole('button', { name: 'Save holding' }).click();
+  await done();
+  await expect(held).not.toContainText('Gold');
+  await expect(main.locator('.hero')).toHaveText('£60.00');
+  await open(page, 'investments');
+  await expect(main.locator('.hero').first()).toHaveText('£130.00'); // half of 60, and 100
 });

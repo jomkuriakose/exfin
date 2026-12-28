@@ -477,9 +477,9 @@ it('Drive: a separate permission for one folder, passed to the device and never 
   expect((await b.fetch('/api/auth/callback?state=forged&code=abc')).headers.get('Location')).toContain('problem=');
   expect(
     (await b.fetch(`/api/auth/callback?state=${q.get('state')}&error=access_denied`)).headers.get('Location'),
-  ).toBe('/#error=access_denied');
+  ).toBe('/?from=google#error=access_denied');
   expect((await b.fetch(`/api/auth/callback?state=${q.get('state')}&code=a%2Fb`)).headers.get('Location')).toBe(
-    '/#drive_code=a%2Fb',
+    '/?from=google#drive_code=a%2Fb',
   );
   let reply: object = { access_token: 'acc', expires_in: 3599, refresh_token: 'lasting', scope: q.get('scope') },
     status = 200;

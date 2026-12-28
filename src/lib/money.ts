@@ -168,6 +168,17 @@ export function convert(
   if (!rf || !rt) return null;
   return Math.round((((minor / 10 ** digits(from)) * rf) / rt) * 10 ** digits(to));
 }
+/** The same settings with another main currency, and the rates to go with it. */
+export function rebase<T extends { baseCurrency: string; rates: Record<string, number> }>(s: T, cur: string): T {
+  if (cur === s.baseCurrency) return s;
+  const one = s.rates[cur],
+    rest = Object.entries(s.rates).filter(([c, v]) => c !== cur && v);
+  return {
+    ...s,
+    baseCurrency: cur,
+    rates: one ? { [s.baseCurrency]: 1 / one, ...Object.fromEntries(rest.map(([c, v]) => [c, v / one])) } : {},
+  };
+}
 /** An amount that is only an estimate: three digits that count, and no small change. */
 export function about(minor: number, cur: string): string {
   const unit = 10 ** digits(cur),

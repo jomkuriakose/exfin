@@ -3,7 +3,9 @@
  * arrive, so nothing about it goes to the server.
  * @module
  */
+import { repeatsIn } from '../lib/joint';
 import { friendNotice, ownNotice, type Notice } from '../lib/notices';
+import { occurrenceOf } from '../lib/planning';
 import type { Release } from '../lib/releases';
 import { same } from '../lib/sharing';
 import type { ID, Tx } from '../lib/types';
@@ -62,7 +64,7 @@ export function noteOwn(w: Writer) {
     if (!b) gone++;
     const r = !a && b?.recurringId && b.id.startsWith('rec-') && w.get('recurring', b.recurringId);
     list.push(
-      r && r.autoAdd && w.before('recurring', r.id)?.doneThrough // the first one I have just typed myself
+      r && r.autoAdd && w.before('recurring', r.id) // the first one I have just typed myself
         ? { ...n, kind: 'repeat', text: n.text.replace('You added', 'ExFin added') }
         : { ...n, kind: 'mine' },
     );
@@ -103,6 +105,7 @@ export function noteFriends(w: Writer) {
   if (!w.get('device', 'complete')) return;
   const me = w.get('device', 'user')?.value as ID,
     people = w.all('people'),
+    groups = w.all('groups'),
     by = new Map<ID, Parameters<typeof addNotices>[1]>();
   for (const op of w.ops.values()) {
     if (op.t !== 'mirror') continue;
@@ -112,8 +115,20 @@ export function noteFriends(w: Writer) {
     // It moved to other people's bills, which is no change to the bill.
     if (w.all('mirror').some(m => m.x === b.x && m.id !== b.id && !m.gone && (b.gone || same(m.c, b.c)))) continue;
     const who = people.find(p => p.user === b.by)?.name ?? 'Someone',
-      n = line(() => friendNotice(a, b, who, me));
-    if (n) by.set(who, [...(by.get(who) ?? []), { ...n, kind: 'friend', id: billLine(b.x, b.r) }]);
+      n = line(() => friendNotice(a, b, who, me, groups, w.all('accounts')));
+    if (!n) continue;
+    // It was nobody's doing: the ExFin that was opened first added what was due.
+    const from = b.t === 'bill' && !a && !b.gone ? occurrenceOf(b.x) : undefined,
+      r = from && w.get('recurring', from.id),
+      auto = r?.autoAdd && repeatsIn(r, groups);
+    by.set(who, [
+      ...(by.get(who) ?? []),
+      {
+        ...n,
+        ...(auto ? { kind: 'repeat', text: n.text.replace(who, 'ExFin') } : { kind: 'friend' }),
+        id: billLine(b.x, b.r),
+      },
+    ]);
   }
   for (const [who, list] of by)
     addNotices(

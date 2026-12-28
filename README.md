@@ -102,6 +102,7 @@ File names are inside `src/`.
 
 **Tags** (`pages/tags.tsx`)
 - Each has a symbol: one that fits its name, one you choose from a list or type, or none (`lib/tagicons.ts`). Friends never see it.
+- The page also has the categories of your joint groups, which are the same for everyone in the group.
 - Nested, such as Food / Groceries. Deleting one moves its sub-tags up and removes it from transactions and rules, along with its budgets.
 
 **Rules** (`pages/rules.tsx`, `lib/rules.ts`)
@@ -125,6 +126,18 @@ File names are inside `src/`.
 - Groups show each person's balance and the suggested payments that settle everyone.
 - **Settle up** fills in the payment for you. Send a reminder or a summary as text.
 
+**Joint groups** (`lib/joint.ts`, `ui/Scope.tsx`, `pages/shared.tsx`)
+- A group is simple, as described above, or joint: for a family or a couple. A joint group pays and shares like one more person, alone or in a bill with others.
+- Each member has a part, equal or as weights such as 60 and 40. It counts for all the group's bills, earlier ones too.
+- **All mine**, **Without group** or **Whole group** on Home, Transactions, Insights, Budgets, Repeating and Investments shows spending in three ways. The choice stays on the device. Warnings, targets and income budgets of your own are always about all that is yours.
+- Its page shows each month's spending, your part, who paid, what it went to, and who pays whom, with friends from outside the group too.
+- Whoever pays for the group is owed the amount. A setting of the group turns this off.
+- **Joint accounts** of the group: what it pays comes out of them, and everyone in it sees the balance. The group's page has transfers in and out, income, and how much each person put in. Your part of the balance is in your net worth. An account of your own can be made a joint one (`pages/accounts.tsx`).
+- **Joint budgets** (`lib/categories.ts`, `ui/Budget.tsx`): the group has categories of its own, limits for what it spends, and targets for what it saves or invests, whoever paid. Everyone in it sees the same numbers and can change them. A payment for the group has one category, which ExFin fills in from the last one with the same description. For what you did not tag yourself, the category counts as your tag.
+- **Repeating payments of the group** (`ui/Repeat.tsx`): everyone in it sees them, gets reminders, and can change or stop them. ExFin adds each one once, whichever device opens first. Your part is in your forecast and your costs.
+- **Investments of the group** (`ui/Holdings.tsx`, `lib/invest.ts`): an investment account of the group with what it holds, for everyone in it to see and change. The group's page shows the gain, and adds up all that the group has and owes. Your part is in your net worth, on Investments and in Retirement.
+- How each payment counts, why it is built this way, and what is still planned: [docs/PLAN-JOINT-GROUPS.md](docs/PLAN-JOINT-GROUPS.md).
+
 **Activities and copies for others** (`pages/shared.tsx`, `lib/trip.ts`, `lib/pdf.ts`, `ui/tripPdf.ts`)
 - An activity, such as a trip, a birthday or a course, is a group with dates and a budget for everyone together. It shows what is left, what each day cost, and your own part by tag. Dates and budget are shared with friends like the group's name.
 - A copy of any group for people without ExFin: a PDF, or a web page in one file without scripts. Neither holds accounts, tags, notes or receipts. The copy is **not** encrypted.
@@ -145,11 +158,11 @@ File names are inside `src/`.
 
 | Feature | What it does | Where |
 |---|---|---|
-| **Budgets** | Spending limits or income targets, per week, month or year, for one tag (with its sub-tags) or everything. Can carry over what is left or overspent. Shows how much income is not budgeted yet. **Targets** for saving and investing, for everything or one account: what is still to go, how much a month a yearly target needs, and in how many of the last periods it was reached | `pages/budgets.tsx` |
+| **Budgets** | Spending limits or income targets, per week, month or year, for one tag (with its sub-tags) or everything, for you or for a joint group. Can carry over what is left or overspent. Shows how much income is not budgeted yet. **Targets** for saving and investing, for everything or one account: what is still to go, how much a month a yearly target needs, and in how many of the last periods it was reached | `pages/budgets.tsx`, `ui/Budget.tsx` |
 | **Repeating** | Daily, weekly, every 2 weeks, monthly, every 3 or 6 months, yearly, or any number of days, weeks, months or years, with an optional end. Added automatically, or with **Add** or **Skip**. Calendar view. What it all costs per week, 2 weeks, month, 3 or 6 months, or year, and how much of the current one is paid | `pages/recurring.tsx` |
 | **Forecast** | Expected balance for 30 days to 1 year, the lowest point, and which account will run low | `pages/forecast.tsx` |
 | **Insights** | By week, month or year: breakdown by tag with drill-down, comparison with the same point last period, biggest changes, 12-month trend, net worth, where assets are. Share of income kept, how long the money would last, top payees, payments that keep coming back | `pages/insights.tsx`, `lib/reports.ts`, `ui/charts.tsx` |
-| **Investments** | Holdings with quantity, price and cost; gain or loss; allocation. Yearly return, dividends, what a fall would cost, distance from a chosen mix. You type the prices, all at once if you like | `pages/investments.tsx`, `lib/invest.ts` |
+| **Investments** | Holdings with quantity, price and cost; gain or loss; allocation. Yearly return, dividends, what a fall would cost, distance from a chosen mix. Yours, or those of a joint group. You type the prices, all at once if you like | `pages/investments.tsx`, `ui/Holdings.tsx`, `lib/invest.ts` |
 | **Retirement** | Projects savings year by year in today's money, with tax, return, inflation and one-off costs. Says if the money runs out | `pages/retirement.tsx` |
 | **FIRE**, a part of Retirement | What to save each month to stop working at a chosen age, from your pay. Plays the plan through 1,000 possible futures with good and bad years; counts inflation, raises, costs, tax, pension, big expenses and an emergency fund. An example of how to spread the savings, now and later | `pages/fire.tsx`, `lib/fire.ts` |
 | **GST** | Off until turned on in Settings. Rate, invoice and GST number on incomes, expenses and refunds; totals for a month, quarter or April to March; CSV. Records only: it files nothing | `pages/gst.tsx`, `lib/gst.ts` |
@@ -161,7 +174,7 @@ The other calculations are in `lib/planning.ts`. None of this is financial or ta
 
 **Import and export** (`pages/import.tsx`, `lib/importers.ts`)
 - Reads CSV, OFX, QFX and QIF. Finds the columns and date order itself, and asks when the file doesn't make it clear.
-- Shows a preview, skips rows already imported, can turn categories into tags, and can be undone.
+- Shows a preview, skips rows already imported, can turn categories into tags (into a joint account: into the group's categories), and can be undone.
 - Exports all transactions as CSV. That file is **not** encrypted.
 
 **Backup** (`pages/backup.tsx`, `backup/`)
@@ -282,6 +295,7 @@ src/
     split.ts          Splitting a bill; suggested payments
     sharing.ts        Which part of a bill is shared, with whom, and how two changes are merged
     planning.ts       Budgets, forecast, insights, retirement, alerts
+    joint.ts categories.ts   Joint groups: whose spending it is, their accounts, investments and repeating payments, and their categories beside your tags
     money.ts dates.ts Currencies, amounts, calendar periods
     reports.ts fire.ts invest.ts gst.ts tax.ts   The figures behind Insights, FIRE, Investments, GST and Tax
     tagicons.ts       Symbols of tags
@@ -332,7 +346,7 @@ A test enforces three rules: only `data/` touches the database, `lib/` and `cryp
 1. `public/look.js` sets the design and colours of the last time, before anything is drawn. Then `main.tsx` removes a Google Drive token or one-time code from the address, if there is one, before anything is shown.
 2. `Root.tsx` opens the vault. With app lock on, the lock screen comes first. Data from version 1.0 is moved if it is still there.
 3. `data/store.ts` decrypts all records into memory. Receipts stay encrypted on disk until opened.
-4. `App.tsx` shows the page named in the address (`#/page/id?filters`). It then adds repeating entries that are due, starts sync, and checks whether a backup is due.
+4. `App.tsx` shows the page named in the address (`#/page/id?filters`). It then adds repeating entries that are due, starts sync, and checks whether a backup is due. Those of a joint group that others can add too wait for the sync (`exchange` in `sync/engine.ts`).
 
 If opening takes more than 5 seconds, ExFin shows **Still opening** and says what helps: closing other ExFin tabs, or the browser.
 
@@ -340,12 +354,12 @@ If opening takes more than 5 seconds, ExFin shows **Still opening** and says wha
 
 | Record | Holds |
 |---|---|
-| `accounts` | Name, type, currency, starting balance, limits |
+| `accounts` | Name, type, currency, starting balance, limits, and the joint group it belongs to |
 | `transactions` | Type, date, amount, currency, accounts, tags, status, note, link, receipt, and for shared bills who paid and who owes |
-| `people`, `groups` | Friends and the groups they are in |
+| `people`, `groups` | Friends and the groups they are in. For a joint group also each member's part, whether it keeps debts, its categories and its budgets |
 | `tags`, `budgets`, `rules` | Tag tree and symbols, limits and targets, conditions and actions |
-| `recurring` | A transaction to copy, how often, and how far it has been added |
-| `holdings` | Investment account, symbol, quantity, price, cost |
+| `recurring` | A transaction to copy, how often, and how far it has been added. One of a joint group is shared like a bill |
+| `holdings` | Investment account, symbol, quantity, price, cost. Those in an account of a joint group are shared like a bill |
 | `attachments` | Receipt name and type. The file is stored apart |
 | `settings` | Currency, rates, calendar, alerts, theme, design, colours, basic or everything, retirement plan |
 
@@ -362,7 +376,7 @@ These eleven go into backups and to your other devices. The rest do not go into 
 
 - **Amounts are whole numbers** in the currency's smallest unit (₹12.50 is `1250`), so rounding never loses money.
 - **A shared bill** is a transaction with `payers` (who paid what) and `shares` (who owes what). You are always `me`.
-- **IDs** are random, except for repeating entries, whose ID comes from the series and date. Two open tabs therefore cannot add the same one twice.
+- **IDs** are random, except for repeating entries, whose ID comes from the series and date. Two open tabs, or two people in a joint group, therefore cannot add the same one twice.
 
 The exact shape of each record is in `lib/types.ts`, `lib/sharing.ts` and `data/store.ts`.
 
@@ -412,9 +426,15 @@ flowchart TD
 ### Calculation rules
 
 - Only **your share** of a shared bill counts as spending. What you paid for others is owed to you.
+- **A joint group** stands in a bill under its own ID, among those who paid or share it. Your part of its share counts as your spending. Parts are weights, always divided in the same order, so everyone's device rounds the same way.
+- A bill split by name inside a joint group is the group's spending too. A bill for one person alone is that person's, whoever paid.
+- **A joint account** belongs to the group. What goes out of it, the group paid (`jointly` in `lib/joint.ts`, through which every change passes). Of its balance, and of an income into it, your part counts as yours. Money put in or taken out is a transfer, so it is neither spending nor a debt.
+- A joint group owes and is owed like a person. What members owe each other and the group is combined; what it owes friends from outside is kept apart, because they don't know the group's members.
 - Transfers, loans and settlements are never spending or income. Refunds reduce spending. Dividends are income; buying and selling investments is neither.
 - Splits always add up to the exact total; leftover pennies go to the largest remainders.
 - Debts within a group are combined: whoever owes most pays whoever is owed most, until everyone is even. Ties go by ID, so everyone sees the same plan.
+- **A budget of a joint group** counts all that the group spends in one of its categories, whoever paid. It keeps its own currency and the day its month begins, so everyone sees the same. Only amounts in other currencies use each person's own rates. What the group saves is what its accounts gain, because money its members put in is no income.
+- **A category of a joint group** counts as your tag for what you did not tag yourself: as your own tag of the same name, if you have exactly one or one at the top level. The whole group is always counted by its categories, never by anyone's tags.
 - With several tags on a transaction, budgets match any of them; reports use the first.
 - **Repeating costs** are spread evenly: a yearly bill of 120 is 10 a month. A year counts as 12 months, 52 weeks or 365 days. Of a shared bill, only your own part counts.
 - **Saved** is income less spending, so moving money between your accounts changes nothing. For one account it is what you put in, less what you take out.
@@ -422,7 +442,8 @@ flowchart TD
 - What you invest is also saved. "Left to budget" takes off the larger of the two targets, not both.
 - A budget for a sub-tag is not counted again when its parent tag also has one.
 - The forecast starts from everyday accounts and cards. It adds future and repeating entries, what is left in each budget spread over its days, and savings interest. Repeating entries that a budget covers are not counted twice.
-- An account with holdings is worth what they are worth.
+- An account with holdings is worth what they are worth. If a joint group has the account, all of that is the group's, and your part of it is yours.
+- What a joint group buys as an investment it still has. So it lowers neither what the group saved nor what you saved.
 - Monthly entries on the 31st use the last day of shorter months, and go back to the 31st afterwards.
 - Amounts in a currency with no exchange rate are left out of totals, and the app says so.
 
@@ -474,13 +495,20 @@ This cannot erase the lost device. What is on it is protected only by app lock a
 | Friends see | Only you see |
 |---|---|
 | Type, date, description, amount, currency, who paid, who owes, how it was split | Your accounts and how you split the money over them, tags and their symbols, status, note, link and receipt |
-| The group's name and members | Everything that is not a shared bill |
+| The group's name and members; for a joint group also everyone's part | Everything that is not shared |
+| For members of a joint group: its joint accounts, with their balance and all that goes through them, its investments, its categories, its budgets and its repeating payments | Which account of yours the money came from or went to |
 
 - **Both change a bill at once:** changes to different parts are both kept. If both changed the money, the one saved first stands, and the other person sees it on Home with a **Use mine** button.
 - **A friend adds a bill you paid:** Home asks which account it was. It also asks when a friend changes what you paid and you had used several accounts; until you answer, the new amount is spread over them as before.
 - **A friend changes a bill you had reconciled:** Home tells you.
 - **Mistakes:** open a bill to see who changed it last and restore any of its last 10 versions. **Shared > Deleted shared bills** brings one back for 30 days.
 - **People without ExFin** can still be in a shared group, by name.
+- **A joint group:** its members see every bill it pays or shares, also those with friends of yours in them. Such a friend sees that one bill, with the group as one name and one amount, and none of its accounts, investments, categories, budgets or repeating payments.
+- **A joint account:** both can change it, and different changes are both kept. If one deletes it while the other uses it, it comes back. Home asks which account it was when someone entered a payment of the group without one.
+- **Joint categories and budgets:** everyone in the group can change them, and different changes are all kept. If two change the same budget, the one saved first stands. The others are told about it under **Notifications**.
+- **Repeating payments of a joint group:** both can change one, and different changes are both kept. If one stops it while the other changes it, it stays. Each payment is added once, by whichever device is online first.
+- **Investments of a joint group:** both can change a holding, and different changes are both kept. Quantity and cost belong together, so of two changes to those the one saved first stands. Of two new prices, the later day counts. A new price is not listed under **Notifications**, everything else is. If one deletes a holding while the other buys more of it, it stays.
+- **A friend with an older version of ExFin** sees a joint group as if it were a person. Nothing is lost: after the update ExFin reads everything shared once more.
 - **Stop sharing, or leave a group:** both sides keep their copies, which no longer follow each other. A friend who stops cannot be made to forget what they have seen.
 - **If you had both typed in the same bills before connecting,** they count twice. Delete one of each.
 - **Restoring a backup** never undoes what friends changed since.
@@ -596,7 +624,7 @@ This happens by itself the first time the new version opens. ExFin encrypts a co
 
 The app comes in three files. `libraries` has React and Dexie, which rarely change: a new version of ExFin takes this file over from the version before, so an update loads about half as much (`vite.config.ts`). `index` has what the first screen needs, and `screens` (`src/screens.ts`) has everything else. `ui/screens.ts` starts loading `screens` as soon as ExFin opens, all at once, so changing screens never waits and an update can't take away a screen that an open page still needs. Import a page or form only from `screens.ts` or another screen: one import of it in `App.tsx`, other than a type, moves it back into the first file.
 
-The build creates `sw.js`, which saves every app file on first visit. ExFin then opens without a connection. A new version waits until the person taps **Update**. The files of the version before stay until the update after that: a page of the old version that is just opening still finds them. **What's new** shows its notes first. They come from `CHANGELOG.md` as the file `notes.json`, which is saved together with the version, so they can be read offline (`updateNotes` in `ui/update.ts`). None of this needs an account. ExFin looks for one when it opens and each time it comes back to the front. An iPhone can switch to a new version by itself before ExFin's page has started. So ExFin also compares the file it is running with the one saved for next time, and shows **Update** if they differ.
+The build creates `sw.js`, which saves every app file on first visit. ExFin then opens without a connection. A new version waits until the person taps **Update**. The files of the version before stay until the update after that: a page of the old version that is just opening still finds them. **What's new** shows its notes first. They come from `CHANGELOG.md` as the file `notes.json`, which is saved together with the version, so they can be read offline (`updateNotes` in `ui/update.ts`). None of this needs an account. ExFin looks for one when it opens and each time it comes back to the front. An iPhone can switch to a new version by itself before ExFin's page has started. So ExFin also compares the file it is running with the one saved for next time, and shows **Update** if they differ. Newer browsers are told where the saved page is, and open it without waiting for `sw.js` (`addRoutes`). This also avoids a fault of Safari: when memory runs low, it stops `sw.js` in the middle of an answer, and the page stays blank. After signing in with Google, the server marks the address with `?from=google` and answers it itself, for older browsers. If a browser has thrown the saved files away, `sw.js` gets them again.
 
 ### Browser security rules
 
@@ -641,9 +669,9 @@ Open http://localhost:5199. To try the real build, including offline use, run `n
 npm run check
 ```
 
-This runs formatting, type checks and the 274 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about 15 minutes. GitHub runs all of them on every push too.
+This runs formatting, type checks and the 392 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about 20 minutes. GitHub runs all of them on every push too.
 
-On 27 December 2026 all 274 unit tests and 633 browser tests passed, including in Safari's engine. So did 145 in real Chrome on an Android 16 emulator, and 148 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 28 December 2026 all 392 unit tests and 697 browser tests passed, including in Safari's engine. So did 161 in real Chrome on an Android 16 emulator, and 164 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 
@@ -809,10 +837,10 @@ For newer answers, make a new backup in the same folder. The program finds it by
 | `overview` | Accounts and balances, net worth, this month, all tags |
 | `search_transactions` | Transactions by words, dates, tag, account, person or amount, with totals |
 | `spending_report` | Spending or income by tag, month or place |
-| `budgets` | What is used and left, also for saving and investing targets |
+| `budgets` | What is used and left, also for saving and investing targets, and for the budgets of joint groups |
 | `shared_bills` | Who owes whom, groups and activities |
 | `upcoming` | Expected payments, low balances, subscriptions |
-| `investments` | Holdings, yearly return, retirement plan |
+| `investments` | Holdings, also those of joint groups with your part, yearly return, retirement plan |
 
 ## Back up to a folder
 

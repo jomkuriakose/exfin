@@ -21,12 +21,13 @@ import {
   type ReactNode,
 } from 'react';
 import { coffeePage } from '../lib/links';
-import type { Data, ID } from '../lib/types';
+import type { Account, Data, ID } from '../lib/types';
 import { ME } from '../lib/types';
 import { digits, fmt, numberLocale, parseAmount, tidyAmount, toInput } from '../lib/money';
 import { tagPath } from '../lib/ledger';
+import { groupOf, jointOf } from '../lib/joint';
 import { tagIcon } from '../lib/tagicons';
-import { ensureTag, normalTag as normal } from '../data/actions';
+import { ensureCategory, ensureTag, normalCategory, normalTag } from '../data/actions';
 import { dialogOpened, go } from './history';
 import { COIN, SLICE } from './look';
 import { leaves, splash, splashAge } from './moves';
@@ -35,9 +36,9 @@ import { leaves, splash, splashAge } from './moves';
 export const DataCtx = createContext<Data>(null!);
 /** The data from {@link DataCtx}. */
 export const useData = () => useContext(DataCtx);
-/** A person's name, or "You". */
-export const personName = (d: Data, id: ID) =>
-  id === ME ? 'You' : (d.people.find(p => p.id === id)?.name ?? 'Someone');
+/** A person's name, or "You". A joint group can stand in a person's place, and has its own name. */
+export const personName = (d: Pick<Data, 'people' | 'groups'>, id: ID) =>
+  id === ME ? 'You' : (jointOf(d.groups).get(id)?.name ?? d.people.find(p => p.id === id)?.name ?? 'Someone');
 
 /* ---------- Routing: #/page/id?query ---------- */
 const sub = (f: () => void) => {
@@ -51,6 +52,22 @@ export function useRoute() {
   const [page = '', id] = path.split('/');
   return { page: page || 'home', id, query: new URLSearchParams(q) };
 }
+let mouseAt = '',
+  moved = false;
+addEventListener(
+  'pointermove',
+  e => {
+    const now = `${e.screenX} ${e.screenY}`;
+    moved = !!mouseAt && now !== mouseAt;
+    mouseAt = now;
+  },
+  true,
+);
+/**
+ * For a list where the entry below the mouse is the chosen one: whether the mouse has really moved. Safari also reports a
+ * move when the list has just appeared below a mouse that rests, and Enter would then open something else.
+ */
+export const mouseMoved = () => moved;
 export { go };
 
 /* ---------- Icons ---------- */
@@ -752,26 +769,43 @@ export function Amount({
 }
 /** For a list under a box. Safari would move the focus, and the list would close before the press counts. */
 export const keepFocus = (e: React.MouseEvent) => e.preventDefault();
-/** Chooses tags, or makes new ones. */
+/**
+ * Chooses tags, or makes new ones: my own, or with `of` the categories of that joint group.
+ * @param all offers both, for a filter, and makes no new ones
+ */
 export function TagPicker({
   value,
   onChange,
   single,
   label = 'Tags',
+  of,
+  all,
 }: {
   value: ID[];
   onChange: (v: ID[]) => void;
   single?: boolean;
   label?: string;
+  of?: ID;
+  all?: boolean;
 }) {
   const d = useData(),
     [q, setQ] = useState(''),
     [open, setOpen] = useState(false);
-  const opts = d.tags
-    .map(t => ({ id: t.id, path: tagPath(d.tags, t.id) }))
-    .filter(t => !value.includes(t.id) && t.path.toLowerCase().includes(q.trim().toLowerCase()))
+  const normal = of ? normalCategory : normalTag,
+    group = (id: ID) => (all ? jointOf(d.groups).get(d.tags.find(t => t.id === id)?.groupId ?? '')?.name : undefined),
+    name = (id: ID) => tagPath(d.tags, id) + (group(id) ? ` (${group(id)})` : ''),
+    fits = (s: string) => s.toLowerCase().includes(q.trim().toLowerCase()),
+    list = all ? d.tags : d.tags.filter(t => t.groupId === of),
+    has = (s: string) => list.some(t => tagPath(d.tags, t.id).toLowerCase() === normal(s).toLowerCase());
+  const opts = list
+    .map(t => ({ id: t.id, path: name(t.id) }))
+    .filter(t => !value.includes(t.id) && fits(t.path))
     .sort((a, b) => a.path.localeCompare(b.path));
-  const exact = d.tags.some(t => tagPath(d.tags, t.id).toLowerCase() === normal(q).toLowerCase());
+  const exact = has(q),
+    // A group starts without categories. The names I use myself save typing them again.
+    mine = of
+      ? [...new Map(d.tags.filter(t => !t.groupId && !has(t.name) && fits(t.name)).map(t => [t.name, t])).values()]
+      : [];
   // Creating a tag takes a moment. Use the form as it is when that finishes, not as it was when it began.
   const now = useRef({ value, onChange });
   now.current = { value, onChange };
@@ -782,7 +816,8 @@ export function TagPicker({
     setQ('');
     setOpen(false);
   };
-  const create = async () => pick(await ensureTag(q));
+  const create = (text = q, icon?: string) =>
+    void (of ? ensureCategory(of, text, icon) : ensureTag(text)).then(pick).catch(fail);
   return (
     <div className="field">
       <span>{label}</span>
@@ -798,17 +833,17 @@ export function TagPicker({
             key={id}
             className="chip on"
             onClick={() => onChange(value.filter(x => x !== id))}
-            aria-label={`Remove ${tagPath(d.tags, id)}`}
+            aria-label={`Remove ${name(id)}`}
           >
             <TagMark id={id} />
-            {tagPath(d.tags, id)} <Icon n="x" size={12} />
+            {name(id)} <Icon n="x" size={12} />
           </button>
         ))}
         {!(single && value.length) && (
           <input
             aria-label={label}
             value={q}
-            placeholder={value.length ? '' : 'Find or add, e.g. Food / Lunch'}
+            placeholder={value.length ? '' : all ? 'Any' : `Find or add, e.g. ${of ? 'Groceries' : 'Food / Lunch'}`}
             onFocus={() => setOpen(true)}
             onClick={() => setOpen(true)}
             onChange={e => {
@@ -819,8 +854,8 @@ export function TagPicker({
               if (e.key === 'Enter') {
                 e.preventDefault();
                 if (q.trim()) {
-                  if (exact || !opts.length) void create();
-                  else pick(opts[0].id);
+                  if (opts.length && (all || !exact)) pick(opts[0].id);
+                  else if (!all) create();
                 }
               } else if (e.key === 'Escape' && open) {
                 e.preventDefault();
@@ -830,7 +865,7 @@ export function TagPicker({
             }}
           />
         )}
-        {open && (opts.length > 0 || q.trim()) && (
+        {open && (opts.length > 0 || mine.length > 0 || (q.trim() && !all)) && (
           <div className="pop" onMouseDown={keepFocus}>
             {opts.slice(0, 40).map(o => (
               <button type="button" key={o.id} onClick={() => pick(o.id)}>
@@ -838,11 +873,20 @@ export function TagPicker({
                 {o.path}
               </button>
             ))}
-            {q.trim() && !exact && (
-              <button type="button" onClick={() => void create()}>
-                Add “{normal(q)}”
+            {mine.slice(0, 20).map(t => (
+              <button type="button" key={t.id} onClick={() => create(t.name, t.icon)}>
+                <TagMark id={t.id} />
+                Add “{t.name}”
               </button>
-            )}
+            ))}
+            {q.trim() &&
+              !exact &&
+              !all &&
+              !mine.some(t => normal(t.name).toLowerCase() === normal(q).toLowerCase()) && (
+                <button type="button" onClick={() => create()}>
+                  Add “{normal(q)}”
+                </button>
+              )}
           </div>
         )}
       </div>
@@ -854,7 +898,7 @@ export function TagMark({ id }: { id?: ID | null }) {
   const icon = tagIcon(useData().tags, id);
   return icon ? <span aria-hidden="true">{icon} </span> : null;
 }
-/** Chooses an account. */
+/** Chooses an account. Those of a joint group stand under its name. */
 export const AccountSelect = ({
   value,
   onChange,
@@ -869,17 +913,27 @@ export const AccountSelect = ({
   /** Its name for screen readers, where no visible label belongs to it. */
   label?: string;
 }) => {
-  const d = useData();
+  const d = useData(),
+    list = d.accounts.filter(a => (!a.archived || a.id === value) && (!filter || filter(a.id))),
+    option = (a: Account) => (
+      <option key={a.id} value={a.id}>
+        {a.name} ({a.currency})
+      </option>
+    );
   return (
     <select aria-label={label} value={value ?? ''} onChange={e => onChange(e.target.value || undefined)}>
       {none !== undefined && <option value="">{none}</option>}
-      {d.accounts
-        .filter(a => (!a.archived || a.id === value) && (!filter || filter(a.id)))
-        .map(a => (
-          <option key={a.id} value={a.id}>
-            {a.name} ({a.currency})
-          </option>
-        ))}
+      {list.filter(a => !groupOf(a, d.groups)).map(option)}
+      {[...jointOf(d.groups).values()].map(g => {
+        const theirs = list.filter(a => a.groupId === g.id);
+        return (
+          theirs.length > 0 && (
+            <optgroup key={g.id} label={g.name}>
+              {theirs.map(option)}
+            </optgroup>
+          )
+        );
+      })}
     </select>
   );
 };

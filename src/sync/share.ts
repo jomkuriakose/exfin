@@ -130,8 +130,14 @@ async function renewKeys({ spaces, behind }: News) {
   return did;
 }
 
+/**
+ * Goes up when a version of ExFin understands more of what friends send than the one before. An older version has
+ * left that out of the copy on this device, so everything shared is read once more. 2: joint groups, with their accounts,
+ * categories, budgets, repeating payments and investments.
+ */
+const READS = 2;
 async function fetchNews(): Promise<News> {
-  const start = (await local.get<Record<ID, Cursor>>('cursors')) ?? {},
+  const start = ((await local.get('reads')) === READS && (await local.get<Record<ID, Cursor>>('cursors'))) || {},
     cursors = { ...start },
     far: Far[] = [];
   let r: Reply,
@@ -250,9 +256,10 @@ async function fetchNews(): Promise<News> {
       w.edit('transactions', t => {
         if (t.share?.s === s) t.share.r = 0;
       });
-      w.edit('groups', g => {
-        if (g.share?.s === s) g.share.r = 0;
-      });
+      for (const t of ['groups', 'accounts', 'holdings', 'recurring'] as const)
+        w.edit(t, r => {
+          if (r.share?.s === s) r.share.r = 0;
+        });
     }
     for (const { f, m } of news) {
       const id = m?.id ?? nameless.get(`${f.s}/${f.k}`),
@@ -266,6 +273,7 @@ async function fetchNews(): Promise<News> {
     noteFriends(w);
     if (JSON.stringify(w.get('device', 'cursors')?.value) !== JSON.stringify(cursors))
       w.put('device', { id: 'cursors', value: cursors });
+    if (w.get('device', 'reads')?.value !== READS) w.put('device', { id: 'reads', value: READS });
     return { touched: real, links: r.links, spaces: found, behind };
   }, 'sync');
 }

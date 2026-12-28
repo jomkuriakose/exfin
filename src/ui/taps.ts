@@ -7,11 +7,13 @@
  *
  * On Android: Chrome answers a finger that rests a little longer on a link with a menu for websites (open in Chrome,
  * copy the address), and makes no click when it is lifted, for buttons too. In an app, holding a button and letting go
- * is a press like any other, so that is what it is here. On an iPhone `-webkit-touch-callout` in styles.css does this.
+ * is a press like any other, so that is what it is here. On an iPhone `-webkit-touch-callout` in styles.css keeps
+ * Safari's preview away.
  *
  * On iPhone and iPad: iOS turns a tap into a click by itself, but not while it is still busy with the tap before: then the page gets the
  * touch and no click ever follows, so the button seems dead until it is pressed again. Here the button is pressed
  * after all when no click has come. The clicks iOS does make stay its own, because only those may open the keyboard.
+ * It also makes none when the finger rested for longer than about a second. That is a press here as well.
  * @module
  */
 /** What a tap presses. Everything else, such as a text box, a list to choose from or a link to a website, stays with iOS. */
@@ -19,8 +21,6 @@ const PRESSED =
     'button, a[href^="#/"]:not([target]), [role="option"], input[type="checkbox"], input[type="radio"], label:has(input[type="checkbox"], input[type="radio"])',
   /** A finger that moved further than this many pixels was not tapping. */
   STILL = 10,
-  /** Held longer than this many milliseconds, it is a long press. */
-  LONG = 600,
   /** So soon after the page moved, a touch is there to stop it, not to press what happens to pass by. */
   SCROLLED = 150,
   /** How long iOS gets to make its click. */
@@ -47,6 +47,11 @@ const pressable = (t: EventTarget | null) => (t instanceof Element ? t.closest<H
     return { el, x, y, top, left, text: el.textContent };
   },
   near = (t: { x: number; y: number }, x: number, y: number) => Math.hypot(t.x - x, t.y - y) <= STILL,
+  /** The finger rested on words to mark them. That is no press. */
+  marked = (el: HTMLElement) => {
+    const s = getSelection();
+    return !!s && !s.isCollapsed && s.containsNode(el, true);
+  },
   /** The button has moved since, is still the same one, and nothing covers it. */
   slid = ({ el, top, left, text }: Aim) => {
     const b = el.getBoundingClientRect();
@@ -138,7 +143,7 @@ interface Tap extends Aim {
  * @returns stops it
  */
 export function everyTap(): () => void {
-  let from: (Aim & { at: number }) | null = null,
+  let from: Aim | null = null,
     scrolled = -SCROLLED,
     taps: Tap[] = [];
   const done = (t: Tap) => {
@@ -175,9 +180,7 @@ export function everyTap(): () => void {
       const t = e.touches[0],
         el = pressable(e.target);
       from =
-        el && t && e.touches.length === 1 && e.timeStamp - scrolled > SCROLLED
-          ? { ...aim(el, t.clientX, t.clientY), at: e.timeStamp }
-          : null;
+        el && t && e.touches.length === 1 && e.timeStamp - scrolled > SCROLLED ? aim(el, t.clientX, t.clientY) : null;
     },
     cancel = () => {
       from = null;
@@ -187,7 +190,7 @@ export function everyTap(): () => void {
         t = e.changedTouches[0];
       from = null;
       if (!was || !t || e.touches.length || e.defaultPrevented) return;
-      if (!near(was, t.clientX, t.clientY) || e.timeStamp - was.at > LONG) return;
+      if (!near(was, t.clientX, t.clientY) || marked(was.el)) return;
       const tap: Tap = { ...was, x: t.clientX, y: t.clientY, begun: false, pressed: false };
       taps.push(tap);
       tap.timer = setTimeout(press, WAIT, tap);

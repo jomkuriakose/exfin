@@ -6,9 +6,12 @@ import { useMemo, useState } from 'react';
 import { type ID, type Tx } from '../lib/types';
 import { digits, fmt } from '../lib/money';
 import { fmtDate, stamp } from '../lib/dates';
+import { categoryLike, tagsOf } from '../lib/categories';
 import { tagPath } from '../lib/ledger';
 import { applyRules } from '../lib/rules';
+import { groupOf, withCategory } from '../lib/joint';
 import {
+  alreadyThere,
   detectOrder,
   guessMapping,
   importKeys,
@@ -37,7 +40,7 @@ import {
 } from '../ui/common';
 import { TYPE_LABEL } from '../ui/TxForm';
 import { put, remove, uid } from '../data/store';
-import { ensureTag } from '../data/actions';
+import { ensureCategory, ensureTag } from '../data/actions';
 
 /** The Import and export page. */
 export function ImportPage() {
@@ -91,7 +94,13 @@ export function ImportPage() {
     [file, acct, kind, csv, m, ord, flip],
   );
   const keys = useMemo(() => (acct ? importKeys(parsed.rows, acct.id) : []), [parsed, acct]),
-    have = useMemo(() => new Set(d.transactions.map(t => t.importKey)), [d]),
+    joint = groupOf(acct, d.groups),
+    have = useMemo(() => {
+      const known = new Set(d.transactions.map(t => t.importKey));
+      // Of a joint account, someone else may have imported or typed some of it already.
+      if (acct && joint) for (const i of alreadyThere(parsed.rows, keys, d.transactions, acct.id)) known.add(keys[i]);
+      return known;
+    }, [d, parsed, keys, acct, joint]),
     fresh = parsed.rows.filter((_, i) => !have.has(keys[i])).length;
   const run = async () => {
     if (!acct || busy) return;
@@ -100,12 +109,25 @@ export function ImportPage() {
       const cats: Record<string, ID> = {};
       if (useCats)
         for (const r of parsed.rows)
-          if (r.category && !cats[r.category]) cats[r.category] = await ensureTag(r.category.replace(/:/g, ' / '));
+          if (r.category && !cats[r.category])
+            cats[r.category] = await (joint
+              ? ensureCategory(joint.id, r.category.replace(/:/g, '-'))
+              : ensureTag(r.category.replace(/:/g, ' / ')));
       const txs = parsed.rows.flatMap((r, i) =>
         have.has(keys[i])
           ? []
           : [
-              ((t: Tx) => (useRules ? applyRules(t, d.rules, d.accounts, d.settings) : t))({
+              ((t: Tx) => {
+                const now = useRules ? applyRules(t, d.rules, d.accounts, d.settings) : t;
+                // Of a joint group's account, everyone in the group sees what it was for.
+                return joint
+                  ? withCategory(
+                      now,
+                      joint.id,
+                      (useCats && cats[r.category ?? '']) || categoryLike(now.tags, joint, d.tags),
+                    )
+                  : now;
+              })({
                 id: uid(),
                 type: r.amount < 0 ? 'expense' : 'income',
                 date: r.date,
@@ -114,7 +136,7 @@ export function ImportPage() {
                 accountId: acct.id,
                 description: r.description,
                 memo: r.memo !== r.description ? r.memo : undefined,
-                tags: useCats && r.category ? [cats[r.category]] : [],
+                tags: useCats && r.category && !joint ? [cats[r.category]] : [],
                 status: 'cleared',
                 importKey: keys[i],
                 createdAt: Date.now() - i,
@@ -143,9 +165,15 @@ export function ImportPage() {
       t.currency,
       t.accountSplits
         ?.map(x => `${d.accounts.find(a => a.id === x.accountId)?.name ?? 'No account'} ${amt(x.amount, t.currency)}`)
-        .join('; ') ?? d.accounts.find(a => a.id === t.accountId)?.name,
+        .join('; ') ??
+        [t.accountId, ...Object.values(t.shared?.accounts ?? {})]
+          .map(id => d.accounts.find(a => a.id === id)?.name)
+          .filter(Boolean)
+          .join('; '),
       d.accounts.find(a => a.id === t.toAccountId)?.name,
-      (t.tagSplits?.map(x => x.tagId) ?? t.tags).map(x => tagPath(d.tags, x)).join('; '),
+      tagsOf(t, d)
+        .map(x => tagPath(d.tags, x))
+        .join('; '),
       t.status,
       t.memo,
       t.shared &&
@@ -213,6 +241,7 @@ export function ImportPage() {
             <div className="grid2">
               <Field label="Into account">
                 <AccountSelect value={accountId} onChange={setAccount} />
+                {joint && <small>Everyone in {joint.name} sees what you import here, so one of you is enough.</small>}
               </Field>
               <Field label="Statement file" hint="CSV, OFX, QFX or QIF, from your bank’s download or export page.">
                 <input
@@ -253,8 +282,8 @@ export function ImportPage() {
                 </label>
                 {parsed.rows.some(r => r.category) && (
                   <label className="check">
-                    <input type="checkbox" checked={useCats} onChange={e => setCats(e.target.checked)} /> Turn
-                    categories into tags
+                    <input type="checkbox" checked={useCats} onChange={e => setCats(e.target.checked)} />{' '}
+                    {joint ? `Turn categories into those of ${joint.name}` : 'Turn categories into tags'}
                   </label>
                 )}
                 {parsed.rows.length ? (
@@ -282,7 +311,9 @@ export function ImportPage() {
                   <p className="err">No transactions found. Check the columns above.</p>
                 )}
                 <p className="muted">
-                  {fresh} new{parsed.rows.length - fresh > 0 && `, ${parsed.rows.length - fresh} already imported`}
+                  {fresh} new
+                  {parsed.rows.length - fresh > 0 &&
+                    `, ${parsed.rows.length - fresh} already ${joint ? 'there' : 'imported'}`}
                   {parsed.skipped > 0 &&
                     `, ${parsed.skipped} ${parsed.skipped === 1 ? 'row' : 'rows'} skipped without a valid date and amount`}
                   .

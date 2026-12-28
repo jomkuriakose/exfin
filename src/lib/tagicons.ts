@@ -1,6 +1,6 @@
 /**
  * The symbols of tags. A tag has the one that was chosen for it, else one that fits its name, else its parent's.
- * They are private like the tags themselves: friends never see them.
+ * They are private like the tags themselves: friends never see them. Those of a joint group's categories are the group's.
  * @module
  */
 import type { ID, Tag } from './types';

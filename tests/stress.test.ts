@@ -101,7 +101,7 @@ describe('who owes what under random bills', () => {
       const t = bill();
       const out = -accountDelta(t, 'chk'),
         lent = netByPerson(t).me ?? 0;
-      expect(out + 0).toBe(myExpense(t) + lent + 0);
+      expect(out + 0).toBe(myExpense(t, { groups: [] }) + lent + 0);
     }
   });
 });

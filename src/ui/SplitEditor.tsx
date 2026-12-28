@@ -5,6 +5,7 @@
 import { ensurePerson } from '../data/actions';
 import { useRef, useState } from 'react';
 import { ME, type Group, type ID, type SplitItem, type SplitMode } from '../lib/types';
+import { divide, groupFor, jointOf, membersOf } from '../lib/joint';
 import { computeSplit, distribute, fillRest, type SplitResult } from '../lib/split';
 import { fmt, rescale } from '../lib/money';
 import { Amount, fail, Icon, keepFocus, personName, Seg, useData } from './common';
@@ -35,6 +36,26 @@ export const newSplit = (): SplitState => ({
   payers: [ME],
   paid: {},
 });
+/** What is left of a way to split when there is nothing to divide. */
+export const ALONE = { mode: 'equal' as const, inputs: {}, typed: {}, items: [] };
+/** A split for a joint group as a whole, paid by you. */
+export const forGroup = (g: ID): SplitState => ({ ...newSplit(), people: [g] });
+/** Everyone who paid or shares, and every joint group that does. */
+const inSplit = (s: SplitState): ID[] => [...new Set([...s.payers, ...s.people])];
+/** The group the bill belongs to. With a joint group in it, that follows from who else is in it. */
+export const splitGroup = (s: SplitState, groups: Group[]) => groupFor(inSplit(s), s.groupId, groups);
+/** Leaves out what was entered for someone who is not in the split any more. */
+const leaveOut = (s: SplitState, gone: ID[]): SplitState => {
+  const rest = <T,>(o: Record<ID, T>) =>
+    Object.fromEntries(Object.entries(o).filter(([p]) => !gone.includes(p))) as Record<ID, T>;
+  return {
+    ...s,
+    people: s.people.filter(x => !gone.includes(x)),
+    inputs: rest(s.inputs),
+    typed: s.typed && rest(s.typed),
+    items: s.items.map(i => ({ ...i, people: i.people.filter(x => !gone.includes(x)) })),
+  };
+};
 /** The ways to split, with their names on screen. */
 export const MODES: [SplitMode, string][] = [
   ['equal', 'Equally'],
@@ -114,6 +135,7 @@ export function resolvePayers(
 }
 /**
  * Finds or adds a person by name. With `groups`, a group can be chosen too, for everyone in it at once.
+ * @param joint also offers joint groups, which are chosen like a person
  */
 export function PersonPicker({
   exclude,
@@ -121,24 +143,37 @@ export function PersonPicker({
   label,
   groups = [],
   onGroup,
+  joint,
 }: {
   exclude: ID[];
   onPick: (id: ID) => void;
   label: string;
   groups?: Group[];
   onGroup?: (g: Group) => void;
+  joint?: boolean;
 }) {
   const d = useData(),
     [q, setQ] = useState(''),
     [open, setOpen] = useState(false);
-  const opts = [{ id: ME, name: 'You' }, ...d.people.filter(p => !p.archived)].filter(
-    p => !exclude.includes(p.id) && p.name.toLowerCase().includes(q.trim().toLowerCase()),
-  );
+  const asOne = joint ? [...jointOf(d.groups).values()] : [];
+  const opts: { id: ID; name: string; about?: string }[] = [
+    { id: ME, name: 'You' },
+    ...asOne
+      .filter(g => !g.archived)
+      .map(g => ({
+        id: g.id,
+        name: g.name,
+        about: `Joint group: ${membersOf(g)
+          .map(p => personName(d, p))
+          .join(', ')}`,
+      })),
+    ...d.people.filter(p => !p.archived),
+  ].filter(p => !exclude.includes(p.id) && p.name.toLowerCase().includes(q.trim().toLowerCase()));
   // A group whose people are all there already has nothing to add.
   const teams = groups.filter(
     g => g.memberIds.some(p => !exclude.includes(p)) && g.name.toLowerCase().includes(q.trim().toLowerCase()),
   );
-  const exact = [...d.people.map(p => p.name), ...groups.map(g => g.name), 'You', 'Me'].some(
+  const exact = [...d.people.map(p => p.name), ...[...groups, ...asOne].map(g => g.name), 'You', 'Me'].some(
     n => n.toLowerCase() === q.trim().toLowerCase(),
   );
   const now = useRef(onPick);
@@ -193,6 +228,7 @@ export function PersonPicker({
           {opts.map(o => (
             <button type="button" key={o.id} onClick={() => pick(o.id)}>
               {o.name}
+              {o.about && <small>{o.about}</small>}
             </button>
           ))}
           {teams.map(g => (
@@ -230,29 +266,29 @@ export function SplitEditor({
     inputs = splitInputs(s, total),
     fills = s.mode === 'exact' || s.mode === 'percent',
     pay = resolvePayers(s, total);
-  const groups = d.groups.filter(g => !g.archived || g.id === s.groupId);
+  const joint = jointOf(d.groups),
+    groupId = splitGroup(s, d.groups),
+    groups = d.groups.filter(g => !g.archived || g.id === groupId),
+    // Joint groups to tap. In a bill of a simple group they have no place: its people would not know them.
+    offered = [...joint.values()].filter(g => !g.archived && (!groupId || joint.has(groupId))),
+    alone = s.people.length === 1 ? joint.get(s.people[0]) : undefined;
   const chooseGroup = (id: ID) => {
-    const g = d.groups.find(x => x.id === id);
+    const g = d.groups.find(x => x.id === id),
+      // A joint group leaves with its bill: it would bring it back otherwise.
+      left = leaveOut(s, [...joint.keys()]),
+      payers = s.payers.filter(p => !joint.has(p) || p === id);
     set({
-      ...s,
+      ...(g ? s : left),
       groupId: g?.id,
-      people: g ? [ME, ...g.memberIds] : s.people,
-      inputs: g ? {} : s.inputs,
-      typed: g ? {} : s.typed,
-      items: g ? [] : s.items,
+      people: g ? (g.joint ? [g.id] : membersOf(g)) : left.people.length ? left.people : [ME],
+      ...(g && { inputs: {}, typed: {}, items: [] }),
+      ...(payers.length < s.payers.length && { payers: payers.length ? payers : [ME], paid: {} }),
     });
   };
-  const remove = (p: ID) => {
-    const { [p]: _, ...inputs } = s.inputs,
-      { [p]: __, ...typed } = s.typed ?? {};
-    set({
-      ...s,
-      typed: s.typed && typed,
-      people: s.people.filter(x => x !== p),
-      inputs,
-      items: s.items.map(i => ({ ...i, people: i.people.filter(x => x !== p) })),
-    });
-  };
+  /** A joint group alone in the split has all of it. There is nothing to divide, so nothing typed stays behind. */
+  const setPeople = (n: SplitState) => set(n.people.length === 1 && joint.has(n.people[0]) ? { ...n, ...ALONE } : n);
+  const remove = (p: ID) =>
+    setPeople({ ...leaveOut(s, [p]), ...(joint.has(p) && !s.payers.includes(p) && { groupId: undefined }) });
   const alsoPaid = (p: ID) => set({ ...s, payers: [...s.payers, p], paid: s.payers.length > 1 ? s.paid : {} });
   const input = (p: ID, v: number | undefined) =>
     set(fills ? { ...s, typed: { ...s.typed, [p]: v } } : { ...s, inputs: { ...s.inputs, [p]: v ?? 0 } });
@@ -263,12 +299,14 @@ export function SplitEditor({
     set({ ...s, typed });
   };
   const add = (id: ID) => {
-    const inputs = { ...s.inputs },
-      had = s.people.map(p => inputs[p] || 0);
+    // A joint group stands for its members, you among them, so they go. They can be put back.
+    const was = joint.has(id) ? leaveOut(s, membersOf(joint.get(id)!)) : s,
+      inputs = { ...was.inputs },
+      had = was.people.map(p => inputs[p] || 0);
     if (s.mode === 'shares') inputs[id] = 1;
     // Someone new gets as much of the rest as the others do on average.
     else if (fills && s.typed) inputs[id] = had.reduce((a, b) => a + b, 0) / (had.length || 1);
-    set({ ...s, people: [...s.people, id], inputs });
+    setPeople({ ...was, people: [...was.people, id], inputs });
   };
   const item = (i: number, o: Partial<SplitItem>) =>
     set({ ...s, items: s.items.map((x, k) => (k === i ? { ...x, ...o } : x)) });
@@ -291,7 +329,7 @@ export function SplitEditor({
       {groups.length > 0 && (
         <label className="field">
           <span>Group</span>
-          <select value={s.groupId ?? ''} onChange={e => chooseGroup(e.target.value)}>
+          <select value={groupId ?? ''} onChange={e => chooseGroup(e.target.value)}>
             <option value="">No group</option>
             {groups.map(g => (
               <option key={g.id} value={g.id}>
@@ -338,7 +376,14 @@ export function SplitEditor({
           </div>
         ))}
         <div className="row wrap">
-          {s.people
+          {[
+            ...new Set([
+              ...s.people,
+              // The group can pay for one person, and one person for the group.
+              ...s.people.flatMap(p => (joint.has(p) ? membersOf(joint.get(p)!) : [])),
+              ...offered.map(g => g.id),
+            ]),
+          ]
             .filter(p => !s.payers.includes(p))
             .map(p => (
               <span key={p} className="row tight">
@@ -375,7 +420,11 @@ export function SplitEditor({
         )}
         <details className="also">
           <summary>Someone outside the split paid</summary>
-          <PersonPicker exclude={[...s.payers, ...s.people]} label="Add who paid" onPick={alsoPaid} />
+          <PersonPicker
+            exclude={[...s.payers, ...s.people, ...offered.map(g => g.id)]}
+            label="Add who paid"
+            onPick={alsoPaid}
+          />
         </details>
         {s.payers.length > 1 && pay.left !== 0 && (
           <small>
@@ -385,10 +434,25 @@ export function SplitEditor({
       </div>
       <div className="field">
         <span>Split between</span>
-        <PersonPicker exclude={s.people} label="Add a person" onPick={add} />
+        {offered.some(g => !s.people.includes(g.id)) && (
+          <div className="row wrap">
+            {offered
+              .filter(g => !s.people.includes(g.id))
+              .map(g => (
+                <button type="button" className="chip" key={g.id} onClick={() => add(g.id)}>
+                  <Icon n="plus" size={14} /> {g.name}
+                </button>
+              ))}
+          </div>
+        )}
+        <PersonPicker exclude={s.people} label="Add a person" onPick={add} joint={offered.length > 0} />
       </div>
-      <Seg label="How to split" value={s.mode} options={MODES} onChange={changeMode} />
-      <small>{HINT[s.mode]}</small>
+      {!alone && (
+        <>
+          <Seg label="How to split" value={s.mode} options={MODES} onChange={changeMode} />
+          <small>{HINT[s.mode]}</small>
+        </>
+      )}
       {s.mode === 'items' && (
         <div className="items">
           {s.items.map((it, i) => (
@@ -444,8 +508,11 @@ export function SplitEditor({
       <div>
         {s.people.map(p => (
           <div className="split-row" key={p}>
-            <span className="grow">{personName(d, p)}</span>
-            {s.mode === 'exact' || s.mode === 'adjust' ? (
+            <span className="grow">
+              {personName(d, p)}
+              {joint.has(p) && <small>Your part: {fmt(divide(res.shares[p] ?? 0, joint.get(p)!)[ME], cur)}</small>}
+            </span>
+            {!alone && (s.mode === 'exact' || s.mode === 'adjust') ? (
               <Amount
                 aria-label={`${personName(d, p)} amount`}
                 signed={s.mode === 'adjust'}
@@ -455,6 +522,7 @@ export function SplitEditor({
                 onBlur={e => leave(p, e.target.value)}
               />
             ) : (
+              !alone &&
               (s.mode === 'percent' || s.mode === 'shares') && (
                 <Num
                   label={`${personName(d, p)} ${s.mode}`}
@@ -465,13 +533,46 @@ export function SplitEditor({
                 />
               )
             )}
-            {s.mode !== 'exact' && <span className="num share">{fmt(res.shares[p] ?? 0, cur)}</span>}
+            {(alone || s.mode !== 'exact') && <span className="num share">{fmt(res.shares[p] ?? 0, cur)}</span>}
             <button type="button" className="icon" aria-label={`Remove ${personName(d, p)}`} onClick={() => remove(p)}>
               <Icon n="x" size={16} />
             </button>
           </div>
         ))}
       </div>
+      {alone && (
+        <div className="row wrap">
+          <button
+            type="button"
+            className="link"
+            onClick={() => set({ ...s, ...ALONE, groupId: alone.id, people: membersOf(alone) })}
+          >
+            Split between its people by name
+          </button>
+        </div>
+      )}
+      {s.mode === 'equal' &&
+        s.people.length > 1 &&
+        s.people
+          .filter(p => joint.has(p))
+          .map(p => (
+            <div className="row wrap" key={p}>
+              <button
+                type="button"
+                className="link"
+                onClick={() =>
+                  set({
+                    ...s,
+                    mode: 'shares',
+                    inputs: Object.fromEntries(s.people.map(x => [x, x === p ? membersOf(joint.get(p)!).length : 1])),
+                    typed: {},
+                  })
+                }
+              >
+                Count {personName(d, p)} as {membersOf(joint.get(p)!).length} people
+              </button>
+            </div>
+          ))}
       {res.left !== undefined && res.left !== 0 && (
         <small aria-live="polite">
           {s.mode === 'percent'

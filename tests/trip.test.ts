@@ -43,7 +43,7 @@ it('report: everyone’s part adds up, in each currency by itself', () => {
   }
   expect(inr.people.find(x => x.name === 'Me')).toEqual({ name: 'Me', paid: 600, share: 500, back: 0, balance: 100 });
   expect(inr.people.find(x => x.name === 'Anu')).toMatchObject({ paid: 900, share: 500, back: -100, balance: 300 });
-  expect(inr.pay.reduce((a, x) => a + x.amount, 0)).toBe(400);
+  expect(inr.pay!.reduce((a, x) => a + x.amount, 0)).toBe(400);
   expect(inr.days).toEqual([
     { date: '2026-12-01', amount: 600 },
     { date: '2026-12-02', amount: 900 },

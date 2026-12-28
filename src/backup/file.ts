@@ -11,7 +11,8 @@
 import { b64, join, keyFromPassphrase, open, random, seal, text, unb64, type Bytes } from '../crypto/box';
 import { fromWords, newSecret } from '../crypto/words';
 import { receipt } from '../data/actions';
-import { change, local, readFile, records, TABLES } from '../data/store';
+import { change, local, readFile, records, TABLES, type Writer } from '../data/store';
+import { mirrorId, type SharedKind } from '../lib/sharing';
 import { DAMAGED, FOREIGN, is, NEW, OLD, pack, split, unpack, validate, type BackupDoc } from './format';
 import { currentKeys, openWordsLock, setWords, toWords, wordsLock } from '../data/vault';
 
@@ -119,11 +120,26 @@ async function decodeNew(u: Bytes, typed?: string): Promise<{ doc: BackupDoc; wo
   return { doc: await unpack(data), words };
 }
 
-/** Shared bills are brought up to date from friends afterwards: a restore never undoes what they did. */
-const settled = (r: any) => {
+const SHARED: Partial<Record<string, SharedKind>> = {
+  transactions: 'bill',
+  groups: 'group',
+  accounts: 'account',
+  holdings: 'holding',
+  recurring: 'repeat',
+};
+/**
+ * What is shared is brought up to date from friends afterwards: a restore never undoes what they did. A change that was
+ * still waiting to be sent when the backup was made is sent now, if nobody has changed anything since. If someone has,
+ * or that is not known here, theirs is read again. Otherwise each would go on seeing something else.
+ */
+const settled = (w: Writer, table: string, r: any) => {
   if (!r.share) return r;
-  const { clash: _, ...rest } = r;
-  return { ...rest, share: { s: r.share.s, r: r.share.r } };
+  const { clash: _, ...rest } = r,
+    { s, r: at, was } = r.share,
+    kind = SHARED[table],
+    now = was && s && kind ? w.get('mirror', mirrorId(s, kind, r.id)) : undefined,
+    waiting = now && now.r === at && !now.gone;
+  return { ...rest, share: waiting ? { s, r: at, was } : { s, r: was && s ? 0 : at } };
 };
 /** Replaces everything in one step, so a failure leaves the current data untouched. `undo` keeps a copy first. */
 export async function restore(doc: BackupDoc, undo = false) {
@@ -133,7 +149,7 @@ export async function restore(doc: BackupDoc, undo = false) {
     for (const a of w.all('attachments')) w.removeFile(receipt(a.id));
     for (const t of TABLES) {
       w.clear(t);
-      if (t !== 'attachments') w.put(t, ...doc.tables[t].map(settled));
+      if (t !== 'attachments') w.put(t, ...doc.tables[t].map(r => settled(w, t, r)));
     }
     for (const { data, ...a } of doc.tables.attachments) {
       w.put('attachments', a);

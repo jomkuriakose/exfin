@@ -32,10 +32,10 @@ export const PLACES: Record<string, Place[]> = {
     at('Filters', 'type account person dates status tag untagged'),
     { ...at('Add several', 'many bulk'), needs: 'wide' },
   ],
-  accounts: [at('Add account', 'bank savings cash wallet card loan new')],
+  accounts: [at('Add account', 'bank savings cash wallet card loan investment new joint family group')],
   shared: [
     at('Split a bill', 'share friend expense'),
-    at('Add group', 'new'),
+    at('Add group', 'new joint family couple household'),
     at('Add activity', 'trip event new'),
     at('Shared transactions', 'bills payments loans settle'),
   ],
@@ -46,7 +46,10 @@ export const PLACES: Record<string, Place[]> = {
     at('You owe them', 'friends debt balance borrowed'),
   ],
   notices: [at('Reminders', 'payments budgets targets day hour remind me')],
-  budgets: [at('Add budget', 'limit spending new'), at('Add target', 'saving investment goal new')],
+  budgets: [
+    at('Add budget', 'limit spending new joint family group'),
+    at('Add target', 'saving investment goal new joint family group'),
+  ],
   insights: [
     at('Biggest changes', 'compare'),
     at('How safe you are', 'emergency share of income kept'),
@@ -56,10 +59,10 @@ export const PLACES: Record<string, Place[]> = {
   ],
   recurring: [
     at('What repeating payments cost', 'per month year week cycle subscriptions'),
-    at('All repeating transactions', 'edit stop subscriptions'),
+    at('All repeating transactions', 'edit stop subscriptions rent joint family group'),
   ],
   forecast: [at('How far ahead', 'days period'), at('What is coming', 'due next')],
-  investments: [at('Add holding', 'share fund stock gold new')],
+  investments: [at('Add holding', 'share fund stock gold new joint family group')],
   retirement: [
     at('Your plan', 'age income spending tax return inflation'),
     at('FIRE', 'financial independence retire early how much to save each month', 'retirement/fire'),
@@ -71,7 +74,7 @@ export const PLACES: Record<string, Place[]> = {
   gst: [],
   tax: [at('How it works', 'year begins april deduction income return calculation')],
   rules: [at('Add rule', 'automatic tag new')],
-  tags: [at('Add tag', 'category new symbol emoji icon')],
+  tags: [at('Add tag', 'category categories joint family group new symbol emoji icon')],
   import: [
     at('Import a bank statement', 'csv ofx qif file upload'),
     at('Export', 'csv spreadsheet excel download save'),

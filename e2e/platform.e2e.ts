@@ -136,6 +136,34 @@ test('works offline after the first visit and keeps data', async ({ page, contex
   await open(page, 'accounts');
   await expect(page.locator('main')).toContainText('£50.00');
 });
+test('offline: files that the browser has thrown away are fetched again', async ({ page, context }) => {
+  // Without storage to spare, a browser may empty the cache of the offline worker. The entries stay.
+  const files = (empty = false) =>
+    page.evaluate(async empty => {
+      let n = 0;
+      for (const k of (await caches.keys()).filter(k => k.startsWith('exfin-'))) {
+        const c = await caches.open(k),
+          all = await c.keys();
+        n += all.length;
+        if (empty) for (const r of all) await c.delete(r);
+      }
+      return n;
+    }, empty);
+  await start(page);
+  await addAccount(page, 'Bank', '42');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await expect.poll(() => files(), { timeout: 15_000 }).toBeGreaterThan(10);
+  await page.waitForTimeout(1500);
+  const all = await files(true);
+  expect(await files()).toBe(0);
+  await page.reload();
+  await expect(page.locator('main')).toContainText('£42.00');
+  await expect.poll(() => files(), { timeout: 15_000 }).toBe(all);
+  await context.setOffline(true);
+  await page.reload();
+  await open(page, 'accounts');
+  await expect(page.locator('main')).toContainText('£42.00');
+});
 test('installable', async ({ page, request }) => {
   await page.goto('/');
   const m = await (await request.get('/manifest.webmanifest')).json();
@@ -599,6 +627,7 @@ test('a finger can hit every button: 44 points high, and none reaches over anoth
   await expect(dlg(page).getByLabel('Activity name')).toBeVisible();
   low.push(...(await small('activity')), ...(await taken('activity')));
   await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
   await open(page, 'transactions');
   await page.getByRole('button', { name: 'Calendar' }).click();
   await expect(page.locator('.heat-day').first()).toBeVisible();
@@ -1288,6 +1317,39 @@ test('Find: goes to pages, adds, searches and changes the design with the keyboa
   await find('expense');
   await expect(dlg(page).getByLabel('Amount')).toBeVisible();
 });
+test('a mouse that rests where a list of answers appears chooses nothing', async ({ page, isMobile }) => {
+  await start(page);
+  await restore(page, sample());
+  if (isMobile) await open(page, 'more');
+  const menu = page.getByRole('combobox', { name: 'Search the menu' }),
+    find = dlg(page).getByRole('combobox');
+  // Safari says that the mouse has moved whenever something new is below it, with the place where it was before.
+  const move = (l: Locator, x: number) =>
+    l.evaluate(
+      (e, at) => e.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, screenX: at, screenY: 300 })),
+      x,
+    );
+  for (const box of [menu, find]) {
+    if (box === find) await page.keyboard.press('Control+k');
+    const list = box === find ? dlg(page) : page.getByRole('listbox', { name: 'Found' }),
+      third = list.getByRole('option').nth(2),
+      chosen = list.getByRole('option', { selected: true });
+    await move(page.locator('body'), 200);
+    await box.fill('budg');
+    await expect(chosen).toHaveText('Budgets');
+    await move(third, 200);
+    await page.waitForTimeout(100);
+    await expect(chosen).toHaveText('Budgets');
+    // Once it moves, it chooses.
+    await move(third, 201);
+    await expect(third).toHaveAttribute('aria-selected', 'true');
+    await box.press('ArrowUp');
+    await box.press('ArrowUp');
+    await box.press('Enter');
+    await expect(page.getByRole('heading', { name: 'Budgets', level: 1 })).toBeVisible();
+    await page.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
+  }
+});
 test('the About page opens before ExFin is set up, and leads back', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('link', { name: 'About ExFin' }).click();
@@ -1937,8 +1999,10 @@ test('every press counts: a hand that moves, a form just closed, a message in th
       await page.mouse.down();
       await page.mouse.move(b.x + 66, b.y + b.height / 2, { steps: 3 });
       await page.mouse.up();
-      await page.waitForTimeout(50);
-      if (at() === '#/home') lost.push((await links.nth(i).textContent())!);
+      // On a busy computer the new address can take a moment. A press that was lost never brings one.
+      await page
+        .waitForFunction(() => location.hash !== '#/home', null, { timeout: 1000 })
+        .catch(async () => lost.push((await links.nth(i).textContent())!));
     }
     expect(lost).toEqual([]);
   }
@@ -2354,15 +2418,34 @@ test('on an iPhone a tap counts even when iOS makes no click of it, and never co
   await start(page);
   test.skip(!isMobile || !(await page.evaluate(() => /iPhone/.test(navigator.userAgent))), 'only iPhones drop taps');
   const at = () => new URL(page.url()).hash;
+  // A touch just after scrolling only stops the page. On a busy phone the page can still be moving after a fixed time.
+  await page.evaluate(() => {
+    (window as any).rested = () =>
+      new Promise<void>(done => {
+        let timer = 0;
+        const again = () => {
+          clearTimeout(timer);
+          timer = window.setTimeout(() => {
+            removeEventListener('scroll', again, true);
+            done();
+          }, 250);
+        };
+        addEventListener('scroll', again, true);
+        again();
+      });
+  });
   /** Only the touch, as ExFin gets it when iOS drops the tap. */
-  const touch = async (text: string, how: { moved?: number; held?: number; scrolled?: boolean } = {}) => {
+  const touch = async (
+    text: string,
+    how: { moved?: number; held?: number; scrolled?: boolean; marked?: boolean } = {},
+  ) => {
     await page.evaluate(
-      async ([text, moved, held, scrolled]) => {
+      async ([text, moved, held, scrolled, marked]) => {
         const el = [...document.querySelectorAll<HTMLElement>('button, nav.tabs a')].find(
           x => x.textContent!.trim() === text,
         )!;
         el.scrollIntoView({ block: 'center' });
-        await new Promise(r => setTimeout(r, 250));
+        await (window as any).rested();
         const b = el.getBoundingClientRect(),
           send = (type: string, y: number) => {
             const p = { clientX: b.x + 20, clientY: b.y + 10 + y, target: el },
@@ -2373,28 +2456,61 @@ test('on an iPhone a tap counts even when iOS makes no click of it, and never co
         if (scrolled) document.dispatchEvent(new Event('scroll'));
         send('touchstart', 0);
         if (held) await new Promise(r => setTimeout(r, held));
+        if (marked) {
+          el.style.setProperty('user-select', 'text');
+          el.style.setProperty('-webkit-user-select', 'text');
+          getSelection()!.selectAllChildren(el);
+        }
         send('touchend', moved);
       },
-      [text, how.moved ?? 0, how.held ?? 0, !!how.scrolled] as const,
+      [text, how.moved ?? 0, how.held ?? 0, !!how.scrolled, !!how.marked] as const,
     );
     await page.waitForTimeout(450);
   };
   await open(page, 'more');
-  // Scrolling, stopping a scroll and a long press are not taps.
+  // Scrolling, stopping a scroll, sliding off after a while and marking words are not taps.
   await touch('Settings', { moved: 40 });
-  await touch('Settings', { held: 800 });
+  await touch('Settings', { held: 800, moved: 40 });
   await touch('Settings', { scrolled: true });
+  await touch('Settings', { held: 800, marked: true });
   // Read from the page: page.url() can be a moment behind it.
   expect(await page.evaluate(() => location.hash)).toBe('#/more');
-  for (const [text, hash] of [
-    ['Settings', '#/settings'],
-    ['Security', '#/security'],
-    ['Budgets', '#/budgets'],
+  await page.evaluate(() => getSelection()!.removeAllRanges());
+  // Short or long: iOS makes no click of a finger that rests for more than about a second.
+  for (const [text, hash, held] of [
+    ['Settings', '#/settings', 0],
+    ['Security', '#/security', 0],
+    ['Budgets', '#/budgets', 0],
+    ['Settings', '#/settings', 800],
+    ['Security', '#/security', 2500],
   ] as const) {
     await open(page, 'more');
-    await touch(text);
+    await touch(text, { held });
     await expect.poll(at).toBe(hash);
   }
+  // The words beside a checkbox press it as well, so a long hold must not mark one of them.
+  await open(page, 'settings');
+  const label = page.locator('label:has(input[type="checkbox"])').first(),
+    box = label.locator('input'),
+    on = await box.isChecked();
+  await label.evaluate(async el => {
+    el.scrollIntoView({ block: 'center' });
+    await (window as any).rested();
+    const b = el.getBoundingClientRect(),
+      p = { clientX: b.x + b.width / 2, clientY: b.y + b.height / 2, target: el },
+      send = (type: string) =>
+        el.dispatchEvent(
+          Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+            touches: type === 'touchend' ? [] : [p],
+            changedTouches: [p],
+          }),
+        );
+    send('touchstart');
+    await new Promise(r => setTimeout(r, 1500));
+    send('touchend');
+  });
+  await expect(box).toBeChecked({ checked: !on });
+  expect(await label.evaluate(el => getComputedStyle(el).webkitUserSelect)).toBe('none');
   // A click of iOS that comes after all is left out, so nothing is pressed twice.
   await page.evaluate(() => {
     (window as any).clicks = 0;

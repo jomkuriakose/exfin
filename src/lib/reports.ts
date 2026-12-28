@@ -3,7 +3,7 @@
  * @module
  */
 import { addDays, addMonths, daysBetween, periodRange, perYear, today, type PeriodPrefs, type Range } from './dates';
-import { balances, inRange, isLiquid, sumLines, toBase } from './ledger';
+import { balances, inRange, isLiquid, sumLines, toBase, worthOf } from './ledger';
 import { dueDates, monthlyTrend, nextDate, recurringTx } from './planning';
 import type { Data, Freq, Recurring, Tx } from './types';
 
@@ -23,7 +23,7 @@ export function usualMonth(d: Data, now = today()): { income: number; expense: n
 export function safety(d: Data, now = today()): { rate?: number; lasts?: number; atHand: number; months: number } {
   const u = usualMonth(d, now),
     b = balances(d, now),
-    atHand = d.accounts.filter(isLiquid).reduce((a, x) => a + toBase(b[x.id], x.currency, d.settings), 0);
+    atHand = d.accounts.filter(isLiquid).reduce((a, x) => a + worthOf(b[x.id], x, d), 0);
   return {
     rate: u.income > 0 ? (u.income - u.expense) / u.income : undefined,
     lasts: u.expense > 0 ? Math.max(0, atHand) / u.expense : undefined,
@@ -94,7 +94,7 @@ export function regularPayments(d: Data, now = today()): Regular[] {
 export function topPlaces(txs: Tx[], d: Data, n = 6): { name: string; amount: number; times: number }[] {
   const by = new Map<string, { name: string; amount: number; times: number }>();
   for (const t of txs) {
-    const amount = sumLines([t], 'expense', d.settings),
+    const amount = sumLines([t], 'expense', d),
       k = same(t.description);
     if (!amount || !k) continue;
     const x = by.get(k) ?? { name: nameOf(t.description), amount: 0, times: 0 };
@@ -137,7 +137,7 @@ export function cycleRange(c: Cycle, date: string, p: PeriodPrefs): Range {
  */
 export function repeatingCosts(d: Data, cycle: Cycle, now = today()) {
   const range = cycleRange(cycle, now, d.settings),
-    cost = (t: Tx) => sumLines([t], 'expense', d.settings),
+    cost = (t: Tx) => sumLines([t], 'expense', d),
     items: Repeating[] = [];
   let due = 0;
   for (const r of d.recurring) {

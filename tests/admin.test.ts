@@ -51,7 +51,7 @@ it('gives out the Buy Me a Coffee page only when its name is a plain one', async
 it('sign-in history: who joined, who only had Google, and how each ended', async () => {
   const a = await person('ann@example.com'),
     thief = new Browser(server);
-  expect(await thief.signIn()).toBe('/#/account'); // has the Google password, but not the words
+  expect(await thief.signIn()).toBe('/?from=google#/account'); // has the Google password, but not the words
   expect((await thief.fetch('/api/logins')).status).toBe(403);
   const b = (await makeDevice(server)).as('ann@example.com'),
     me = await b.signIn();
@@ -156,7 +156,7 @@ it('no new accounts: those who have one still get in', async () => {
     ann = await person('ann@example.com');
   await ask(boss, 'PUT', '/admin', { closed: null, full: true });
   server.google = { sub: 'new', email: 'new@example.com', claims: {} };
-  expect(await new Browser(server).signIn()).toBe('/#/account?problem=full');
+  expect(await new Browser(server).signIn()).toBe('/?from=google#/account?problem=full');
   ann.as('ann@example.com');
   expect((await ann.signIn()).user).toBeTruthy();
 });

@@ -18,6 +18,7 @@ import {
   type Reply,
   type SealedLock,
 } from '../data/outbox';
+import { postDue } from '../data/actions';
 import { backedUp, change, getData, local, lookElsewhere, subscribe, tableOf } from '../data/store';
 import { network } from '../data/network';
 import { wordsLock } from '../data/vault';
@@ -112,8 +113,13 @@ export const alone = <T>(work: () => Promise<T>): Promise<T> =>
   navigator.locks ? (navigator.locks.request('exfin-sync', work) as Promise<T>) : work();
 async function exchange() {
   await finishNewKey();
-  await ownRecords();
-  if (await shareBills()) await ownRecords();
+  const both = async () => {
+    await ownRecords();
+    if (await shareBills()) await ownRecords();
+  };
+  await both();
+  // What the others in a joint group have done is known now, so what it pays today can be added, once for all of them.
+  if (await postDue(true)) await both();
   // From now on this device has everything, so a backup made here is a complete one.
   if (!(await local.get('complete'))) await local.set('complete', true);
 }

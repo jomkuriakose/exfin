@@ -98,6 +98,8 @@ export function applyRules(tx: Tx, rules: Rule[], accounts: Account[], s: Settin
         const other = accounts.find(x => x.id === a.value),
           own = accounts.find(x => x.id === out.accountId);
         if (!simple(out) || !other || !own || other.id === own.id) continue;
+        // Two joint groups can't see each other's accounts, so nothing moves from one straight to the other.
+        if (other.groupId && own.groupId && other.groupId !== own.groupId) continue;
         const conv = convert(out.amount, out.currency, other.currency, s.baseCurrency, s.rates);
         if (conv == null) continue;
         out =

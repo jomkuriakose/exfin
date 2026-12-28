@@ -15,6 +15,7 @@ import { newSecret, toWords } from '../src/crypto/words';
 import { change, getData, put } from '../src/data/store';
 import { receipt } from '../src/data/actions';
 import { fire } from '../src/lib/fire';
+import { jointly } from '../src/lib/joint';
 import type { Data } from '../src/lib/types';
 import { data, tx } from './helpers';
 import { fresh, giveWords } from './vault';
@@ -102,6 +103,28 @@ it('gives the figures the app shows, in normal units', () => {
     accounts: [{ ...d.accounts[0], currency: 'JPY' }],
   });
   expect(overview(yen, NOW).net_worth.total).toBe(100000);
+});
+it('says whose a joint account is, and counts my part of it', () => {
+  const groups = [{ id: 'fam', name: 'Our family', memberIds: ['ana'], joint: { parts: { me: 60, ana: 40 } } }],
+    bank = { ...data().accounts[0], id: 'j', name: 'Home account', openingBalance: 10000, groupId: 'fam' },
+    own = { ...data(), people: d.people, groups },
+    all = { ...own, accounts: [...own.accounts, bank] },
+    at = { date: '2026-12-20', accountId: 'j' },
+    home = {
+      ...all,
+      transactions: [
+        tx({ ...at, amount: 4000, description: 'Groceries' }),
+        tx({ ...at, type: 'income', amount: 500, description: 'Interest' }),
+      ].map(t => jointly(t, all)),
+    };
+  const o = overview(home, NOW);
+  expect(o.accounts.at(-1)).toMatchObject({ balance: 65, joint_account_of: 'Our family', my_part: 39 });
+  expect(o.accounts[0]).not.toHaveProperty('my_part');
+  expect(o.net_worth.total).toBe(overview(own, NOW).net_worth.total + 39);
+  const found = search(home, {}).transactions;
+  expect(found.find(t => t.description === 'Groceries')).toMatchObject({ account: 'Home account', my_share: 24 });
+  expect(found.find(t => t.description === 'Interest')).toMatchObject({ account: 'Home account', my_share: 3 });
+  expect(search(home, { account: 'home account' }).transactions).toHaveLength(2);
 });
 it('tells what to save each month, as the FIRE page does', () => {
   expect(investments(d, NOW).retirement_plan).toBeUndefined();

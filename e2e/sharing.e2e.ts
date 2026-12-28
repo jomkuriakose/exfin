@@ -1,13 +1,16 @@
-import AxeBuilder from '@axe-core/playwright';
 import type { Browser, Page } from '@playwright/test';
 import {
   setDate,
   addAccount,
+  daysAgo,
   dlg,
   expect,
+  hardToRead,
   noDrive,
   open,
   pressSync,
+  restore,
+  sample,
   saveTx,
   start,
   takeWords,
@@ -47,7 +50,7 @@ const person = async (p: Page, name: string) => {
 const look = async (p: Page) => {
   // Forms fade in: measure colours when that is over.
   await still(p);
-  expect((await new AxeBuilder({ page: p }).analyze()).violations.map(v => v.id + ' ' + v.nodes[0].html)).toEqual([]);
+  expect(await hardToRead(p)).toEqual([]);
 };
 const shot = async (p: Page, name: string) => {
   if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${test.info().project.name}-${name}.png` });
@@ -414,4 +417,314 @@ test('friends: after accepting, the bills appear on both sides without a press o
   await saveTx(bob);
   await expect(ann.getByRole('button', { name: /Taxi/ })).toBeVisible({ timeout: 25_000 });
   await bob.context().close();
+});
+test('friends: a joint group on both sides, with the parts of each', async ({ page: ann, browser, viewport }) => {
+  test.setTimeout(180_000);
+  const id = crypto.randomUUID().slice(0, 8),
+    bob = await another(browser, { viewport });
+  await ann.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { value: async (x: { text: string }) => void (document.title = x.text) });
+  });
+  await start(ann, 'GBP', SITE);
+  await addAccount(ann, 'Ann bank', '500');
+  await open(ann, 'shared');
+  await ann.locator('main').getByRole('button', { name: 'Add group' }).click();
+  await dlg(ann).getByRole('button', { name: 'Joint group' }).click();
+  await dlg(ann).getByLabel('Group name').fill('Our family');
+  await dlg(ann).getByLabel('Add a person').fill('Bob');
+  await dlg(ann).getByLabel('Add a person').press('Enter');
+  await dlg(ann).getByLabel('Everyone has the same part').uncheck();
+  await dlg(ann).getByLabel('You: part').fill('60');
+  await dlg(ann).getByLabel('Bob: part').fill('40');
+  await dlg(ann).getByRole('button', { name: 'Add group' }).click();
+  await expect(ann.getByRole('heading', { name: 'Our family', level: 1 })).toBeVisible();
+  await ann.getByRole('button', { name: 'Add payment' }).click();
+  await dlg(ann).getByLabel('Amount').first().fill('50');
+  await dlg(ann).getByLabel('Description').fill('Groceries');
+  await saveTx(ann);
+  // With a friend of Ann's in it too, whom Bob does not know.
+  await ann.getByRole('button', { name: 'Add payment' }).click();
+  await dlg(ann).getByLabel('Amount').first().fill('30');
+  await dlg(ann).getByLabel('Description').fill('Dinner');
+  await dlg(ann).getByLabel('Add a person').fill('Meera');
+  await dlg(ann).getByLabel('Add a person').press('Enter');
+  await expect(dlg(ann).getByRole('button', { name: 'Remove Meera' })).toBeVisible();
+  await saveTx(ann);
+  await signUp(ann, `ann-${id}@example.com`);
+  await start(bob, 'GBP', SITE);
+  await signUp(bob, `bob-${id}@example.com`);
+  await person(ann, 'Bob');
+  await ann.getByRole('button', { name: 'Invite Bob' }).click();
+  await dlg(ann).getByLabel('Their email').fill(`bob-${id}@example.com`);
+  await dlg(ann).getByLabel('Your name').fill('Ann');
+  await expect(dlg(ann).getByText('Everything in Our family.')).toBeVisible();
+  await dlg(ann).getByRole('button', { name: 'Make invitation' }).click();
+  await ann.getByRole('button', { name: 'Send the link' }).click();
+  await bob.goto(/http\S+/.exec(await ann.title())![0]);
+  await bob.getByLabel('Your name').fill('Bob');
+  await bob.getByRole('button', { name: 'Accept' }).click();
+  await expect(bob.getByText('You now share bills with Ann')).toBeVisible();
+  await sync(ann);
+  await sync(bob);
+  // Bob has the group with his own part of 40 in 100, and owes nothing: the group owes Ann.
+  const family = async (p: Page) => {
+    await open(p, 'shared');
+    await p
+      .locator('main')
+      .getByRole('button', { name: /^Our family/ })
+      .click();
+  };
+  await family(bob);
+  const main = bob.locator('main');
+  await expect(main).toContainText('£65.00spent by the group. Your part is £26.00.');
+  await expect(main).toContainText('Our family pays Ann');
+  await expect(main.getByRole('button', { name: /Dinner/ })).toContainText('of £30.00');
+  await look(bob);
+  await shot(bob, 'joint');
+  // Bob pays for the group, and Ann sees it.
+  await bob.getByRole('button', { name: 'Add payment' }).click();
+  await dlg(bob).getByLabel('Amount').first().fill('10');
+  await dlg(bob).getByLabel('Description').fill('Taxi');
+  await saveTx(bob);
+  await sync(bob);
+  await sync(ann);
+  await family(ann);
+  await expect(ann.locator('main')).toContainText('£75.00spent by the group. Your part is £45.00.');
+  await expect(ann.locator('main')).toContainText('Our family pays Bob');
+  await open(ann, 'notices');
+  await expect(ann.locator('main')).toContainText('£10.00 of it is for Our family. Your part is £6.00.');
+
+  // An account of the family. Ann puts money in from her own bank, and Bob pays from it.
+  await family(ann);
+  await ann.getByRole('button', { name: 'Add joint account' }).click();
+  await dlg(ann).getByLabel('Name').fill('Home account');
+  await dlg(ann).getByRole('button', { name: 'Add account' }).click();
+  await expect(dlg(ann)).toBeHidden();
+  await ann.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
+  await family(ann);
+  await ann.getByRole('button', { name: 'Put money in' }).click();
+  await dlg(ann).getByLabel('Amount').first().fill('200');
+  await saveTx(ann);
+  await sync(ann);
+  await sync(bob);
+  await family(bob);
+  await expect(main).toContainText('£200.00in the accounts of the group. Your part is £80.00.');
+  await expect(main).toContainText('Ann to Home account');
+  await expect(main).not.toContainText('Ann bank');
+  await look(bob);
+  await main.getByRole('button', { name: /^Home account/ }).click();
+  await bob.getByRole('button', { name: 'Add payment' }).click();
+  await dlg(bob).getByLabel('Amount').first().fill('25');
+  await dlg(bob).getByLabel('Description').fill('Gas');
+  await saveTx(bob);
+  await sync(bob);
+  await sync(ann);
+  await open(ann, 'accounts');
+  await expect(ann.locator('main').getByRole('button', { name: /^Home account/ })).toContainText('£175.00');
+  await open(ann, 'notices');
+  await expect(ann.locator('main')).toContainText('Gas');
+  await open(bob, 'notices');
+  await expect(main).toContainText('Ann added the joint account Home account.');
+
+  // A budget of the family for a category of its own: the same numbers for both, whoever paid.
+  await family(ann);
+  await ann.getByRole('button', { name: 'Add budget' }).click();
+  await dlg(ann).getByLabel('Category of Our family').fill('Energy');
+  await dlg(ann).getByLabel('Category of Our family').press('Enter');
+  await expect(dlg(ann).getByRole('button', { name: 'Remove Energy' })).toBeVisible();
+  await dlg(ann)
+    .getByLabel(/^Amount/)
+    .fill('100');
+  await dlg(ann).getByRole('button', { name: 'Add budget' }).click();
+  await expect(dlg(ann)).toBeHidden();
+  await ann.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
+  await sync(ann);
+  await sync(bob);
+  await family(bob);
+  await main.getByRole('button', { name: /^Gas/ }).click();
+  await dlg(bob).getByLabel('Category of Our family').click();
+  await dlg(bob).getByRole('button', { name: 'Energy', exact: true }).click();
+  await saveTx(bob);
+  const energy = (p: Page) => p.locator('main button.budget').filter({ hasText: 'Energy' });
+  await expect(energy(bob)).toContainText('£25.00 of £100.00 per month');
+  await look(bob);
+  await sync(bob);
+  await sync(ann);
+  await family(ann);
+  await expect(energy(ann)).toContainText('£25.00 of £100.00 per month');
+  await open(ann, 'notices');
+  await expect(ann.locator('main')).toContainText('Energy');
+  await open(bob, 'notices');
+  await expect(main).toContainText('Budget Energy is new: £100.00 per month.');
+
+  // The family pays the cleaner each week from its account. The first time was eight days ago, so one more is due: it is
+  // added once, whichever device is first.
+  const again = (p: Page) =>
+      p.locator('main .card').filter({ has: p.getByRole('heading', { name: 'Repeating payments' }) }),
+    paid = (p: Page) => p.locator('main').getByRole('button', { name: /^Cleaning/ });
+  await family(ann);
+  await ann.getByRole('button', { name: 'Add repeating payment' }).click();
+  await expect(dlg(ann)).toContainText('Everyone in Our family sees it, and can change or stop it.');
+  await dlg(ann).getByLabel('Amount', { exact: true }).fill('20');
+  await dlg(ann).getByLabel('Description').fill('Cleaning');
+  await setDate(ann, dlg(ann).getByLabel(/^Date/), daysAgo(8));
+  await dlg(ann).getByLabel('Repeat').selectOption('week');
+  await saveTx(ann);
+  await sync(ann);
+  await sync(bob);
+  await sync(ann);
+  for (const p of [ann, bob]) {
+    await family(p);
+    await expect(again(p)).toContainText('Cleaning');
+    await expect(paid(p)).toHaveCount(2);
+  }
+  await look(bob);
+  await shot(bob, 'joint-repeat');
+  await open(bob, 'notices');
+  await expect(main).toContainText('Ann added a repeating payment: Cleaning, £20.00 every week.');
+  await expect(main).toContainText('ExFin added Cleaning');
+  // Bob changes the amount, and then stops it. Both count for Ann.
+  await family(bob);
+  await again(bob).getByRole('button', { name: 'Edit' }).click();
+  await dlg(bob).getByLabel('Amount', { exact: true }).fill('24');
+  await dlg(bob).getByRole('button', { name: 'Save changes' }).click();
+  await expect(dlg(bob)).toBeHidden();
+  await bob.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
+  await sync(bob);
+  await sync(ann);
+  await family(ann);
+  await expect(again(ann).getByRole('listitem')).toContainText('£24.00');
+  await family(bob);
+  await again(bob).getByRole('button', { name: 'Stop' }).click();
+  await expect(dlg(bob)).toContainText('It stops for everyone in Our family.');
+  await dlg(bob).getByRole('button', { name: 'Stop repeating' }).click();
+  await expect(dlg(bob)).toBeHidden();
+  await bob.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
+  await sync(bob);
+  await sync(ann);
+  await family(ann);
+  await expect(again(ann).getByRole('listitem')).toHaveCount(0);
+  await expect(paid(ann)).toHaveCount(2);
+  await open(ann, 'notices');
+  await expect(ann.locator('main')).toContainText('Bob stopped the repeating payment Cleaning.');
+
+  // What the family holds. Bob enters a new price, and buys more. Only the second is news.
+  const held = (p: Page) =>
+    p.locator('main .card').filter({ has: p.getByRole('heading', { name: 'Investments', exact: true }) });
+  await family(ann);
+  await held(ann).getByRole('button', { name: 'Add investment account' }).click();
+  await dlg(ann).getByLabel('Name').fill('Family demat');
+  await dlg(ann).getByRole('button', { name: 'Add account' }).click();
+  await expect(dlg(ann)).toBeHidden();
+  await ann.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
+  await family(ann);
+  await held(ann).getByRole('button', { name: 'Add holding' }).click();
+  await dlg(ann).getByLabel('Name or symbol').fill('World fund');
+  await dlg(ann).getByLabel('Quantity').fill('10');
+  await dlg(ann)
+    .getByLabel(/Price now/)
+    .fill('50');
+  await dlg(ann)
+    .getByLabel(/Total paid/)
+    .fill('400');
+  await dlg(ann).getByRole('button', { name: 'Add holding' }).click();
+  await expect(held(ann)).toContainText('£500.00');
+  await sync(ann);
+  await sync(bob);
+  await family(bob);
+  await expect(held(bob)).toContainText('£500.00+£100.00 (25.0%) since purchaseYour part is £200.00.');
+  await look(bob);
+  await held(bob).getByRole('button', { name: 'Update prices' }).click();
+  await dlg(bob).getByLabel('World fund (GBP)').fill('60');
+  await dlg(bob).getByRole('button', { name: 'Save prices' }).click();
+  await expect(dlg(bob)).toBeHidden();
+  await bob.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
+  await sync(bob);
+  await sync(ann);
+  await family(ann);
+  await expect(held(ann).locator('.hero')).toHaveText('£600.00');
+  await open(ann, 'notices');
+  await expect(ann.locator('main')).toContainText('Bob stopped the repeating payment Cleaning.');
+  await expect(ann.locator('main')).not.toContainText('World fund');
+  await family(bob);
+  await held(bob)
+    .getByRole('button', { name: /^World fund/ })
+    .click();
+  await dlg(bob).getByLabel('Quantity').fill('15');
+  await dlg(bob)
+    .getByLabel(/Total paid/)
+    .fill('700');
+  await dlg(bob).getByRole('button', { name: 'Save holding' }).click();
+  await expect(held(bob).locator('.hero')).toHaveText('£900.00');
+  await sync(bob);
+  await sync(ann);
+  await family(ann);
+  await expect(held(ann)).toContainText('Your part is £540.00.');
+  await open(ann, 'notices');
+  await expect(ann.locator('main')).toContainText('Bob changed the holding World fund in Family demat.');
+  await expect(ann.locator('main')).toContainText('Quantity: 10 → 15');
+  await open(bob, 'notices');
+  await expect(main).toContainText('Ann added the holding World fund in Family demat.');
+  await bob.context().close();
+});
+test('friends: an invitation says what of a joint group they will see', async ({ page }) => {
+  const doc: any = sample(0),
+    fam = 'fam',
+    rent = {
+      type: 'shared',
+      amount: 500,
+      currency: 'GBP',
+      description: 'Rent',
+      tags: [],
+      status: 'pending',
+      shared: { payers: { [fam]: 500 }, shares: { [fam]: 500 }, mode: 'equal', groupId: fam },
+    },
+    joint = { currency: 'GBP', openingBalance: 0, order: 9, groupId: fam };
+  doc.tables.people = [{ id: 'r', name: 'Ravi' }];
+  doc.tables.groups = [
+    { id: fam, name: 'Our family', memberIds: ['r'], joint: { categories: [{ id: 'c', name: 'Food' }] } },
+  ];
+  doc.tables.accounts.push({ ...joint, id: 'j1', name: 'Home account', type: 'checking' });
+  doc.tables.recurring = [{ id: 'rent', template: rent, freq: 'month', startDate: daysAgo(-9), autoAdd: true }];
+  doc.tables.holdings = [];
+  const invite = async () => {
+    await person(page, 'Ravi');
+    await page.getByRole('button', { name: 'Invite Ravi' }).click();
+    return dlg(page).locator('.note');
+  };
+  await start(page, 'GBP', SITE);
+  await restore(page, doc);
+  await signUp(page, `ann-${crypto.randomUUID().slice(0, 8)}@example.com`);
+  let note = await invite();
+  await expect(note).toContainText('Everything in Our family.');
+  await expect(note).toContainText(
+    'The joint accounts of Our family too, with their balance, and all that goes through them.',
+  );
+  await expect(note).toContainText('The repeating payments of Our family too.');
+  await expect(note).toContainText('The categories and budgets of Our family too.');
+  await dlg(page).getByRole('button', { name: 'Cancel' }).click();
+  await expect(dlg(page)).toBeHidden();
+  await page.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
+  // With something in an investment account, that too.
+  await open(page, 'accounts?new=1&type=investment&group=fam');
+  await dlg(page).getByLabel('Name').fill('Family demat');
+  await dlg(page).getByRole('button', { name: 'Add account' }).click();
+  await expect(dlg(page)).toBeHidden();
+  await page.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
+  await page
+    .locator('main')
+    .getByRole('button', { name: /^Family demat/ })
+    .click();
+  await page.getByRole('button', { name: 'Add holding' }).click();
+  await dlg(page).getByLabel('Name or symbol').fill('Gold');
+  await dlg(page).getByLabel('Quantity').fill('1');
+  await dlg(page)
+    .getByLabel(/Price now/)
+    .fill('50');
+  await dlg(page).getByRole('button', { name: 'Add holding' }).click();
+  await expect(dlg(page)).toBeHidden();
+  await page.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
+  note = await invite();
+  await expect(note).toContainText('with their balance, what they hold and what was paid for it, and all that goes');
+  await look(page);
 });

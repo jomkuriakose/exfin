@@ -2,7 +2,7 @@
  * Adding and changing transactions, one at a time or several at once.
  * @module
  */
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { canGst, goodGstin, RATES, taxIn, type Gst } from '../lib/gst';
 import { showsType } from '../lib/features';
 import { DateBox } from './DateBox';
@@ -13,7 +13,10 @@ import { today } from '../lib/dates';
 import { HowOften } from './HowOften';
 import { applyRules } from '../lib/rules';
 import { receipt } from '../data/actions';
-import { billOut, idOut } from '../lib/sharing';
+import { categoryLike } from '../lib/categories';
+import { groupFor, groupOf, isBill, jointOf, membersOf, unsaid, withCategory } from '../lib/joint';
+import { isLiquid } from '../lib/ledger';
+import { billOut, idOut, repeatOut } from '../lib/sharing';
 import { SharedNote } from './Friends';
 import { change, getData, put, remove, uid } from '../data/store';
 import { recurringTx } from '../lib/planning';
@@ -33,6 +36,8 @@ import {
   useData,
 } from './common';
 import {
+  ALONE,
+  forGroup,
   newSplit,
   PersonPicker,
   rescaleSplit,
@@ -40,6 +45,7 @@ import {
   resolveSplit,
   splitInputs,
   SplitEditor,
+  splitGroup,
   type SplitState,
 } from './SplitEditor';
 
@@ -61,12 +67,15 @@ export const TYPE_LABEL = Object.fromEntries([...MAIN, ...EXTRA]) as Record<TxTy
 export interface TxPreset {
   type?: TxType;
   accountId?: ID;
+  toAccountId?: ID;
   date?: string;
   groupId?: ID;
   from?: ID;
   to?: ID;
   amount?: number;
   currency?: string;
+  /** Repeats, this often. */
+  freq?: Freq;
 }
 
 const splitOf = (s: Shared): SplitState => ({
@@ -95,6 +104,8 @@ const fillRest = (lines: TagLine[], total: number) => {
   return lines.map(({ tagId }, i) => ({ tagId, amount: a[i] }));
 };
 
+/** What can go through a joint account besides bills. */
+const THROUGH: TxType[] = ['income', 'refund', 'transfer', 'investment'];
 /** The form for one transaction, or for a repeating one. */
 export function TxForm({
   tx,
@@ -109,20 +120,35 @@ export function TxForm({
 }) {
   const d = useData(),
     src = tx ?? recurring?.template;
-  const live = d.accounts.filter(a => !a.archived);
-  const [type, setType] = useState<TxType>(src?.type ?? preset.type ?? 'expense');
+  const live = d.accounts.filter(a => !a.archived),
+    groupAt = (id?: ID) => groupOf(id ? d.accounts.find(a => a.id === id) : undefined, d.groups),
+    own = (id: ID) => !groupAt(id);
+  // Opened from a joint account: the group pays, and for itself.
+  const starts = !src && (preset.type ?? 'expense') === 'expense' ? groupAt(preset.accountId) : undefined;
+  const [type, setType] = useState<TxType>(src?.type ?? (starts ? 'shared' : (preset.type ?? 'expense')));
   const [amount, setAmount] = useState<number | undefined>(src?.amount ?? preset.amount);
   // None at first: a wrong account is easy to miss. A transfer needs accounts, so it starts with two.
   // `filled`: this one was not chosen by the person, and goes when they change to something else.
   const [filled, setFilled] = useState(!src && !preset.accountId && preset.type === 'transfer');
-  const [accountId, setAccount] = useState<ID | undefined>(
-    src ? src.accountId : (preset.accountId ?? (filled ? live[0]?.id : undefined)),
+  const [accountId, setAccount] = useState<ID | undefined>(() =>
+    src
+      ? src.accountId
+      : starts
+        ? undefined
+        : (preset.accountId ?? (filled ? live.find(a => a.id !== preset.toAccountId && own(a.id))?.id : undefined)),
+  );
+  // The accounts of joint groups that pay or get something in a bill. Empty: none. Missing: not said yet.
+  const [jointIds, setJointIds] = useState<Record<ID, ID | ''>>(
+    src?.shared?.accounts ?? (starts ? { [starts.id]: preset.accountId! } : {}),
   );
   const [fromLines, setFromLines] = useState<AccountLine[] | undefined>(
     src?.accountSplits?.map(x => ({ ...x, typed: true })),
   );
   const [toAccountId, setTo] = useState<ID | undefined>(
-    src?.toAccountId ?? live.find(a => a.id !== (accountId ?? live[0]?.id))?.id,
+    () =>
+      src?.toAccountId ??
+      preset.toAccountId ??
+      live.find(a => a.id !== (accountId ?? live[0]?.id) && (!groupAt(accountId) || own(a.id)))?.id,
   );
   const [toAmount, setToAmount] = useState<number | undefined>(src?.toAmount);
   const [looseCur, setLooseCur] = useState(src?.currency ?? preset.currency ?? d.settings.baseCurrency);
@@ -130,6 +156,8 @@ export function TxForm({
   const [date, setDate] = useState(tx?.date ?? recurring?.startDate ?? preset.date ?? today());
   const [tags, setTags] = useState<ID[]>(src?.tags ?? []);
   const [tagLines, setTagLines] = useState<TagLine[] | undefined>(src?.tagSplits?.map(t => ({ ...t, typed: true })));
+  // What it was for, as each joint group in it sees it. Empty: nothing. Missing: not chosen here.
+  const [categories, setCategories] = useState<Record<ID, ID | ''>>(src?.shared?.categories ?? {});
   const [status, setStatus] = useState<TxStatus>(src?.status ?? 'cleared');
   const [memo, setMemo] = useState(src?.memo ?? ''),
     [url, setUrl] = useState(src?.url ?? '');
@@ -138,24 +166,38 @@ export function TxForm({
   const [file, setFile] = useState<File | null>(null),
     [attachmentId, setAttachment] = useState(src?.attachmentId),
     [reading, setReading] = useState(false); // a chosen receipt
-  const [freq, setFreq] = useState<Freq | ''>(recurring?.freq ?? ''),
+  const [freq, setFreq] = useState<Freq | ''>(recurring?.freq ?? preset.freq ?? ''),
     [until, setUntil] = useState(recurring?.until ?? ''),
     [autoAdd, setAuto] = useState(recurring?.autoAdd ?? true);
   const [split, setSplit] = useState<SplitState>(() => {
-    if (src?.shared) return splitOf(src.shared);
+    if (src?.shared) {
+      const s = splitOf(src.shared);
+      // All of it is for a joint group: then its share follows the amount, whichever way it was divided before.
+      return s.people.length === 1 && jointOf(d.groups).has(s.people[0]) ? { ...s, ...ALONE } : s;
+    }
+    if (starts) return { ...forGroup(starts.id), payers: [starts.id] };
     const g = d.groups.find(x => x.id === preset.groupId);
+    if (g?.joint) return { ...forGroup(g.id), groupId: g.id };
     return {
       ...newSplit(),
       groupId: g?.id,
       people: g ? [ME, ...g.memberIds] : preset.type === 'shared' && preset.to ? [ME, preset.to] : [ME],
     };
   });
-  const iou = type === 'loan' || type === 'settlement';
+  const joint = jointOf(d.groups),
+    groups = [...joint.values()].filter(g => !g.archived),
+    iou = type === 'loan' || type === 'settlement';
   const [from, setFrom] = useState<ID | undefined>(
     src?.shared && src.type !== 'shared' ? Object.keys(src.shared.payers)[0] : (preset.from ?? ME),
   );
   const [to, setToPerson] = useState<ID | undefined>(
     src?.shared && src.type !== 'shared' ? Object.keys(src.shared.shares)[0] : preset.to,
+  );
+  // Who put money into a joint account or took it out, where no account of theirs is given. Empty: not said.
+  const [member, setMember] = useState<ID | ''>(
+    src?.type === 'transfer'
+      ? (Object.keys({ ...src.shared?.payers, ...src.shared?.shares }).find(p => p !== src.shared!.groupId) ?? '')
+      : ME,
   );
   // What the form started from, in case a friend changes the bill while it is open.
   const [share] = useState(
@@ -163,8 +205,17 @@ export function TxForm({
       tx?.share?.s &&
       tx.shared && { ...tx.share, was: tx.share.was ?? billOut(tx, idOut(getData().device.user, d.people)) },
   );
+  // The same for a payment of a joint group: someone's ExFin may add one of them meanwhile.
+  const [repeatShare] = useState(
+    () =>
+      recurring?.share?.s && {
+        ...recurring.share,
+        was: recurring.share.was ?? repeatOut(recurring, idOut(getData().device.user, d.people)),
+      },
+  );
   /** Choosing an account in another currency would change the bill for everyone. */
-  const sameMoney = share ? (id: ID) => d.accounts.find(a => a.id === id)?.currency === tx!.currency : undefined;
+  const currencyOf = (id: ID) => d.accounts.find(a => a.id === id)?.currency,
+    sameMoney = share ? (id: ID) => currencyOf(id) === tx!.currency : undefined;
   const [tried, setTried] = useState(false),
     [more, setMore] = useState(!!(memo || url || attachmentId || gst || status !== 'cleared')),
     [busy, setBusy] = useState(false);
@@ -172,7 +223,22 @@ export function TxForm({
   const usesAccount = type === 'shared' ? split.payers.includes(ME) : iou ? from === ME || to === ME : true;
   const account = usesAccount ? d.accounts.find(a => a.id === accountId) : undefined,
     toAccount = d.accounts.find(a => a.id === toAccountId);
-  const source = type === 'transfer' && !account ? toAccount : account;
+  /** The joint groups whose money moves. Only those I am in: what others have is not known here. */
+  const paying = (type === 'shared' ? split.payers : iou ? [from, to] : []).filter((p): p is ID => joint.has(p ?? '')),
+    /** What the group pays comes out of its account, so it is filled in: the one used last, or the only one. */
+    usual = (g: ID) => {
+      if (src && !(tx && unsaid(tx, d))) return undefined;
+      const all = live.filter(a => a.groupId === g && isLiquid(a) && a.currency === (account?.currency ?? looseCur)),
+        last = d.transactions.find(t => all.some(a => a.id === t.shared?.accounts?.[g]));
+      return (last?.shared!.accounts![g] ?? all[0]?.id) as ID | undefined;
+    },
+    jointId = (g: ID) => (g in jointIds ? jointIds[g] || undefined : usual(g)),
+    jointAccount = paying.map(g => d.accounts.find(a => a.id === jointId(g))).find(Boolean),
+    /** One payer with accounts I can see: one field is enough, and choosing in it also says who paid. */
+    hasAccounts = (g: ID) => !!jointId(g) || live.some(a => a.groupId === g),
+    onePayer = type === 'shared' && split.payers.length === 1 && (usesAccount || paying.some(hasAccounts)),
+    billGroup = splitGroup(split, d.groups);
+  const source = type === 'transfer' && !account ? toAccount : (account ?? jointAccount);
   const cur = source?.currency ?? looseCur,
     total = amount ?? 0;
   const cross = type === 'transfer' && account && toAccount && account.currency !== toAccount.currency;
@@ -197,7 +263,7 @@ export function TxForm({
   };
   /** What goes through my own accounts: of a shared bill, only what I paid myself. */
   const mine = type === 'shared' ? (resolvePayers(split, total).payers[ME] ?? 0) : total,
-    canSplit = usesAccount && type !== 'transfer' && type !== 'investment',
+    canSplit = usesAccount && type !== 'transfer' && type !== 'investment' && !groupAt(accountId),
     lines = canSplit ? fromLines : undefined,
     parts = lines && amounts(lines, mine),
     chosen = lines?.map(x => x.accountId).filter(Boolean) ?? [];
@@ -218,9 +284,11 @@ export function TxForm({
           ? 'Choose at least one account.'
           : accountId === toAccountId
             ? 'Choose two different accounts.'
-            : cross && !(toAmount ?? suggested)
-              ? `Enter how much arrived in ${toAccount.currency}.`
-              : '',
+            : groupAt(accountId) && groupAt(toAccountId) && groupAt(accountId) !== groupAt(toAccountId)
+              ? 'Money can’t go straight from one joint group to another. Add two transfers, with an account of yours in between.'
+              : cross && !(toAmount ?? suggested)
+                ? `Enter how much arrived in ${toAccount.currency}.`
+                : '',
     accounts: !parts
       ? ''
       : parts.reduce((a, v) => a + v, 0) !== mine
@@ -236,7 +304,10 @@ export function TxForm({
       type === 'shared'
         ? (resolvePayers(split, total).error ??
           resolveSplit(split, total).error ??
-          (split.people.length === 1 && split.payers[0] === split.people[0] ? 'Add someone to split with.' : ''))
+          // What a joint group pays for itself is no mistake: everyone in it sees it.
+          (split.people.length === 1 && split.payers[0] === split.people[0] && !joint.has(split.people[0])
+            ? 'Add someone to split with.'
+            : ''))
         : '',
     iou: iou ? (!from || !to ? 'Choose both people.' : from === to ? 'Choose two different people.' : '') : '',
     tags:
@@ -251,6 +322,24 @@ export function TxForm({
   };
   const ok = Object.values(errors).every(e => !e);
 
+  /** What a joint group called the last payment with this description, or its category with the name of my tag. */
+  const usualCategory = useMemo(() => {
+    const text = description.trim().toLowerCase();
+    return (g: ID) => {
+      const last =
+        text &&
+        d.transactions.find(t => t.shared?.categories?.[g] && t.description.trim().toLowerCase() === text)?.shared!
+          .categories![g];
+      return joint.get(g)!.joint.categories?.some(c => c.id === last)
+        ? last
+        : categoryLike(tags, joint.get(g)!, d.tags);
+    };
+  }, [d, joint, description, tags]);
+  const categoryAt = (g: ID) => {
+    const id = g in categories || src ? categories[g] : usualCategory(g);
+    // Someone may have deleted it since.
+    return joint.get(g)?.joint.categories?.some(c => c.id === id) ? id : undefined;
+  };
   const suggestTags = () => {
     if (tags.length || tagSplits || !description.trim() || !tagged) return;
     const base: Tx = {
@@ -287,6 +376,18 @@ export function TxForm({
     try {
       const bytes = await file?.arrayBuffer(); // read first: a change must not wait for anything
       let att = attachmentId;
+      const said = paying.flatMap(g => (jointId(g) ? [[g, jointId(g)!] as const] : [])),
+        // Not said stays not said, unless something was chosen here.
+        asBefore = !!src && !src.shared?.accounts && !said.length && !paying.some(g => g in jointIds),
+        accounts = paying.length && !asBefore ? Object.fromEntries(said) : undefined,
+        was = src?.shared?.categories,
+        sorted = {
+          // Of a group that I am not in, nothing is known here, and it stays.
+          ...Object.fromEntries(Object.entries(was ?? {}).filter(([g]) => !joint.has(g))),
+          ...Object.fromEntries(spending.flatMap(g => (categoryAt(g) ? [[g, categoryAt(g)!]] : []))),
+        },
+        // Empty says that there is none any more. Without any, the bill looks as it always did.
+        kinds = Object.keys(sorted).length || was ? { categories: sorted } : {};
       const shared: Shared | undefined =
         type === 'shared'
           ? {
@@ -295,11 +396,34 @@ export function TxForm({
               mode: split.mode,
               inputs: splitInputs(split, total),
               items: split.mode === 'items' ? split.items : undefined,
-              groupId: split.groupId,
+              groupId: billGroup,
+              accounts,
+              ...kinds,
             }
           : iou
-            ? { payers: { [from!]: total }, shares: { [to!]: total }, mode: 'exact', groupId: split.groupId }
-            : undefined;
+            ? {
+                payers: { [from!]: total },
+                shares: { [to!]: total },
+                mode: 'exact',
+                groupId: groupFor([from!, to!], split.groupId, d.groups),
+                accounts,
+              }
+            : through && type === 'transfer' && member && !(accountId && toAccountId)
+              ? {
+                  payers: { [groupAt(toAccountId) ? member : through.id]: total },
+                  shares: { [groupAt(toAccountId) ? through.id : member]: total },
+                  mode: 'equal',
+                  groupId: through.id,
+                }
+              : through && type !== 'transfer'
+                ? {
+                    payers: { [through.id]: total },
+                    shares: { [through.id]: total },
+                    mode: 'equal',
+                    groupId: through.id,
+                    ...kinds,
+                  }
+                : undefined;
       await change(w => {
         if (file && bytes) {
           att = uid();
@@ -327,6 +451,7 @@ export function TxForm({
           ...(type === 'investment' && { action }),
         };
         if (recurring) {
+          const done = (w.get('recurring', recurring.id) ?? recurring).doneThrough;
           w.put('recurring', {
             ...recurring,
             template: { ...body, recurringId: undefined },
@@ -334,8 +459,15 @@ export function TxForm({
             startDate: date,
             until: until || undefined,
             autoAdd,
-            doneThrough: date > (recurring.doneThrough ?? '') ? undefined : recurring.doneThrough,
+            doneThrough: date > (done ?? '') ? undefined : done,
+            ...(repeatShare && { share: repeatShare }),
           });
+          return;
+        }
+        if (tx && share && isBill(tx) && through) {
+          // A bill that turns out to be a transfer, say. For the others that is another thing, not another version of it.
+          w.remove('transactions', tx.id);
+          w.put('transactions', { ...body, id: uid(), date, createdAt: tx.createdAt });
           return;
         }
         if (tx) {
@@ -373,12 +505,84 @@ export function TxForm({
     toast('Transaction deleted.', { action: { label: 'Undo', run: () => void put('transactions', tx!) } });
   };
   const pickType = (t: TxType) => {
+    const g = groupAt(accountId),
+      through = THROUGH.includes(t),
+      // The account of the group that pays stays chosen, also where it stands in another field.
+      kept = through && onePayer && paying.length ? jointId(paying[0]) : undefined;
+    if (g && (t === 'expense' || t === 'shared')) return payFrom(g.id, accountId!);
     setType(t);
+    if (kept) {
+      setAccount(kept);
+      if (toAccountId === kept || groupAt(toAccountId)) setTo(live.find(a => own(a.id))?.id);
+      return setFilled(false);
+    }
     const fill = t === 'transfer' && !accountId;
-    if (fill) setAccount(live.find(a => a.id !== toAccountId)?.id);
-    else if (filled && t !== 'transfer') setAccount(undefined);
+    if (fill) setAccount(live.find(a => a.id !== toAccountId && own(a.id))?.id);
+    // Debts are mine alone.
+    else if ((g && !through) || (filled && t !== 'transfer')) setAccount(undefined);
     setFilled(fill || (filled && t === 'transfer'));
   };
+  /** A joint group pays from an account of its own: for itself, or for whoever shares the bill already. */
+  const payFrom = (g: ID, id: ID) => {
+    setAccount(undefined);
+    setFromLines(undefined);
+    setFilled(false);
+    setJointIds(o => ({ ...o, [g]: id }));
+    setSplit(s => ({ ...(type === 'shared' ? s : forGroup(g)), payers: [g], paid: {} }));
+    setType('shared');
+  };
+  /** Whom all of it is for: me or a joint group. Nothing when it is divided, or without a joint group. */
+  const one = type === 'expense' ? ME : type === 'shared' && split.people.length === 1 ? split.people[0] : undefined,
+    asked = groups.length > 0 && one && (one === ME || joint.has(one)) ? one : undefined;
+  /** An expense for a joint group is a shared bill, which everyone in the group sees. */
+  const payFor = (id: ID) => {
+    if (id === ME && (type === 'expense' || split.payers.every(p => p === ME))) return pickType('expense');
+    setSplit(s => (type === 'expense' ? forGroup(id) : { ...s, ...ALONE, people: [id], groupId: undefined }));
+    pickType('shared');
+  };
+  /** Choosing an account also says who paid: I did, or the joint group it belongs to. */
+  const pickSource = (id?: ID) => {
+    const g = groupAt(id),
+      was = split.payers[0];
+    // With several payers, each has a field of their own, and choosing in mine changes nobody else's.
+    if (type === 'expense' || onePayer) {
+      if (g) return payFrom(g.id, id!);
+      if (type === 'shared' && joint.has(was)) {
+        if (!id) return setJointIds(o => ({ ...o, [was]: '' }));
+        setSplit(s => ({ ...s, payers: [ME], paid: {} }));
+      }
+    }
+    setAccount(id);
+  };
+  /** The joint group whose account an income, a refund, a transfer or an investment goes through. */
+  const through = THROUGH.includes(type)
+    ? ((type === 'transfer' ? groupAt(toAccountId) : undefined) ?? groupAt(accountId))
+    : undefined;
+  /** The joint groups that this is a payment, an income or a refund of. Each can say what it was for. What they buy or
+   * sell as an investment is none of these. */
+  const spending =
+    type === 'shared'
+      ? groups
+          .map(g => g.id)
+          .concat(Object.keys(src?.shared?.categories ?? {}).filter(g => joint.get(g)?.archived))
+          .filter(g => split.people.includes(g) || (billGroup === g && split.people.length > 1))
+      : through && type !== 'transfer' && (type !== 'investment' || action === 'dividend')
+        ? [through.id]
+        : [];
+  /** The joint group that a repeating payment belongs to, as far as it is entered. */
+  const repeats = joint.get(
+      (type === 'shared'
+        ? billGroup
+        : iou
+          ? groupFor(
+              [from, to].filter((p): p is ID => !!p),
+              split.groupId,
+              d.groups,
+            )
+          : through?.id) ?? '',
+    ),
+    // With someone from outside in it, it stays mine.
+    mixed = type === 'shared' && !repeats ? [...split.people, ...split.payers].find(p => joint.has(p)) : undefined;
   const e = (k: keyof typeof errors) => (tried ? errors[k] || undefined : undefined);
 
   return (
@@ -441,6 +645,24 @@ export function TxForm({
               <option key={x} value={x} />
             ))}
         </datalist>
+        {asked && (
+          <div className="field" role="group" aria-label="For">
+            <span>For</span>
+            <div className="row wrap">
+              {[ME, ...groups.map(g => g.id)].map(id => (
+                <button
+                  type="button"
+                  key={id}
+                  className={id === asked ? 'chip on' : 'chip'}
+                  aria-pressed={id === asked}
+                  onClick={() => payFor(id)}
+                >
+                  {personName(d, id)}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="grid2">
           {type === 'transfer' ? (
             <>
@@ -456,7 +678,7 @@ export function TxForm({
               </Field>
             </>
           ) : (
-            usesAccount &&
+            (usesAccount || onePayer) &&
             !lines && (
               <Field
                 label={
@@ -468,9 +690,43 @@ export function TxForm({
                     : 'From account'
                 }
               >
-                <AccountSelect value={accountId} onChange={setAccount} none="No account" filter={sameMoney} />
+                <AccountSelect
+                  value={onePayer && paying.length ? jointId(paying[0]) : accountId}
+                  onChange={pickSource}
+                  none="No account"
+                  filter={id =>
+                    (!sameMoney || sameMoney(id)) &&
+                    (own(id) ||
+                      (!iou &&
+                        // In a bill of a simple group, or one that several paid, a joint group is chosen by name.
+                        (type !== 'shared' || (onePayer && (!billGroup || joint.has(billGroup))))))
+                  }
+                />
               </Field>
             )
+          )}
+          {!onePayer &&
+            paying.filter(hasAccounts).map(g => (
+              <Field key={g} label={`Account of ${personName(d, g)}`}>
+                <AccountSelect
+                  value={jointId(g)}
+                  onChange={id => setJointIds(o => ({ ...o, [g]: id ?? '' }))}
+                  none="No account"
+                  filter={id => groupAt(id)?.id === g && (sameMoney ?? (x => !account || currencyOf(x) === cur))(id)}
+                />
+              </Field>
+            ))}
+          {through && type === 'transfer' && !(accountId && toAccountId) && (
+            <Field label={groupAt(toAccountId) ? 'Put in by' : 'Taken out by'}>
+              <select value={member} onChange={x => setMember(x.target.value)}>
+                {membersOf(through).map(p => (
+                  <option key={p} value={p}>
+                    {personName(d, p)}
+                  </option>
+                ))}
+                <option value="">Not said</option>
+              </select>
+            </Field>
           )}
           <Field label={recurring ? 'First date' : 'Date'} error={e('date')}>
             <DateBox value={date} onChange={setDate} />
@@ -486,7 +742,7 @@ export function TxForm({
               hint={
                 action === 'dividend'
                   ? 'Counts as income.'
-                  : 'Does not count as spending. Update the holding on the Investments page.'
+                  : `Does not count as spending. Update the holding ${through ? `on the page of ${through.name}` : 'on the Investments page'}.`
               }
             >
               <select value={action} onChange={x => setAction(x.target.value as typeof action)}>
@@ -504,11 +760,11 @@ export function TxForm({
             total={mine}
             cur={cur}
             error={e('accounts')}
-            filter={sameMoney ?? (id => !account || d.accounts.find(a => a.id === id)?.currency === cur)}
+            filter={id => own(id) && (sameMoney ?? (x => !account || currencyOf(x) === cur))(id)}
             onChange={changeLines}
           />
         )}
-        {canSplit && !lines && live.filter(a => a.currency === cur).length > 1 && (
+        {canSplit && !lines && live.filter(a => a.currency === cur && own(a.id)).length > 1 && (
           <button
             type="button"
             className="link"
@@ -519,6 +775,23 @@ export function TxForm({
         )}
         {(type === 'shared' || iou) && usesAccount && (
           <small>Only you can see which accounts you used. The others see how much you paid, not from where.</small>
+        )}
+        {through && (
+          <small>
+            Everyone in {through.name} sees this.
+            {type === 'transfer'
+              ? accountId &&
+                toAccountId &&
+                !(groupAt(accountId) && groupAt(toAccountId)) &&
+                ' Not which account of yours.'
+              : ` ${
+                  type === 'refund'
+                    ? 'It is money back for the group'
+                    : type === 'income' || action === 'dividend'
+                      ? 'It is an income of the group'
+                      : `The group ${action === 'sell' ? 'sells' : 'buys'} it`
+                }, and your part counts as yours.`}
+          </small>
         )}
         {type === 'shared' && <SplitEditor s={split} set={setSplit} total={total} cur={cur} showErrors={tried} />}
         {type === 'shared' && tried && errors.split === 'Add someone to split with.' && (
@@ -540,7 +813,7 @@ export function TxForm({
                 {errors.iou}
               </small>
             )}
-            {d.groups.length > 0 && (
+            {d.groups.length > 0 && !joint.has(from ?? '') && !joint.has(to ?? '') && (
               <Field label="Group">
                 <select
                   value={split.groupId ?? ''}
@@ -557,6 +830,18 @@ export function TxForm({
             )}
           </div>
         )}
+        {spending.map(g => (
+          <div key={g}>
+            <TagPicker
+              single
+              of={g}
+              label={`Category of ${personName(d, g)}`}
+              value={categoryAt(g) ? [categoryAt(g)!] : []}
+              onChange={([id]) => setCategories(c => ({ ...c, [g]: id ?? '' }))}
+            />
+            <small>Everyone in {personName(d, g)} sees the category.</small>
+          </div>
+        ))}
         {tagged &&
           (tagSplits ? (
             <div className="field">
@@ -610,7 +895,8 @@ export function TxForm({
             </div>
           ) : (
             <>
-              <TagPicker value={tags} onChange={setTags} />
+              <TagPicker value={tags} onChange={setTags} label={spending.length ? 'Your own tags' : 'Tags'} />
+              {spending.length > 0 && <small>Only you see these. Without any, the category counts as your tag.</small>}
               <button
                 type="button"
                 className="link"
@@ -637,6 +923,13 @@ export function TxForm({
             <input type="checkbox" checked={autoAdd} onChange={x => setAuto(x.target.checked)} /> Add automatically on
             the due date
           </label>
+        )}
+        {!tx && freq && (repeats || mixed) && (
+          <small>
+            {repeats
+              ? `Everyone in ${repeats.name} sees it, and can change or stop it.${autoAdd ? ' Whoever opens ExFin first, each payment is added once.' : ''}`
+              : `Someone from outside ${personName(d, mixed!)} is in it, so it is yours. The others see each payment once your ExFin has added it.`}
+          </small>
         )}
         <button type="button" className="link" aria-expanded={more} onClick={() => setMore(!more)}>
           {more ? 'Fewer details' : 'More details'}
@@ -870,7 +1163,7 @@ function PersonField({ label, value, set, other }: { label: string; value?: ID; 
           {personName(d, value)} <Icon n="x" size={12} />
         </button>
       ) : (
-        <PersonPicker label={label} exclude={other ? [other] : []} onPick={set} />
+        <PersonPicker label={label} exclude={other ? [other] : []} onPick={set} joint />
       )}
     </div>
   );
@@ -888,8 +1181,12 @@ export function BulkForm({ onClose }: { onClose: () => void }) {
     });
   const [rows, setRows] = useState(() => Array.from({ length: 4 }, blank)),
     [accountId, setAccount] = useState<ID | undefined>();
-  const cur = d.accounts.find(a => a.id === accountId)?.currency ?? d.settings.baseCurrency,
-    good = rows.filter(r => r.amount && r.date);
+  const account = d.accounts.find(a => a.id === accountId),
+    common = groupOf(account, d.groups),
+    cur = account?.currency ?? d.settings.baseCurrency,
+    good = rows.filter(r => r.amount && r.date),
+    // Of a joint group's account, each row has one of the group's categories instead of my tags.
+    fits = (id: ID) => d.tags.find(t => t.id === id)?.groupId === common?.id;
   useCurrencyChange(cur, (a, b) => setRows(rs => rs.map(r => ({ ...r, amount: rescale(r.amount, a, b) }))));
   const set = (i: number, o: Partial<ReturnType<typeof blank>>) =>
     setRows(rows.map((r, k) => (k === i ? { ...r, ...o } : r)));
@@ -897,18 +1194,22 @@ export function BulkForm({ onClose }: { onClose: () => void }) {
     try {
       await put(
         'transactions',
-        ...(good.map((r, i) => ({
-          id: r.id,
-          type: r.income ? 'income' : 'expense',
-          date: r.date,
-          amount: r.amount!,
-          currency: cur,
-          accountId,
-          description: r.description.trim(),
-          tags: r.tags,
-          status: 'cleared',
-          createdAt: Date.now() + i,
-        })) satisfies Tx[]),
+        ...good.map((r, i) => {
+          const kinds = r.tags.filter(fits),
+            t: Tx = {
+              id: r.id,
+              type: r.income ? 'income' : 'expense',
+              date: r.date,
+              amount: r.amount!,
+              currency: cur,
+              accountId,
+              description: r.description.trim(),
+              tags: common ? [] : kinds,
+              status: 'cleared',
+              createdAt: Date.now() + i,
+            };
+          return common ? withCategory(t, common.id, kinds[0]) : t;
+        }),
       );
       toast(good.length === 1 ? '1 transaction added.' : `${good.length} transactions added.`);
       onClose();
@@ -924,7 +1225,10 @@ export function BulkForm({ onClose }: { onClose: () => void }) {
           void save();
         }}
       >
-        <Field label="Account">
+        <Field
+          label="Account"
+          hint={common && `Everyone in ${common.name} sees these. They are payments and incomes of the group.`}
+        >
           <AccountSelect value={accountId} onChange={setAccount} none="No account" />
         </Field>
         {rows.map((r, i) => (
@@ -951,7 +1255,13 @@ export function BulkForm({ onClose }: { onClose: () => void }) {
               <option value="i">Income</option>
             </select>
             <DateBox aria-label={`Date ${i + 1}`} value={r.date} onChange={v => set(i, { date: v })} />
-            <TagPicker value={r.tags} onChange={tags => set(i, { tags })} label={`Tags ${i + 1}`} />
+            <TagPicker
+              value={r.tags.filter(fits)}
+              onChange={tags => set(i, { tags })}
+              label={`${common ? 'Category' : 'Tags'} ${i + 1}`}
+              of={common?.id}
+              single={!!common}
+            />
           </div>
         ))}
         <button type="button" onClick={() => setRows([...rows, blank()])}>

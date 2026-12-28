@@ -6,14 +6,17 @@
  */
 import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
+import { categoryIn, distinct, tagsOf } from '../src/lib/categories';
 import { addDays, periodRange, today } from '../src/lib/dates';
 import { complete, fire, fireInput } from '../src/lib/fire';
-import { portfolio, valueOf } from '../src/lib/invest';
+import { gainOf, holdingsIn, portfolio, valueOf } from '../src/lib/invest';
+import { groupOf, holderOf, isIncome, jointOf, partIn, partsOf, repeatsIn } from '../src/lib/joint';
 import {
   balances,
   inRange,
   missingRates,
   myExpense,
+  myIncome,
   netWorth,
   personDebts,
   savingsOf,
@@ -21,11 +24,20 @@ import {
   sumLines,
   accountsOf,
   tagPath,
+  toBase,
 } from '../src/lib/ledger';
 import { digits } from '../src/lib/money';
-import { breakdown, budgetName, budgetStatus, forecast, nextDate } from '../src/lib/planning';
+import {
+  breakdown,
+  budgetName,
+  budgetStatus,
+  forecast,
+  holdingValue,
+  jointBudgets,
+  nextDate,
+} from '../src/lib/planning';
 import { regularPayments, repeatingCosts, safety, topPlaces, usualMonth } from '../src/lib/reports';
-import { ME, type Data, type ID, type Tx } from '../src/lib/types';
+import { ME, type Budget, type Data, type ID, type Tx } from '../src/lib/types';
 import { Problem, type Opened } from './open';
 
 const KINDS = ['expense', 'income', 'refund', 'transfer', 'investment', 'shared', 'loan', 'settlement'] as const;
@@ -52,9 +64,16 @@ function named<T>(all: T[], name: string, of: (x: T) => string, what: string): T
   );
 }
 const tagOf = (d: Data, name: string) =>
-  named(d.tags, name.replace(/\s*\/\s*/g, ' / '), t => tagPath(d.tags, t.id), 'tag');
-const person = (d: Data, id: ID) => (id === ME ? 'me' : (d.people.find(p => p.id === id)?.name ?? 'someone'));
+  named(distinct(d.tags), name.replace(/\s*\/\s*/g, ' / '), t => tagPath(d.tags, t.id), 'tag');
+const person = (d: Data, id: ID) =>
+  id === ME ? 'me' : ([...jointOf(d.groups).values(), ...d.people].find(p => p.id === id)?.name ?? 'someone');
 const accountName = (d: Data, id?: ID) => d.accounts.find(a => a.id === id)?.name;
+/** The joint accounts that a bill went through. */
+const jointNames = (d: Data, t: Tx) =>
+  Object.values(t.shared?.accounts ?? {})
+    .map(id => accountName(d, id))
+    .filter(Boolean)
+    .join(', ') || undefined;
 
 function row(t: Tx, d: Data) {
   const m = (v: number) => money(v, t.currency);
@@ -63,13 +82,18 @@ function row(t: Tx, d: Data) {
     type: t.type,
     amount: m(t.amount),
     currency: t.currency,
-    ...(t.type === 'shared' && { my_share: m(myExpense(t)) }),
+    ...(t.type === 'shared' && { my_share: m(myExpense(t, d)) }),
+    // Through a joint account: the group's, and only my part counts as mine.
+    ...(t.shared && isIncome(t) && { my_share: m(myIncome(t, d)) }),
+    ...(t.shared && t.type === 'refund' && { my_share: m(-myExpense(t, d)) }),
     description: t.description,
-    tags: t.tags.map(id => tagPath(d.tags, id)),
+    tags: tagsOf(t, d).map(id => tagPath(d.tags, id)),
+    // What the joint groups in it call it. Everyone in the group sees that.
+    category: [...jointOf(d.groups).values()].map(g => categoryIn(t, g)?.name).find(Boolean),
     ...(t.tagSplits && {
       tag_amounts: t.tagSplits.map(s => ({ tag: tagPath(d.tags, s.tagId), amount: m(s.amount) })),
     }),
-    account: accountName(d, t.accountId),
+    account: accountName(d, t.accountId) ?? jointNames(d, t),
     ...(t.accountSplits && {
       account_amounts: t.accountSplits.map(s => ({
         account: accountName(d, s.accountId) ?? 'none',
@@ -103,18 +127,23 @@ export function overview(d: Data, now = today()) {
       type: a.type,
       balance: money(b[a.id], a.currency),
       currency: a.currency,
+      // Everyone in a joint group owns a part of its accounts. Only my part is in my net worth.
+      ...(groupOf(a, d.groups) && {
+        joint_account_of: groupOf(a, d.groups)!.name,
+        my_part: money(partIn(b[a.id], a, d), a.currency),
+      }),
       ...(a.archived && { archived: true }),
     })),
     this_month_so_far: {
       from: month.from,
-      income: money(sumLines(txs, 'income', d.settings), cur),
-      spending: money(sumLines(txs, 'expense', d.settings), cur),
+      income: money(sumLines(txs, 'income', d), cur),
+      spending: money(sumLines(txs, 'expense', d), cur),
     },
     kept_of_income_percent: s.rate === undefined ? undefined : pct(s.rate),
     months_the_money_at_hand_would_last: s.lasts === undefined ? undefined : Math.round(s.lasts * 10) / 10,
     transactions: d.transactions.length,
     first_transaction: d.transactions.at(-1)?.date,
-    tags: d.tags.map(t => tagPath(d.tags, t.id)),
+    tags: distinct(d.tags).map(t => tagPath(d.tags, t.id)),
   };
 }
 /** What to search for. */
@@ -137,15 +166,17 @@ export function search(d: Data, q: Search) {
     words = (q.text ?? '').toLowerCase().split(/\s+/).filter(Boolean),
     tags = q.tag ? subtree(d.tags, tagOf(d, q.tag).id) : null,
     account = q.account ? named(d.accounts, q.account, a => a.name, 'account').id : null,
-    who = q.person ? named(d.people, q.person, p => p.name, 'person').id : null;
+    who = q.person ? named([...d.people, ...jointOf(d.groups).values()], q.person, p => p.name, 'person').id : null;
   const hit = d.transactions.filter(t => {
     const v = t.amount / 10 ** digits(t.currency),
-      hay = `${t.description} ${t.memo ?? ''} ${t.tags.map(id => tagPath(d.tags, id)).join(' ')}`.toLowerCase();
+      hay = `${t.description} ${t.memo ?? ''} ${tagsOf(t, d)
+        .map(id => tagPath(d.tags, id))
+        .join(' ')}`.toLowerCase();
     return (
       (!q.from || t.date >= q.from) &&
       (!q.to || t.date <= q.to) &&
       (!q.type || t.type === q.type) &&
-      (!tags || t.tags.some(id => tags.has(id))) &&
+      (!tags || tagsOf(t, d).some(id => tags.has(id))) &&
       (!account || accountsOf(t).includes(account)) &&
       (!who || (!!t.shared && (who in t.shared.payers || who in t.shared.shares))) &&
       (q.min === undefined || v >= q.min) &&
@@ -158,8 +189,8 @@ export function search(d: Data, q: Search) {
   return {
     found: hit.length,
     // With a tag, only the parts of a divided amount that have it.
-    spending: money(sumLines(hit, 'expense', d.settings, tags ? l => l.tags.some(t => tags.has(t)) : undefined), cur),
-    income: money(sumLines(hit, 'income', d.settings, tags ? l => l.tags.some(t => tags.has(t)) : undefined), cur),
+    spending: money(sumLines(hit, 'expense', d, tags ? l => l.tags.some(t => tags.has(t)) : undefined), cur),
+    income: money(sumLines(hit, 'income', d, tags ? l => l.tags.some(t => tags.has(t)) : undefined), cur),
     totals_currency: cur,
     transactions: page.map(t => row(t, d)),
     ...(skip + page.length < hit.length && { more: `Use skip ${skip + page.length} for the next ones.` }),
@@ -193,7 +224,7 @@ export function report(d: Data, q: Report, now = today()) {
       }));
     if (by === 'place') {
       if (kind === 'income') throw new Problem('Places are for spending only. Use tag or month for income.');
-      return topPlaces(within ? txs.filter(t => t.tags.some(x => within.has(x))) : txs, d, 25).map(p => ({
+      return topPlaces(within ? txs.filter(t => tagsOf(t, d).some(x => within.has(x))) : txs, d, 25).map(p => ({
         place: p.name,
         amount: money(p.amount, cur),
         times: p.times,
@@ -208,7 +239,7 @@ export function report(d: Data, q: Report, now = today()) {
           sumLines(
             txs.filter(t => inRange(t, r)),
             kind,
-            d.settings,
+            d,
             match,
           ),
           cur,
@@ -223,37 +254,47 @@ export function report(d: Data, q: Report, now = today()) {
     from,
     to,
     currency: cur,
-    total: money(sumLines(txs, kind, d.settings, match), cur),
+    total: money(sumLines(txs, kind, d, match), cur),
     rows: rows(),
   };
 }
 /** Every budget, and how it stands. */
 export function budgets(d: Data, now = today()) {
-  const cur = d.settings.baseCurrency;
+  const cur = d.settings.baseCurrency,
+    theirs = jointBudgets(d);
+  const one = (b: Budget, d: Data, cur: string) => {
+    const s = budgetStatus(b, d, now);
+    return {
+      for: budgetName(b, d),
+      kind: b.kind,
+      period: b.period,
+      from: s.range.from,
+      to: s.range.to,
+      limit: money(s.limit, cur),
+      carried_over: s.carry ? money(s.carry, cur) : undefined,
+      used: money(s.used, cur),
+      left: money(s.left, cur),
+      used_percent: Number.isFinite(s.pct) ? pct(s.pct) : undefined,
+    };
+  };
   return {
     currency: cur,
-    budgets: d.budgets.map(b => {
-      const s = budgetStatus(b, d, now);
-      return {
-        for: budgetName(b, d),
-        kind: b.kind,
-        period: b.period,
-        from: s.range.from,
-        to: s.range.to,
-        limit: money(s.limit, cur),
-        carried_over: s.carry ? money(s.carry, cur) : undefined,
-        used: money(s.used, cur),
-        left: money(s.left, cur),
-        used_percent: Number.isFinite(s.pct) ? pct(s.pct) : undefined,
-      };
+    budgets: d.budgets.map(b => one(b, d, cur)),
+    // All that the group spends, whoever paid, and not only my part of it.
+    ...(theirs.length && {
+      budgets_of_joint_groups: theirs.map(({ g, b, d }) => ({
+        group: g.name,
+        currency: b.currency,
+        ...one(b, d, b.currency),
+      })),
     }),
   };
 }
 /** Who owes whom, and the groups and activities. */
 export function shared(d: Data) {
   return {
-    explanation: 'owes_me above 0: they owe me. Below 0: I owe them.',
-    people: Object.entries(personDebts(d.transactions)).flatMap(([p, list]) =>
+    explanation: 'owes_me above 0: they owe me. Below 0: I owe them. A joint group is listed like a person.',
+    people: Object.entries(personDebts(d.transactions, d.groups)).flatMap(([p, list]) =>
       list
         .filter(x => x.amount)
         .map(x => ({
@@ -267,6 +308,8 @@ export function shared(d: Data) {
       name: g.name,
       members: g.memberIds.map(id => person(d, id)),
       ...(g.trip && { activity_from: g.trip.from, activity_to: g.trip.to }),
+      // It pays and shares like a person. The parts are weights, such as 60 and 40.
+      ...(g.joint && { joint: true, parts: partsOf(g).map(([p, part]) => ({ who: person(d, p), part })) }),
       ...(g.archived && { archived: true }),
     })),
   };
@@ -289,6 +332,8 @@ export function upcoming(d: Data, days = 30, now = today()) {
       currency: r.template.currency,
       every: r.freq,
       next: nextDate(r),
+      // It belongs to everyone in the group, and the amount is all of it.
+      ...(repeatsIn(r, d.groups) && { joint_group: repeatsIn(r, d.groups)!.name }),
     })),
     repeating_costs: {
       a_month: money(repeatingCosts(d, 'month', now).total, cur),
@@ -309,6 +354,13 @@ export function investments(d: Data, now = today()) {
   const cur = d.settings.baseCurrency,
     p = portfolio(d, now),
     year = Number(now.slice(0, 4)),
+    // All that each joint group holds, and not only my part of it.
+    theirs = [...jointOf(d.groups).values()].flatMap(g => {
+      const seen: Data = { ...d, scope: { who: 'group', groups: [g.id] } },
+        list = holdingsIn(seen),
+        { total, gain } = gainOf(seen, list);
+      return list.length ? [{ group: g.name, total: money(total, cur), gain: money(gain, cur) }] : [];
+    }),
     plan = d.settings.fire || d.settings.plan ? complete(fireInput(d.settings, usualMonth(d, now)), year) : null,
     f = plan && fire(plan, plan.savings ?? savingsOf(d, now), year);
   return {
@@ -316,6 +368,7 @@ export function investments(d: Data, now = today()) {
     total: money(p.total, cur),
     yearly_return_percent: p.yearly === undefined ? undefined : pct(p.yearly),
     dividends_last_12_months: money(p.dividends, cur),
+    ...(theirs.length && { held_by_joint_groups: theirs }),
     holdings: d.holdings.map(h => {
       const c = d.accounts.find(a => a.id === h.accountId)?.currency ?? cur;
       return {
@@ -325,7 +378,9 @@ export function investments(d: Data, now = today()) {
         quantity: h.quantity,
         paid: money(h.cost, c),
         paid_currency: c,
-        worth: money(valueOf(d, h), cur),
+        worth: money(toBase(holdingValue(h), c, d.settings), cur),
+        // Everyone in a joint group owns a part of what it holds. Only my part is in the total above.
+        ...(holderOf(h, d) && { joint_group: holderOf(h, d)!.name, my_part: money(valueOf(d, h), cur) }),
         bought: h.bought,
         price_from: h.priced,
       };
@@ -436,7 +491,7 @@ export function build(read: () => Promise<Opened>, version: string) {
   tool(
     'budgets',
     'Budgets',
-    'Every budget, and every target for income, saving and investing, with what is used or reached and left in the current period.',
+    'Every budget, and every target for income, saving and investing, with what is used or reached and left in the current period. Those of a joint group count all that the group spends, not only my part.',
     z.object({}),
     d => budgets(d),
   );
@@ -451,7 +506,7 @@ export function build(read: () => Promise<Opened>, version: string) {
   tool(
     'investments',
     'Investments and retirement',
-    'Holdings, their value and yearly return, and how far the retirement plan is.',
+    'Holdings, their value and yearly return, and how far the retirement plan is. The totals count only my part of what a joint group holds.',
     z.object({}),
     d => investments(d),
   );

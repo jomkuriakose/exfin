@@ -8,6 +8,7 @@ import { FOREIGN, is, NEW, split, unpack, type BackupDoc } from '../src/backup/f
 import { open, openKeys, type Bytes } from '../src/crypto/box';
 import { accountFromWords, fromWords } from '../src/crypto/words';
 import { DEFAULT_SETTINGS, SORT } from '../src/data/tables';
+import { withCategories } from '../src/lib/categories';
 import type { Data } from '../src/lib/types';
 
 /** Something the person can put right. The text says how. */
@@ -79,6 +80,7 @@ export function dataOf(doc: BackupDoc): Data {
     'holdings',
   ] as const)
     d[t] = SORT[t] ? [...doc.tables[t]].sort(SORT[t] as any) : doc.tables[t];
+  d.tags = withCategories(d.tags, d.groups);
   return d;
 }
 

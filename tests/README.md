@@ -6,8 +6,8 @@ There are two sets:
 
 | Set | Folder | Tests | Time | What it does |
 |---|---|---|---|---|
-| **Unit tests** | `tests/` | 274 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
-| **Browser tests** | `e2e/` | 633, plus 55 that don't apply | 15 minutes | Uses the whole app in real browsers, as a person would |
+| **Unit tests** | `tests/` | 392 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
+| **Browser tests** | `e2e/` | 697, plus 55 that don't apply | 20 minutes | Uses the whole app in real browsers, as a person would |
 
 ## Run them
 
@@ -89,26 +89,33 @@ npx playwright test account sharing --grep-invert @alone
 
 | File | Tests | Covers |
 |---|---|---|
-| `core.test.ts` | 36 | Splits, balances, budgets, forecast, repeating entries, rules, statement formats, currencies |
-| `share.test.ts` | 29 | Bills shared with friends: who sees what, two people changing one bill, leaving, new keys, false data from a friend or the server |
-| `sync.test.ts` | 30 | Login and sync: offline work, lost replies, a server that tampers or goes back in time, stolen sign-ins |
+| `core.test.ts` | 41 | Splits, balances, budgets, forecast, repeating entries, rules, statement formats, currencies |
+| `share.test.ts` | 30 | Bills shared with friends: who sees what, two people changing one bill, leaving, new keys, false data from a friend or the server |
+| `worker.test.ts` | 5 | The offline worker: what the browser may open without it, the way back from Google, and files that the browser has thrown away |
+| `sync.test.ts` | 31 | Login and sync: offline work, lost replies, a server that tampers or goes back in time, stolen sign-ins |
 | `crypto.test.ts` | 18 | Recovery words, app lock, staying open on a refresh, nothing readable on disk, moving data from version 1.0, several tabs. Also the [rules about folders](../README.md#folders) |
 | `backup.test.ts` | 18 | Backup files, restoring, undo, Google Drive, old formats |
 | `stress.test.ts` | 12 | Thousands of random bills, dates, currencies and files, checked against rules that must always hold |
 | `review.test.ts` | 12 | Flaws found in the [security review](../docs/SECURITY-AND-STRUCTURE-REVIEW.md), by their number there |
-| `admin.test.ts` | 9 | Sign-in history, limits on requests, closing the server, pausing an account, and that the figures name nobody |
-| `planning.test.ts` | 16 | Insights, financial independence, investment returns and mix, GST |
+| `admin.test.ts` | 13 | Sign-in history, limits on requests, closing the server, pausing an account, and that the figures name nobody |
+| `planning.test.ts` | 17 | Insights, financial independence, investment returns and mix, GST |
 | `targets.test.ts` | 5 | Any repeat interval, what repeating payments cost, and targets for saving and investing, without counting money twice |
 | `heat.test.ts` | 2 | The calendar's value for each day, and how strong its colour is |
 | `notices.test.ts` | 14 | Reminders, what is noted on which device about whose change, and waking a device at the right time, once |
 | `help.test.ts` | 3 | Every button and page the Help page names exists; its links and search |
 | `places.test.ts` | 3 | The search in the menu knows every page, finds pages and their parts, and leaves out what is hidden |
 | `push.test.ts` | 9 | Notifications: who gets one and who doesn't, that they say nothing, and that a stolen database can't send any |
+| `accounts.test.ts` | 8 | One payment from several accounts, symbols of tags, and the tax years and totals of the Tax page |
+| `joint.test.ts` | 16 | Joint groups: whose spending a bill is, parts, debts, three people through the server, older versions, false data from a friend |
+| `jointaccounts.test.ts` | 25 | Joint accounts: balances, net worth, spending and income in three ways, transfers in and out, imports, what others see and never see, random work by two people on three devices |
+| `jointbudgets.test.ts` | 22 | Joint budgets: categories beside my own tags, limits and targets that are the same for everyone, two changes at once, what a friend from outside never sees, random work by two people |
+| `jointrepeats.test.ts` | 28 | Repeating payments of a joint group: whose they are, my part of them, added once by whichever device is first, two changes at once, stopping, leaving, an account that goes, old backups, false data, random work by two people on three devices |
+| `jointinvestments.test.ts` | 21 | Investments of a joint group: my part and the whole, buying, selling and dividends, targets, two changes at once, deleting and Undo, moving a holding between accounts, an account of mine made joint, leaving, old backups, false data, random work by two people on three devices |
 | `trip.test.ts` | 5 | Dates and budgets of activities, and the copies as PDF and web page |
 | `node.test.ts` | 6 | The server for hosting ExFin without Cloudflare |
-| `mcp.test.ts` | 11 | Questions from an AI app: right figures, what is never given out, old and new versions of MCP, wrong words, damaged files |
+| `mcp.test.ts` | 12 | Questions from an AI app: right figures, what is never given out, old and new versions of MCP, wrong words, damaged files |
 | `photo.test.ts` | 4 | Receipt photos |
-| `looks.test.ts` | 11 | The book of colours, readable text in all 348 combinations, also on the calendar’s colours, the designs, and the colour of the strip |
+| `looks.test.ts` | 12 | The book of colours, readable text in all 348 combinations, also on the calendar’s colours, the designs, and the colour of the strip |
 
 Helpers: `helpers.ts` (sample records), `vault.ts` (a fresh encrypted database), `server.ts` (the real server code, a stand-in for Google, and as many devices as a test needs).
 
@@ -129,14 +136,14 @@ Helpers: `helpers.ts` (common steps such as adding an account), `local.mjs` (the
 
 ## Latest results
 
-Last full run on the computer, the emulator and the simulator: the night to 27 December 2026, on version 1.1.0 with everything in the [change log](../CHANGELOG.md).
+Last full run on the computer, the emulator and the simulator: 28 December 2026, on version 1.1.0 with everything in the [change log](../CHANGELOG.md), joint groups, joint accounts, joint budgets, repeating group payments and joint investments included.
 
 | Where | Passed | Skipped | Failed |
 |---|---|---|---|
-| Unit tests | 274 | 0 | 0 |
-| Chrome at desktop, Android and iPhone size, and Safari's engine | 633 | 55 | 0 |
-| Android 16 emulator, real Chrome | 145 | 21 | 0 |
-| iPhone 17 simulator (iOS 27.3), real Safari | 148 | 25 | 0 |
+| Unit tests | 392 | 0 | 0 |
+| Chrome at desktop, Android and iPhone size, and Safari's engine | 697 | 55 | 0 |
+| Android 16 emulator, real Chrome | 161 | 21 | 0 |
+| iPhone 17 simulator (iOS 27.3), real Safari | 164 | 25 | 0 |
 
 **What the check of 26 December found:** ten faults, all fixed. The first three were seen in daily use, on real devices.
 - In the design Skeuomorphic, the bar at the bottom of the installed app was see-through.
@@ -150,7 +157,16 @@ Last full run on the computer, the emulator and the simulator: the night to 27 D
 - After Erase everything, the first page showed for a moment and ignored a tap.
 - In the installed app on Android, Home opened where it had last been scrolled to.
 
-**How the runs are counted:** on the computer, everything passed in one run. On Android too. On the iPhone, the files ran one after another. Tests that failed because of the temporary tool, or were new, ran again after the tool was corrected.
+**How the runs are counted:** on the computer and on Android, all passed in the full run. On the iPhone, the files ran one after another, and all passed at the first try.
+
+**What the runs of 28 December found** before the last ones passed completely:
+- The test server took no more new accounts. All tests together now sign up more than 100 people, so it takes 1,000.
+- The test of quick presses looked for the new page after a twentieth of a second. That was too soon on a busy computer, though the press had counted. It now waits up to a second.
+- In Safari's engine, the page once did not come back from the stand-in for Google. This was **a real fault**, found by chance. When memory runs low, Safari stops the offline worker in the middle of its answer, and the page stays blank. Sending Safari its own signal for low memory at that moment shows it: 9 of 42 returns stayed blank on the computer, and 9 of 9 on the iPhone simulator. Opening ExFin from another website stayed blank 6 times out of 13. Now the browser opens the saved page without the worker, and the server answers after Google: 0 of 96, 0 of 27 and 0 of 13. The report of a failed test now also says what is left of the worker's files.
+- On the Android emulator, a test went on to the next page while a form was still closing, and another deleted a folder while ExFin wrote into it. Both now wait.
+- The test of cropping a receipt measured the photo while its window was still sliding open. It now waits too.
+
+**The run on the computer of 27 December found** one fault, now fixed: in Safari's engine, a mouse that rested where the answers of Find appear chose the one below it. The test of Find failed 2 times out of 20 with the old code, and 0 out of 20 with the new one. A test of its own now watches this: it failed 12 times out of 12 with the old code.
 
 **The check of 25 December found** six faults, all fixed: a page that loaded again by itself after a file had failed, an empty page right after an update, menus of Safari, Chrome and Windows for a button that is held, and a last row of the screen in another shade without a graphics card.
 
@@ -166,12 +182,12 @@ A temporary tool runs these tests in Safari. It is not part of this project, so 
 
 "A new transaction starts as an expense" (`iphone-webkit`) failed twice around midnight on 25 December, each time as the first test of a run beside three others. The currency chosen on the first page was lost, because the page had loaded a second time, 5 seconds after the first. The same test then passed more than 100 times, and the first page alone kept the choice in more than 250 starts. The cause is not known. It is not a file of the start that fails, comes late or hangs, not the automatic lock, and not the start picture: each of these was tried. It was never seen on GitHub or in real Safari. Nothing that was saved can get lost by it. When a test fails, the report now says how often its page was loaded.
 
-"login: two devices stay in step" (`iphone-webkit`) has stood still a few times for 8 seconds after pressing Continue on the stand-in for Google, and then passed every time when it was run again, last 18 times out of 18. The server had answered within a second. The cause could be the stand-in or the browser engine.
+"login: two devices stay in step" (`iphone-webkit`) has stood still a few times for 8 seconds after pressing Continue on the stand-in for Google, and then passed every time when it was run again, last 18 times out of 18. The server had answered within a second. The cause could be the stand-in or the browser engine. "login: a lost device is shut out by a new key" stood still on the same page for 20 seconds in the full run of 27 December, and then passed 24 times out of 24 with six at a time.
 
 **Why tests are skipped:** each needs something that browser doesn't have, such as a simulated fingerprint reader, a phone menu, or a second separate browser.
 
 **By hand, with real taps:**
-- iPhone simulator, on 27 December, in Safari: Start, the form for a transaction, a tap just below a small button, the date calendar and the small i with a tap beside them, the plus on a day of the calendar, saving with the keyboard open, and held buttons. All worked. One thing to know: a button held for two seconds opens nothing. Held for one second, it does.
+- iPhone simulator, on 27 December, in Safari: Start, the form for a transaction, a tap just below a small button, the date calendar and the small i with a tap beside them, the plus on a day of the calendar, saving with the keyboard open, and held buttons. All worked, but a button held for two seconds opened nothing. A recording of what Safari reports showed why: after about a second it makes no click any more. Fixed the same day, and tried again with Start, a button in the bottom bar and a checkbox held for two seconds, and the round button held for four.
 - iPhone simulator, on 25 December, as an app on the Home Screen: starting, starting in the middle of an update, updating, the lock screen and its keyboard, unlocking, forms with the keyboard open, held buttons, a design with a floating bar, and the change from light to dark. The start and the press on a button were filmed and looked at picture by picture. This found two faults, both fixed: the app could stay on a bare page after an update, and a held button brought up Safari's preview.
 - iPhone simulator, on 25 December: setting up, the form for a transaction with its keyboard, an amount with commas and Backspace, the calendar, and a held button.
 - iPhone simulator, on 23 December, version 1.1.0: setting up, the Your data page, adding an account, and an expense with a photo from the gallery, cropped by dragging a corner.

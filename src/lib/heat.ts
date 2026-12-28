@@ -2,7 +2,7 @@
  * What the calendar of transactions colours its days by. The stronger the colour, the more there was.
  * @module
  */
-import { invested, myExpense, myIncome, owedToMe, toBase } from './ledger';
+import { invested, myExpense, myIncome, openDebts, toBase } from './ledger';
 import type { Data, Tx } from './types';
 
 /** What a day can be coloured by. */
@@ -38,21 +38,23 @@ export function heatOf(what: Heat, txs: Tx[], d: Data): number {
     sum = (f: (t: Tx) => number) => txs.reduce((a, t) => a + base(f(t), t), 0);
   switch (what) {
     case 'spent':
-      return sum(myExpense);
+      return sum(t => myExpense(t, d));
     case 'income':
-      return sum(myIncome);
+      return sum(t => myIncome(t, d));
     case 'kept':
-      return sum(t => myIncome(t) - myExpense(t));
+      return sum(t => myIncome(t, d) - myExpense(t, d));
     case 'count':
       return txs.length;
     case 'biggest':
-      return Math.max(0, ...txs.map(t => base(myExpense(t), t)));
+      return Math.max(0, ...txs.map(t => base(myExpense(t, d), t)));
     case 'shared':
-      return sum(t => (t.type === 'shared' ? myExpense(t) : 0));
+      return sum(t => (t.type === 'shared' ? myExpense(t, d) : 0));
     case 'lent':
-      return sum(t => (t.type === 'shared' ? Object.values(owedToMe(t)).reduce((a, n) => a + Math.max(0, n), 0) : 0));
+      return sum(t =>
+        t.type === 'shared' ? Object.values(openDebts(t, d.groups)).reduce((a, n) => a + Math.max(0, n), 0) : 0,
+      );
     case 'repeat':
-      return sum(t => (t.recurringId ? myExpense(t) : 0));
+      return sum(t => (t.recurringId ? myExpense(t, d) : 0));
     case 'invested':
       return txs.length ? invested(d, { from: txs[0].date, to: txs[0].date }, undefined, txs) : 0;
   }

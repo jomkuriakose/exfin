@@ -6,7 +6,7 @@
 import { isColours } from '../lib/colours';
 import { isFreq } from '../lib/dates';
 import { DESIGNS } from '../lib/designs';
-import { goodTrip } from '../lib/sharing';
+import { goodPart, goodPlans, goodTrip } from '../lib/sharing';
 const TX = ['expense', 'income', 'refund', 'transfer', 'investment', 'shared', 'loan', 'settlement'];
 const PERIOD = ['week', 'month', 'year'],
   KIND = ['expense', 'income', 'saving', 'invest'];
@@ -38,6 +38,8 @@ const shared = (s: unknown, total: number) =>
   parts(s.payers, total) &&
   parts(s.shares, total) &&
   opt(s.groupId, str) &&
+  [s.accounts, s.categories].every(x => opt(x, v => obj(v) && Object.values(v).every(str))) &&
+  opt(s.arrives, currency) &&
   opt(s.inputs, v => obj(v) && Object.values(v).every(num)) &&
   opt(s.items, v => list(v, i => obj(i) && str(i.name) && num(i.amount) && list(i.people, str)));
 const percent = (v: unknown) => num(v) && v >= 0 && v <= 100;
@@ -76,10 +78,23 @@ const RECORD: Record<string, (r: Rec) => boolean> = {
     int(r.openingBalance) &&
     opt(r.creditLimit, num) &&
     opt(r.apy, num) &&
-    opt(r.lowAlert, num),
+    opt(r.lowAlert, num) &&
+    opt(r.groupId, str),
   transactions: r => bill(r) && realDate(r.date),
-  people: r => str(r.name) && opt(r.contact, str),
-  groups: r => str(r.name) && list(r.memberIds, str) && opt(r.trip, t => goodTrip(t, realDate)),
+  people: r => str(r.name) && opt(r.contact, str) && opt(r.joint, v => v === true),
+  groups: r =>
+    str(r.name) &&
+    list(r.memberIds, str) &&
+    opt(r.trip, t => goodTrip(t, realDate)) &&
+    opt(
+      r.joint,
+      // Unlike in what friends send, one of the parts is that of "me".
+      j =>
+        obj(j) &&
+        opt(j.parts, v => obj(v) && Object.values(v).every(goodPart)) &&
+        opt(j.noDebts, v => v === true) &&
+        goodPlans(j, realDate),
+    ),
   tags: r => str(r.name) && opt(r.parentId, str) && opt(r.icon, v => str(v) && v.length <= 32),
   budgets: r =>
     KIND.includes(r.kind as string) &&

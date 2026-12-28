@@ -5,7 +5,9 @@
 import { DateBox } from '../ui/DateBox';
 import { useMemo, useState } from 'react';
 import { type ID } from '../lib/types';
+import { categoryIn, countsFor, hasTag, tagsOf } from '../lib/categories';
 import { fmt } from '../lib/money';
+import { inScope, jointOf } from '../lib/joint';
 import { accountsOf, myExpense, myIncome, subtree, tagPath, toBase } from '../lib/ledger';
 import {
   AccountSelect,
@@ -20,18 +22,18 @@ import {
   Seg,
   TagPicker,
   toast,
-  useData,
   useRoute,
 } from '../ui/common';
 import { TYPE_LABEL } from '../ui/TxForm';
-import { local, put, remove, useStore } from '../data/store';
+import { change, local, put, remove, useStore } from '../data/store';
 import { useAct } from '../ui/act';
 import { TxList } from '../ui/TxList';
 import { HeatCalendar } from '../ui/HeatCalendar';
+import { ScopeSwitch, useScoped } from '../ui/Scope';
 
 /** The Transactions page. */
 export function Transactions() {
-  const d = useData(),
+  const d = useScoped(),
     act = useAct(),
     { query } = useRoute();
   const [q, setQ] = useState(query.get('q') ?? ''),
@@ -42,7 +44,8 @@ export function Transactions() {
     [from, setFrom] = useState(query.get('from') ?? ''),
     [to, setTo] = useState(query.get('to') ?? ''),
     [status, setStatus] = useState(''),
-    [untagged, setUntagged] = useState(query.get('untagged') === '1');
+    [untagged, setUntagged] = useState(query.get('untagged') === '1'),
+    [none, setNone] = useState(query.get('nocategory') ?? ''); // what this joint group has not sorted yet
   const last = useStore().device.txView;
   // A link that asks for certain transactions shows them as a list. Otherwise it is as this device had it last.
   const [view, setView] = useState<'list' | 'calendar'>(
@@ -58,7 +61,9 @@ export function Transactions() {
       one = query.get('tx');
     return d.transactions.filter(t => {
       if (one && !q) return t.id === one;
-      const ids = [...t.tags, ...(t.tagSplits ?? []).map(x => x.tagId)];
+      if (!inScope(t, d)) return false;
+      const ids = tagsOf(t, d),
+        bare = none && countsFor(t, d.groups).find(g => g.id === none);
       if (
         (type && t.type !== type) ||
         (account && !accountsOf(t).includes(account)) ||
@@ -68,7 +73,8 @@ export function Transactions() {
       )
         return false;
       if (
-        (set && !ids.some(x => set.has(x))) ||
+        (set && !hasTag(t, set, d)) ||
+        (none && (!bare || categoryIn(t, bare))) ||
         (untagged && (ids.length || t.type === 'transfer' || t.type === 'loan' || t.type === 'settlement'))
       )
         return false;
@@ -89,9 +95,9 @@ export function Transactions() {
         .toLowerCase();
       return words.every(w => text.includes(w));
     });
-  }, [d, q, type, account, tag, person, from, to, status, untagged, query]);
-  const out = list.reduce((a, t) => a + toBase(myExpense(t), t.currency, d.settings), 0),
-    inc = list.reduce((a, t) => a + toBase(myIncome(t), t.currency, d.settings), 0);
+  }, [d, q, type, account, tag, person, from, to, status, untagged, none, query]);
+  const out = list.reduce((a, t) => a + toBase(myExpense(t, d), t.currency, d.settings), 0),
+    inc = list.reduce((a, t) => a + toBase(myIncome(t, d), t.currency, d.settings), 0);
   const chosen = sel ? d.transactions.filter(t => sel.has(t.id)) : [];
   return (
     <Page
@@ -131,6 +137,7 @@ export function Transactions() {
           Filters
         </button>
       </div>
+      <ScopeSwitch />
       {filters && (
         <Card>
           <div className="grid3">
@@ -150,7 +157,7 @@ export function Transactions() {
             <Field label="Person">
               <select value={person} onChange={e => setPerson(e.target.value)}>
                 <option value="">Anyone</option>
-                {d.people.map(p => (
+                {[...jointOf(d.groups).values(), ...d.people].map(p => (
                   <option key={p.id} value={p.id}>
                     {p.name}
                   </option>
@@ -172,10 +179,18 @@ export function Transactions() {
               </select>
             </Field>
           </div>
-          <TagPicker single value={tag} onChange={setTag} label="Tag" />
+          <TagPicker single all value={tag} onChange={setTag} label="Tag" />
           <label className="check">
             <input type="checkbox" checked={untagged} onChange={e => setUntagged(e.target.checked)} /> Only untagged
           </label>
+          {[...jointOf(d.groups).values()]
+            .filter(g => g.joint.categories?.length || g.id === none)
+            .map(g => (
+              <label className="check" key={g.id}>
+                <input type="checkbox" checked={none === g.id} onChange={e => setNone(e.target.checked ? g.id : '')} />{' '}
+                Only without a category of {g.name}
+              </label>
+            ))}
         </Card>
       )}
       {sel && (
@@ -208,19 +223,46 @@ export function Transactions() {
           >
             Add tags
           </button>
+          {[...jointOf(d.groups).values()].map(g => {
+            const its = chosen.filter(t => countsFor(t, d.groups).includes(g));
+            return (
+              its.length > 0 && (
+                <TagPicker
+                  key={g.id}
+                  single
+                  of={g.id}
+                  value={[]}
+                  label={`Category of ${g.name} for ${its.length} of them`}
+                  onChange={([id]) =>
+                    void change(w => {
+                      for (const t of its)
+                        w.put('transactions', {
+                          ...t,
+                          shared: { ...t.shared!, categories: { ...t.shared!.categories, [g.id]: id } },
+                        });
+                    }).then(() => {
+                      toast('Category saved.');
+                      setSel(null);
+                    }, fail)
+                  }
+                />
+              )
+            );
+          })}
         </Card>
       )}
       <p className="muted">
         {list.length === 1 ? '1 transaction' : `${list.length} transactions`}. Spent {fmt(out, d.settings.baseCurrency)}
-        , income {fmt(inc, d.settings.baseCurrency)}.
+        {(d.scope?.who !== 'group' || inc !== 0) && `, income ${fmt(inc, d.settings.baseCurrency)}`}.
       </p>
       {view === 'calendar' ? (
-        <HeatCalendar txs={list} />
+        <HeatCalendar txs={list} d={d} />
       ) : list.length ? (
         <Card>
           <h2 className="sr">By day</h2>
           <TxList
             txs={list}
+            eyes={d}
             selected={sel ?? undefined}
             toggle={
               sel

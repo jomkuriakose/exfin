@@ -19,6 +19,11 @@ const notes = releases(readFileSync('CHANGELOG.md', 'utf8')),
  *  Files in assets/ have a name made from their contents. One that the version before had too is taken from its cache,
  *  and one that the page has just loaded comes from the browser's. The server is asked about the icons and other small
  *  files, but sends only those that have changed ('no-cache'). The page itself is always loaded anew ('reload').
+ *  A browser can empty the cache of a version that is in use, as Safari's engine does in a private window when memory is
+ *  low. When the page is missing, the server is asked, and all files are taken in again.
+ *  Low memory also makes Safari stop a worker that no open page uses yet, even while it hands over the page. That page then
+ *  never comes. So the browser is told where the page is (addRoutes), and hands it out without the worker. An older browser
+ *  can't. For it, the server marks the address people return to from Google with "from", and answers that one itself.
  *  It also holds the keys while a page is refreshed. It must let go of them soon: a new version can't start while the
  *  worker of the one before is still waiting for something.
  *  Emits sw.js with the list of files this build needs, so the installed app opens offline. */
@@ -56,25 +61,42 @@ const WHY = {
 };
 const why = () => fetch('/api/push/why', { method: 'POST', headers: { 'X-ExFin': '1' }, signal: AbortSignal.timeout(4000) }).then(r => r.json()).then(r => WHY[r.why], () => undefined);
 const CACHE = 'exfin-${version}', FILES = ${JSON.stringify(files)}, FIRST = '${first}';
+const sleep = ms => new Promise(done => setTimeout(done, ms));
+const stamp = async () => (await caches.open(CACHE)).put('./since', new Response(String(Date.now())));
+// Takes in the files of this version: all of them, or none.
+const fill = async () => {
+  try {
+    const c = await caches.open(CACHE);
+    await Promise.all(FILES.map(async f => {
+      const asset = f.startsWith('assets/'), had = asset && await caches.match(f, { ignoreVary: true });
+      return had ? c.put(f, had) : c.add(new Request(f, asset ? {} : { cache: f === './' ? 'reload' : 'no-cache' }));
+    }));
+    if (!(await (await c.match('./')).text()).includes(FIRST)) throw new Error('The page is of another version.');
+  } catch (e) {
+    await caches.delete(CACHE);
+    throw e;
+  }
+};
+// The mark "from" and other questions in the address are left to 'fetch' below, and so is everything in an older browser.
+const direct = async e => {
+  try {
+    const urlPattern = new URLPattern({ pathname: new URL('./', location).pathname, search: '' });
+    await e.addRoutes([{ condition: { requestMode: 'navigate', urlPattern }, source: { cacheName: CACHE } }]);
+  } catch {}
+};
 self.addEventListener('install', e => e.waitUntil((async () => {
+  await direct(e);
   for (let left = 4; ; left--) {
     try {
-      const c = await caches.open(CACHE);
-      await Promise.all(FILES.map(async f => {
-        const asset = f.startsWith('assets/'), had = asset && await caches.match(f, { ignoreVary: true });
-        return had ? c.put(f, had) : c.add(new Request(f, asset ? {} : { cache: f === './' ? 'reload' : 'no-cache' }));
-      }));
-      if ((await (await c.match('./')).text()).includes(FIRST)) return;
-      throw new Error('The page is of another version.');
+      return await fill();
     } catch (e) {
-      await caches.delete(CACHE);
       if (!left) throw e;
-      await new Promise(done => setTimeout(done, 2000));
+      await sleep(2000);
     }
   }
 })()));
 // What a page needs to stay open while it is refreshed, encrypted, for a few seconds and in memory only (src/data/lock.ts).
-const kept = new Map(), sleep = ms => new Promise(done => setTimeout(done, ms));
+const kept = new Map();
 const letGo = t => { const k = kept.get(t); kept.delete(t); k?.done(); return k; };
 self.addEventListener('message', e => {
   const m = e.data;
@@ -94,17 +116,31 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
   const old = (await caches.keys()).filter(k => k.startsWith('exfin-') && k !== CACHE);
   const used = await Promise.all(old.map(async k => Number(await (await (await caches.open(k)).match('./since'))?.text()) || 0)), last = Math.max(...used);
   await Promise.all(old.filter((_, i) => last && used[i] !== last).map(k => caches.delete(k)));
-  await (await caches.open(CACHE)).put('./since', new Response(String(Date.now())));
+  await stamp();
   await self.clients.claim();
 })()));
+let filling;
+// Takes in the files again if they are gone. Without a connection that fails, and the next visit tries it.
+const refill = () => (filling ??= (async () => {
+  if (await (await caches.open(CACHE)).match('./')) return;
+  await fill();
+  await stamp();
+})().catch(() => {}).finally(() => (filling = undefined)));
+const server = e => {
+  // Not for long: a new version can't start while this one is waiting for something.
+  e.waitUntil(Promise.race([refill(), sleep(10000)]));
+  return fetch(e.request);
+};
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith('/api/')) return;
+  const page = e.request.mode === 'navigate';
+  if (page && u.searchParams.has('from')) return;
   const how = { ignoreSearch: true, ignoreVary: true };
   e.respondWith((async () =>
-    (await (await caches.open(CACHE)).match(e.request.mode === 'navigate' ? './' : e.request, how)) ||
+    (await (await caches.open(CACHE)).match(page ? './' : e.request, how)) ||
     (u.pathname.includes('/assets/') && (await caches.match(e.request, how))) || // of the version before
-    fetch(e.request))());
+    server(e))());
 });
 self.addEventListener('push', e => e.waitUntil((async () => {
   const open = (await self.clients.matchAll({ type: 'window' })).filter(c => c.visibilityState === 'visible'), inUse = open.some(c => c.focused);

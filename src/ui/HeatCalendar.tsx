@@ -7,7 +7,7 @@ import { flushSync } from 'react-dom';
 import { addDays, addMonths, fmtDate, parse, today } from '../lib/dates';
 import { byDay, heatOf, HEATS, isHeat, scaleOf, type Heat, type Scale } from '../lib/heat';
 import { fmt } from '../lib/money';
-import type { Tx } from '../lib/types';
+import type { Data, Tx } from '../lib/types';
 import { local, useStore } from '../data/store';
 import { useAct } from './act';
 import { Card, count, Field, Icon, Seg, Stepper, useData } from './common';
@@ -20,10 +20,12 @@ const daysOf = (first: string) =>
 
 /** A value of a day as text: in full, short, or as short as it gets. */
 type Show = (v: number, how?: 'compact' | 'bare') => string;
-/** The calendar, with the transactions of the chosen day below it. */
-export function HeatCalendar({ txs }: { txs: Tx[] }) {
-  const d = useData(),
-    act = useAct(),
+/**
+ * The calendar, with the transactions of the chosen day below it.
+ * @param d all data, as the person looks at spending
+ */
+export function HeatCalendar({ txs, d }: { txs: Tx[]; d: Data }) {
+  const act = useAct(),
     cur = d.settings.baseCurrency,
     now = today(),
     grid = useRef<HTMLDivElement>(null);

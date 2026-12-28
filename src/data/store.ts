@@ -15,6 +15,7 @@ import type { Notice } from '../lib/notices';
 import { noteOwn, type Moved } from './note';
 import { track } from './track';
 import { hiddenName, open, seal, text, type Bytes } from '../crypto/box';
+import { withCategories } from '../lib/categories';
 import { setGrouping } from '../lib/money';
 import { DEFAULT_SETTINGS, SORT, TABLES } from './tables';
 import { currentKeys, destroy, isOpen, vault, type FileRow, type Row } from './vault';
@@ -28,12 +29,18 @@ const HERE = ['device', 'mirror', 'notices'];
 export const isLocal = (t: Table) => HERE.includes(t);
 /** Whether a change to this table means there is something new to back up. */
 export const backedUp = (t: Table | undefined) => !!t && !isLocal(t) && t !== 'drive';
-/** A shared bill deleted here, until everyone has been told. */
+/**
+ * A shared bill, or an account, a holding or a repeating payment of a joint group, deleted here, until everyone has been
+ * told.
+ */
 export interface Gone {
   id: string;
   s: string;
   r: number;
-  tx: Tx;
+  tx?: Tx;
+  account?: Data['accounts'][number];
+  holding?: Data['holdings'][number];
+  repeat?: Data['recurring'][number];
 }
 /** A value for this device only. */
 export interface DeviceRow {
@@ -103,6 +110,13 @@ function build(changed: Iterable<Table> = ALL, old?: Snapshot): Snapshot {
     else if (!['attachments', 'mirror', 'gone', 'self'].includes(t))
       (next as any)[t] = (SORT as any)[t] ? rows.sort((SORT as any)[t]) : rows;
   }
+  // The categories of joint groups are kept in the groups, and stand among the tags.
+  const touched = new Set(changed);
+  if (
+    touched.has('tags') ||
+    (touched.has('groups') && [old, next].some(x => x?.groups?.some(g => g.joint?.categories)))
+  )
+    next.tags = withCategories([...maps.tags.values()].sort(SORT.tags), next.groups);
   return next;
 }
 let snapshot = build();

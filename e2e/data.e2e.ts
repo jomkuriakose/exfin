@@ -312,10 +312,14 @@ test.describe('Backup folder', () => {
   test('says so when the folder is gone, and takes another', async ({ page, browserName }) => {
     test.skip(browserName === 'webkit', 'Safari has no folders for websites');
     await begin(page);
-    // First, or the backup that ExFin makes by itself may just come before it, and then none is due.
-    await page.evaluate(async () =>
-      (await navigator.storage.getDirectory()).removeEntry('My backups', { recursive: true }),
-    );
+    // First, or the backup that ExFin makes by itself may just come before it, and then none is due. While ExFin still
+    // writes the first backup, the browser refuses.
+    await expect(() =>
+      page.evaluate(async () =>
+        (await navigator.storage.getDirectory()).removeEntry('My backups', { recursive: true }),
+      ),
+    ).toPass({ timeout: 10_000 });
+    await expect(page.getByText('Backing up…')).toHaveCount(0);
     await page.clock.setFixedTime(later(3));
     await addAccount(page, 'Cash', '7');
     await page.reload();

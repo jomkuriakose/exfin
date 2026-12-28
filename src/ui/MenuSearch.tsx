@@ -6,7 +6,7 @@ import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { findPlaces, type Found, type MenuPage, type Need, type Place } from '../lib/places';
 import { canUseFolder } from '../backup/folder';
 import { getData } from '../data/store';
-import { go, Icon } from './common';
+import { go, Icon, mouseMoved } from './common';
 
 /** Where the side menu is there; the same width as in styles.css. */
 const WIDE = '(min-width: 821px)';
@@ -107,7 +107,7 @@ export function MenuSearch({ menu, children }: { menu: MenuPage[]; children: Rea
               role="option"
               aria-selected={i === here}
               className={f?.place ? 'part' : undefined}
-              onPointerMove={() => i !== here && setAt(i)}
+              onPointerMove={() => mouseMoved() && i !== here && setAt(i)}
               onClick={() => pick(f)}
             >
               {!f?.place && <Icon n={f ? f.page[2] : 'list'} size={18} />}

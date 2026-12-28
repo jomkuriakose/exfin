@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { _android, expect, test as base, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { gzipSync } from 'node:zlib';
@@ -67,6 +68,12 @@ export const test = base.extend<{ watch: void }, { phone: Phone | null }>({
       page.on('load', () => note('loaded ' + page.url()));
       page.on('crash', () => note('crashed'));
       page.on('request', r => r.resourceType() === 'document' && note('asked for ' + r.url()));
+      page.on(
+        'response',
+        r =>
+          r.request().isNavigationRequest() &&
+          note(`answer ${r.status()} from the ${r.fromServiceWorker() ? 'offline worker' : 'server'}`),
+      );
       page.on('requestfailed', r => note(`failed ${r.url()} ${r.failure()?.errorText}`));
       page.on('pageerror', e => errors.push(String(e)));
       page.on('console', m => {
@@ -78,12 +85,35 @@ export const test = base.extend<{ watch: void }, { phone: Phone | null }>({
       });
       await use();
       // A page that loads twice loses what was chosen on it. That is hard to see from the outside.
-      if (test.info().status !== test.info().expectedStatus) console.log('Loads of the page:', loads.join(', '));
+      if (test.info().status !== test.info().expectedStatus) {
+        console.log('Loads of the page:', loads.join(', '));
+        if (!onDevice(test.info().project.name)) console.log('Behind the page:', await behind(page.context()));
+      }
       if (!/crash|browser refuses/.test(test.info().title)) expect(errors).toEqual([]);
     },
     { auto: true },
   ],
 });
+/**
+ * What is left of the offline worker and its files after a test failed, seen from another page. A WebKit short of memory
+ * has emptied them, and from the outside that looks like a page that never comes.
+ */
+async function behind(context: BrowserContext) {
+  const look = async () => {
+    const other = await context.newPage();
+    await other.goto('/api/me'); // The offline worker leaves this address alone.
+    return other.evaluate(async () => {
+      const soon = (what: Promise<unknown>) =>
+        Promise.race([what.then(String, String), new Promise(done => setTimeout(() => done('no answer'), 2000))]);
+      const count = async (name: string) => name + ' has ' + (await (await caches.open(name)).keys()).length;
+      return [
+        'worker: ' + (await soon(navigator.serviceWorker.getRegistration().then(r => r?.active?.state))),
+        'files: ' + (await soon(caches.keys().then(all => Promise.all(all.map(count))))),
+      ].join(', ');
+    });
+  };
+  return Promise.race([look().catch(String), new Promise<string>(done => setTimeout(() => done('no answer'), 10_000))]);
+}
 export { expect };
 export const dlg = (p: Page) => p.getByRole('dialog');
 /** Presses Sync now on the Account page, and makes sure that it started a sync. "Up to date" may be there from the last one. */
@@ -103,6 +133,9 @@ export async function start(p: Page, currency = 'GBP', at = '/') {
 export const openAnew = (p: Page) => p.addInitScript(() => sessionStorage.removeItem('refresh'));
 export async function open(p: Page, hash: string) {
   await p.waitForTimeout(60);
+  // A form that was just saved takes its step back in the history a moment later, which would undo this. On a slow phone
+  // that moment is longer. A test that leaves a form open on purpose goes on after the wait.
+  await p.waitForFunction(() => !history.state?.dialog, null, { timeout: 3000 }).catch(() => {});
   await p.evaluate(h => {
     location.hash = '/' + h;
   }, hash);
@@ -551,4 +584,12 @@ export const still = (page: Page) =>
         .filter(a => a.effect?.getComputedTiming().iterations !== Infinity)
         .map(a => a.finished.catch(() => {})),
     ),
+  );
+/**
+ * What is hard to read on the page, or to use with a screen reader. A message at the bottom that begins to fade while
+ * this looks is left out: it was readable for as long as it stood there.
+ */
+export const hardToRead = async (page: Page) =>
+  (await new AxeBuilder({ page }).analyze()).violations.flatMap(v =>
+    v.nodes.filter(n => !/^<div class="toast [^"]*leaving"/.test(n.html)).map(n => `${v.id} ${n.html}`),
   );

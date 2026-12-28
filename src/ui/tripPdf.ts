@@ -140,10 +140,12 @@ export async function tripPdf(r: Report): Promise<Blob> {
     s.text(`${fmt(p.total, p.cur)} spent together`, 16, { bold: true, after: 8 });
     const t = peopleTable(p);
     s.table(t.head, t.rows, [1.4, ...t.head.slice(1).map(() => 1)], t.head.length - 1);
-    s.room(50);
-    s.text('Who pays whom', 12, { bold: true });
-    if (!p.pay.length) s.text('Everyone is settled up.');
-    for (const x of p.pay) s.text(`${x.from} pays ${x.to} ${fmt(x.amount, p.cur)}`, 11, { after: 2 });
+    if (p.pay) {
+      s.room(50);
+      s.text('Who pays whom', 12, { bold: true });
+      if (!p.pay.length) s.text('Everyone is settled up.');
+      for (const x of p.pay) s.text(`${x.from} pays ${x.to} ${fmt(x.amount, p.cur)}`, 11, { after: 2 });
+    }
     s.y += 16;
   }
   s.room(80);

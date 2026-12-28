@@ -1,6 +1,6 @@
 # Status of ExFin
 
-What works, how far each part has been tried, and what comes next. As of **26 December 2026**, version 1.1.0.
+What works, how far each part has been tried, and what comes next. As of **28 December 2026**, version 1.1.0.
 
 How each feature works: [main README](../README.md). What changed and when: [changes](../CHANGELOG.md).
 
@@ -11,7 +11,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | **Published at** | https://exfin.pages.dev, for phones and computers, also without internet |
 | **Features** | All 27 parts of the list of 22 December are built |
 | **Waiting for one step** | Receipts in file storage |
-| **Tests** | 274 unit tests and 633 browser tests, run on this computer and by GitHub after every push |
+| **Tests** | 392 unit tests and 697 browser tests, run on this computer and by GitHub after every push |
 | **Not tried yet** | Real phones, and a few things that need real accounts. See [Not tried for real](#not-tried-for-real) |
 | **Costs** | Nothing: Cloudflare's free plan, and Google sign-in |
 
@@ -43,6 +43,11 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | Splitting in six ways, several payers with different amounts, people, groups, settling up | Live |
 | Your accounts stay hidden from friends, also when you use several | Live |
 | Adding a whole group to an activity | Live |
+| Joint groups for a family or a couple: pay and share like a person, parts such as 60 and 40, spending with or without the group. The next steps are in [the plan](PLAN-JOINT-GROUPS.md) | Live, partly tried: two real people have not used it yet |
+| Joint accounts of such a group: one balance for all, money in and out, income, your part in your net worth | Live, partly tried: two real people have not used it yet |
+| Joint budgets of such a group: categories that are the same for everyone, limits, and targets for saving and investing | Live, partly tried: two real people have not used it yet |
+| Repeating payments of such a group: seen by all, added once, with reminders and in the forecast | Live, partly tried: two real people have not used it yet |
+| Investments of such a group: what it holds, the gain, your part, and all that the group has and owes | Live, partly tried: two real people have not used it yet |
 | Activities, such as a trip, with dates and a budget; a copy as PDF or web page for people without ExFin | Live |
 | **People** as a page of its own: who owes what, adding people, invitations | Live |
 | Sharing with a friend's own ExFin: both can edit, earlier versions, bringing back | Live, partly tried: two real people have not used it yet |

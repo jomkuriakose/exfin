@@ -4,6 +4,7 @@
  * @module
  */
 import { fmtDate } from './dates';
+import { isBill, jointOf } from './joint';
 import { groupNets } from './ledger';
 import { convert, fmt } from './money';
 import { simplify } from './split';
@@ -24,7 +25,8 @@ export interface CurrencyPart {
   total: number;
   people: PersonLine[];
   days: { date: string; amount: number }[];
-  pay: { from: string; to: string; amount: number }[];
+  /** Missing for a joint group that keeps no debts. */
+  pay?: { from: string; to: string; amount: number }[];
 }
 /** Everything in the report. Nothing private is in it: no accounts, tags, notes or receipts. */
 export interface Report {
@@ -43,14 +45,15 @@ const add = (o: Record<string, number>, k: string, v: number) => (o[k] = (o[k] ?
  * @param made the day the report is made
  */
 export function tripReport(d: Pick<Data, 'transactions' | 'people'>, g: Group, myName: string, made: string): Report {
-  const name = (id: ID) => (id === ME ? myName : (d.people.find(p => p.id === id)?.name ?? 'Someone')),
+  const name = (id: ID) =>
+      id === ME ? myName : ((jointOf([g]).get(id) ?? d.people.find(p => p.id === id))?.name ?? 'Someone'),
     names = (o: Record<ID, number>) =>
       Object.keys(o)
         .filter(p => o[p])
         .map(name)
         .join(', ');
   const txs = d.transactions
-      .filter(t => t.shared?.groupId === g.id)
+      .filter(t => t.shared?.groupId === g.id && isBill(t))
       .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt),
     nets = groupNets(txs, g.id);
   return {
@@ -79,7 +82,11 @@ export function tripReport(d: Pick<Data, 'transactions' | 'people'>, g: Group, m
           balance,
         })),
         days: Object.entries(days).map(([date, amount]) => ({ date, amount })),
-        pay: simplify(net).map(x => ({ from: name(x.from), to: name(x.to), amount: x.amount })),
+        pay: (g.joint?.noDebts ? undefined : simplify(net))?.map(x => ({
+          from: name(x.from),
+          to: name(x.to),
+          amount: x.amount,
+        })),
       };
     }),
     bills: txs.map(t => ({
@@ -136,13 +143,17 @@ export function peopleTable(p: CurrencyPart): { head: string[]; rows: string[][]
   const back = p.people.some(x => x.back),
     m = (v: number) => fmt(v, p.cur);
   return {
-    head: ['', 'Paid', 'Share', ...(back ? ['Paid back'] : []), 'Balance'],
+    head: ['', 'Paid', 'Share', ...(p.pay ? [...(back ? ['Paid back'] : []), 'Balance'] : [])],
     rows: p.people.map(x => [
       x.name,
       m(x.paid),
       m(x.share),
-      ...(back ? [m(x.back)] : []),
-      x.balance ? `${x.balance > 0 ? 'gets' : 'pays'} ${m(Math.abs(x.balance))}` : 'settled',
+      ...(p.pay
+        ? [
+            ...(back ? [m(x.back)] : []),
+            x.balance ? `${x.balance > 0 ? 'gets' : 'pays'} ${m(Math.abs(x.balance))}` : 'settled',
+          ]
+        : []),
     ]),
   };
 }
@@ -154,10 +165,14 @@ export function tripPage(r: Report): string {
     parts = r.parts
       .map(p => {
         const t = peopleTable(p);
-        return `<section><h2>${r.parts.length > 1 ? safe(p.cur) : 'Everyone’s part'}</h2><p class="big">${safe(fmt(p.total, p.cur))} <small>spent together</small></p>${table(t.head, t.rows, t.head.length - 1)}<h3>Who pays whom</h3>${
-          p.pay.length
-            ? `<ul>${p.pay.map(x => `<li>${safe(x.from)} pays ${safe(x.to)} <b>${safe(fmt(x.amount, p.cur))}</b></li>`).join('')}</ul>`
-            : '<p>Everyone is settled up.</p>'
+        return `<section><h2>${r.parts.length > 1 ? safe(p.cur) : 'Everyone’s part'}</h2><p class="big">${safe(fmt(p.total, p.cur))} <small>spent together</small></p>${table(t.head, t.rows, t.head.length - 1)}${
+          !p.pay
+            ? ''
+            : `<h3>Who pays whom</h3>${
+                p.pay.length
+                  ? `<ul>${p.pay.map(x => `<li>${safe(x.from)} pays ${safe(x.to)} <b>${safe(fmt(x.amount, p.cur))}</b></li>`).join('')}</ul>`
+                  : '<p>Everyone is settled up.</p>'
+              }`
         }</section>`;
       })
       .join('');

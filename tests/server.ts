@@ -193,7 +193,7 @@ export async function makeDevice(server: Server) {
       return dev;
     },
     async signIn() {
-      expect(await browser.signIn()).toBe('/#/account');
+      expect(await browser.signIn()).toBe('/?from=google#/account');
       dev.use();
       return dev.app.api.whoAmI();
     },

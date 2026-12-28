@@ -7,7 +7,7 @@ import { DESIGNS, type Design } from '../lib/designs';
 import { DESIGN_INFO } from '../lib/looks';
 import type { TxType } from '../lib/types';
 import { change, DEFAULT_SETTINGS } from '../data/store';
-import { fail, go, Icon, Sheet } from './common';
+import { fail, go, Icon, Sheet, mouseMoved } from './common';
 import { PLACES, type MenuPage } from '../lib/places';
 import { goTo, has } from './MenuSearch';
 
@@ -110,7 +110,7 @@ export function Finder({
             id={`${id}-${i}`}
             role="option"
             aria-selected={i === here}
-            onPointerMove={() => i !== here && setAt(i)}
+            onPointerMove={() => mouseMoved() && i !== here && setAt(i)}
             onClick={() => pick(i)}
           >
             <Icon n={x.icon} size={18} /> {x.label}

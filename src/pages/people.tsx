@@ -4,6 +4,7 @@
  */
 import { useMemo, useState } from 'react';
 import { ME, type Person } from '../lib/types';
+import { jointOf } from '../lib/joint';
 import { fmt } from '../lib/money';
 import { owedTotals, personBalances, personDebts, type ByCurrency, type Debt } from '../lib/ledger';
 import { Card, Empty, fail, Field, go, Icon, Page, Sheet, shareText, useData, useRoute } from '../ui/common';
@@ -33,7 +34,12 @@ export function PeoplePage() {
   const d = useData(),
     { id } = useRoute(),
     [add, setAdd] = useState(false),
-    bal = useMemo(() => personBalances(d.transactions), [d]),
+    bal = useMemo(() => personBalances(d.transactions, d.groups), [d]),
+    // A joint group owes and is owed like a person.
+    everyone: Person[] = [
+      ...[...jointOf(d.groups).values()].map(g => ({ id: g.id, name: g.name, joint: true as const })),
+      ...d.people,
+    ].sort((a, b) => a.name.localeCompare(b.name)),
     { owed, owe } = owedTotals(bal, d.settings),
     cur = d.settings.baseCurrency;
   const p = d.people.find(x => x.id === id);
@@ -69,8 +75,8 @@ export function PeoplePage() {
           </div>
         </div>
       )}
-      <PeopleList title="They owe you" people={d.people.filter(x => some(x, v => v > 0))} bal={bal} side={1} />
-      <PeopleList title="You owe them" people={d.people.filter(x => some(x, v => v < 0))} bal={bal} side={-1} />
+      <PeopleList title="They owe you" people={everyone.filter(x => some(x, v => v > 0))} bal={bal} side={1} />
+      <PeopleList title="You owe them" people={everyone.filter(x => some(x, v => v < 0))} bal={bal} side={-1} />
       <PeopleList title="Settled up" people={d.people.filter(x => !x.archived && !some(x, open))} bal={bal} />
       {d.people.some(x => x.archived) && (
         <details className="card">
@@ -107,16 +113,23 @@ function PeopleList({
   bal: Record<string, ByCurrency>;
   side?: 1 | -1;
 }) {
-  const { links } = useStore();
+  const { links, groups } = useStore();
   if (!people.length) return null;
-  const state = (x: Person) =>
-    x.link ? 'Shares with you' : links.some(l => l.person === x.id && l.secret) ? 'Invited' : null;
+  const joint = jointOf(groups),
+    state = (x: Person) =>
+      x.joint
+        ? 'Joint group'
+        : x.link
+          ? 'Shares with you'
+          : links.some(l => l.person === x.id && l.secret)
+            ? 'Invited'
+            : null;
   return (
     <Card title={title}>
       <ul className="rows">
         {people.map(x => (
           <li key={x.id}>
-            <button onClick={() => go(`people/${x.id}`)}>
+            <button onClick={() => go(`${joint.has(x.id) ? 'shared' : 'people'}/${x.id}`)}>
               <span>
                 {x.name}
                 {state(x) && <small>{state(x)}</small>}
@@ -134,7 +147,7 @@ function PersonDetail({ p, by }: { p: Person; by: Record<string, number> }) {
     act = useAct(),
     [edit, setEdit] = useState(false),
     open = Object.entries(by).filter(([, v]) => v);
-  const debts = (personDebts(d.transactions)[p.id] ?? []).filter(x => x.amount),
+  const debts = (personDebts(d.transactions, d.groups)[p.id] ?? []).filter(x => x.amount),
     where = (x: Debt) => (x.groupId ? (d.groups.find(g => g.id === x.groupId)?.name ?? 'Group') : 'Other bills');
   const txs = d.transactions.filter(t => t.shared && (p.id in t.shared.payers || p.id in t.shared.shares));
   const text = () =>
@@ -217,7 +230,16 @@ function PersonDetail({ p, by }: { p: Person; by: Record<string, number> }) {
           <p className="muted">You’re settled up.</p>
         )}
       </Card>
-      <Connection p={p} />
+      {p.joint ? (
+        <Card title="Joint group">
+          <p>
+            {p.name} is a joint group of people you share bills with. In a bill they count as one. What they divide
+            among themselves is not visible to you.
+          </p>
+        </Card>
+      ) : (
+        <Connection p={p} />
+      )}
       {txs.length > 0 && (
         <Card title="Bills and payments">
           <TxList txs={txs} />

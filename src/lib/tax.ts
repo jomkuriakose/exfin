@@ -5,6 +5,8 @@
  */
 import { addDays } from './dates';
 import type { Range } from './dates';
+import { tagsOf } from './categories';
+import { shareIncome } from './joint';
 import { inRange, myExpense, myIncome, subtree, toBase } from './ledger';
 import { distribute } from './split';
 import type { Data, ID, Tag, Tx } from './types';
@@ -44,11 +46,13 @@ export function taxYear(start: string, date: string, off = 0): Range {
   return { from: `${y}-${start}`, to: addDays(`${y + 1}-${start}`, -1) };
 }
 /** What of a transaction counts, and on which side. Of a shared bill, only my own part. */
-function worth(t: Tx): [TaxSide, number] {
-  if (t.type === 'investment' && t.action !== 'dividend')
-    return ['invested', t.action === 'sell' ? -t.amount : t.amount];
-  const income = myIncome(t);
-  return income ? ['income', income] : ['paid', myExpense(t)];
+function worth(t: Tx, d: Data): [TaxSide, number] {
+  if (t.type === 'investment' && t.action !== 'dividend') {
+    const mine = t.shared ? shareIncome(t, d) : t.amount;
+    return ['invested', t.action === 'sell' ? -mine : mine];
+  }
+  const income = myIncome(t, d);
+  return income ? ['income', income] : ['paid', myExpense(t, d)];
 }
 /** All lines for tax in a period, oldest first. A transaction with several tax tags counts once, under the innermost. */
 export function taxLines(d: Data, r: Range): TaxLine[] {
@@ -62,7 +66,7 @@ export function taxLines(d: Data, r: Range): TaxLine[] {
   return d.transactions
     .filter(t => inRange(t, r))
     .flatMap(tx => {
-      const [side, own] = worth(tx),
+      const [side, own] = worth(tx, d),
         all = toBase(own, tx.currency, d.settings);
       if (tx.tagSplits?.length) {
         const parts = distribute(
@@ -73,7 +77,9 @@ export function taxLines(d: Data, r: Range): TaxLine[] {
           on.has(x.tagId) && parts[i] ? [{ tx, side, tagId: x.tagId, amount: parts[i] }] : [],
         );
       }
-      const tagId = tx.tags.filter(id => on.has(id)).sort((a, b) => depth(b) - depth(a))[0];
+      const tagId = tagsOf(tx, d)
+        .filter(id => on.has(id))
+        .sort((a, b) => depth(b) - depth(a))[0];
       return tagId && all ? [{ tx, side, tagId, amount: all }] : [];
     })
     .sort(({ tx: a }, { tx: b }) => (a.date === b.date ? a.createdAt - b.createdAt : a.date < b.date ? -1 : 1));

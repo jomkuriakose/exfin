@@ -4,15 +4,43 @@
  */
 import { DateBox } from '../ui/DateBox';
 import { useMemo, useState } from 'react';
-import { ME, type Group, type ID, type Trip } from '../lib/types';
-import { fmtDate, today } from '../lib/dates';
-import { breakdown } from '../lib/planning';
+import { ME, type Account, type Data, type Group, type Holding, type ID, type Trip, type Tx } from '../lib/types';
+import { fmtDate, periodLabel, periodRange, today } from '../lib/dates';
+import { showsPage } from '../lib/features';
+import { gainOf, holdingsIn } from '../lib/invest';
+import {
+  divide,
+  equalParts,
+  groupCost,
+  isIn,
+  jointOf,
+  membersOf,
+  paidFor,
+  partsOf,
+  repeatsIn,
+  type JointGroup,
+} from '../lib/joint';
+import { breakdown, jointBudgets, monthlyTrend, nextDate } from '../lib/planning';
+import { repeatingCosts } from '../lib/reports';
 import { tripDates, tripPage, tripReport, tripSpent } from '../lib/trip';
+import { BudgetForm, JointRows, type Editing } from '../ui/Budget';
 import { Bars, ColumnChart, Meter } from '../ui/charts';
 import { tripPdf } from '../ui/tripPdf';
 import { fmt } from '../lib/money';
 import { tagIcon } from '../lib/tagicons';
-import { groupNets, tagPath } from '../lib/ledger';
+import {
+  accountsIn,
+  balances,
+  groupNets,
+  inRange,
+  isLiquid,
+  LIABILITY,
+  outsideDebts,
+  putIn,
+  sumLines,
+  tagPath,
+  toBase,
+} from '../lib/ledger';
 import { simplify } from '../lib/split';
 import {
   Amount,
@@ -23,20 +51,26 @@ import {
   Field,
   go,
   Icon,
+  Money,
   Moved,
   Page,
   personName,
+  Seg,
   Sheet,
   shareFile,
   shareText,
+  Stepper,
   useData,
   useRoute,
   Wait,
 } from '../ui/common';
-import { PersonPicker } from '../ui/SplitEditor';
+import { Num, PersonPicker } from '../ui/SplitEditor';
 import { put, update, remove, uid } from '../data/store';
+import { dropRepeats } from '../data/actions';
 import { useAct } from '../ui/act';
-import { TxList } from '../ui/TxList';
+import { Gain, HoldingForm, HoldingRows, investsIn, PricesForm } from '../ui/Holdings';
+import { DueRows, dueOf, RepeatRows } from '../ui/Repeat';
+import { ACCOUNT_TYPES, monthName, TxList } from '../ui/TxList';
 import { Deleted } from '../ui/Friends';
 import { leaveGroup } from '../sync/share';
 import { syncNow } from '../sync/engine';
@@ -110,6 +144,10 @@ export function SharedPage() {
     </Page>
   );
 }
+/** Who is ahead and who is behind in a group. A joint group is one of them, also in bills with others in them. */
+const netsOf = (g: Group, txs: Tx[]) => groupNets(txs, g.id, g.joint && g.memberIds);
+/** A group's bills and payments. For a joint group, also those with people from outside it. */
+const billsOf = (g: Group, txs: Tx[]) => txs.filter(t => (g.joint ? isIn(t, g.id) : t.shared?.groupId === g.id));
 function GroupList({ title, groups }: { title: string; groups: Group[] }) {
   const d = useData();
   if (!groups.length) return null;
@@ -117,17 +155,19 @@ function GroupList({ title, groups }: { title: string; groups: Group[] }) {
     <Card title={title}>
       <ul className="rows">
         {groups.map(x => {
-          const nets = groupNets(d.transactions, x.id);
+          const nets = x.joint?.noDebts ? undefined : netsOf(x, d.transactions);
           return (
             <li key={x.id}>
               <button onClick={() => go(`shared/${x.id}`)}>
                 <span>
                   {x.name}
                   <small>
-                    {[x.trip && tripDates(x.trip), `${x.memberIds.length + 1} people`].filter(Boolean).join(', ')}
+                    {[x.trip && tripDates(x.trip), x.joint && 'Joint group', `${x.memberIds.length + 1} people`]
+                      .filter(Boolean)
+                      .join(', ')}
                   </small>
                 </span>
-                <Net by={Object.fromEntries(Object.entries(nets).map(([c, n]) => [c, n[ME] ?? 0]))} />
+                {nets && <Net by={Object.fromEntries(Object.entries(nets).map(([c, n]) => [c, n[ME] ?? 0]))} />}
               </button>
             </li>
           );
@@ -151,6 +191,14 @@ const Net = ({ by }: { by: Record<string, number> }) => {
     <small>settled up</small>
   );
 };
+/** A payment that settles what is open. `out`: someone from outside a joint group is in it. */
+interface Pay {
+  from: ID;
+  to: ID;
+  amount: number;
+  c: string;
+  out?: true;
+}
 function GroupDetail({ g }: { g: Group }) {
   const d = useData(),
     act = useAct(),
@@ -159,18 +207,46 @@ function GroupDetail({ g }: { g: Group }) {
     [leave, setLeave] = useState(false),
     open = !!g.share?.s,
     seen = d.people.filter(p => p.link && g.memberIds.includes(p.id)),
-    nets = groupNets(d.transactions, g.id);
-  const txs = d.transactions.filter(t => t.shared?.groupId === g.id),
-    plans = Object.entries(nets).flatMap(([c, n]) => simplify(n).map(s => ({ ...s, c })));
-  const used = txs.length > 0 || d.recurring.some(r => r.template.shared?.groupId === g.id);
-  const total = (c: string) =>
-    txs.filter(t => t.type === 'shared' && t.currency === c).reduce((a, t) => a + t.amount, 0);
-  const summary = () =>
-    `${g.name}\n${Object.keys(nets)
-      .map(c => `Total spent: ${fmt(total(c), c)}`)
-      .join(
-        '\n',
-      )}\n\n${plans.length ? plans.map(p => `${p.from === ME ? 'I' : personName(d, p.from)} ${p.from === ME ? 'pay' : 'pays'} ${p.to === ME ? 'me' : personName(d, p.to)} ${fmt(p.amount, p.c)}`).join('\n') : 'Everyone is settled up.'}`;
+    joint = jointOf(d.groups).get(g.id),
+    debts = !g.joint?.noDebts,
+    txs = useMemo(() => billsOf(g, d.transactions), [d, g]),
+    nets = netsOf(g, txs),
+    // All that the group spends, whoever paid it.
+    whole = useMemo<Data>(() => ({ ...d, scope: { who: 'group', groups: [g.id] } }), [d, g.id]);
+  const between = (n: Record<string, Record<ID, number>>) =>
+      Object.entries(n).flatMap(([c, x]) => simplify(x).map(s => ({ ...s, c }))),
+    outside = !joint
+      ? []
+      : Object.entries(outsideDebts(txs, joint)).flatMap(([c, all]) =>
+          Object.entries(all)
+            .filter(([, v]) => v)
+            .map(([p, v]) => ({ from: v > 0 ? p : g.id, to: v > 0 ? g.id : p, amount: Math.abs(v), c, out: true })),
+        ),
+    plans: Pay[] = debts ? [...between(nets), ...outside] : [];
+  const used =
+    txs.length > 0 || d.accounts.some(a => a.groupId === g.id) || d.recurring.some(r => isIn(r.template, g.id));
+  const curs = [...new Set(txs.filter(t => t.type === 'shared').map(t => t.currency))],
+    total = (c: string) =>
+      txs
+        .filter(t => t.type === 'shared' && t.currency === c)
+        .reduce((a, t) => a + (joint ? groupCost(t, joint).all : t.amount), 0);
+  const settled = 'Everyone is settled up.',
+    summary = () =>
+      [
+        `${g.name}\n${curs.map(c => `Total spent: ${fmt(total(c), c)}`).join('\n')}`,
+        ...(debts
+          ? [
+              plans.length
+                ? plans
+                    .map(
+                      p =>
+                        `${p.from === ME ? 'I pay' : `${personName(d, p.from)} pays`} ${p.to === ME ? 'me' : personName(d, p.to)} ${fmt(p.amount, p.c)}`,
+                    )
+                    .join('\n')
+                : settled,
+            ]
+          : []),
+      ].join('\n\n');
   return (
     <Page
       title={g.name}
@@ -203,86 +279,99 @@ function GroupDetail({ g }: { g: Group }) {
         </p>
       )}
       {g.trip && <TripCard g={g} />}
-      <Card
-        title="Who pays whom"
-        aside={
-          <button className="primary" onClick={() => act.add({ type: 'shared', groupId: g.id })}>
-            Add bill
-          </button>
-        }
-      >
-        {plans.length ? (
-          <ul className="rows">
-            {plans.map((p, i) => (
-              <li key={i}>
-                <div>
-                  <span>
-                    {personName(d, p.from)} {p.from === ME ? 'pay' : 'pays'} {p.to === ME ? 'you' : personName(d, p.to)}
-                  </span>
-                  <span className="row">
-                    <b className="num">{fmt(p.amount, p.c)}</b>
-                    <button
-                      onClick={() =>
-                        act.add({
-                          type: 'settlement',
-                          from: p.from,
-                          to: p.to,
-                          amount: p.amount,
-                          currency: p.c,
-                          groupId: g.id,
-                        })
-                      }
-                    >
-                      Settle
-                    </button>
-                  </span>
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="muted">Everyone is settled up.</p>
-        )}
-        {plans.length > 0 && <small>Debts are combined into as few payments as possible.</small>}
-      </Card>
-      {Object.entries(nets).map(([c, n]) => (
+      {joint && <JointAccounts g={joint} />}
+      {joint && <JointHoldings g={joint} d={whole} />}
+      {joint && <JointPlans g={joint} />}
+      {joint && <JointRepeats g={joint} d={whole} />}
+      {joint && <JointCard g={joint} d={whole} txs={txs} />}
+      {debts && (
         <Card
-          key={c}
-          title={`Balances${Object.keys(nets).length > 1 ? ` in ${c}` : ''}`}
-          aside={<span className="muted">{fmt(total(c), c)} spent together</span>}
+          title="Who pays whom"
+          aside={
+            !joint && (
+              <button className="primary" onClick={() => act.add({ type: 'shared', groupId: g.id })}>
+                Add bill
+              </button>
+            )
+          }
         >
-          <ul className="rows">
-            {Object.entries(n).map(([p, v]) => (
-              <li key={p}>
-                <div>
-                  <span>{personName(d, p)}</span>
-                  <span>
-                    <small>{v > 0 ? 'gets back' : v < 0 ? 'owes' : 'settled'}</small>{' '}
-                    {v ? <b className={`num ${v > 0 ? 'pos' : 'neg'}`}>{fmt(Math.abs(v), c)}</b> : null}
-                  </span>
-                </div>
-              </li>
-            ))}
-          </ul>
+          {plans.length ? (
+            <ul className="rows">
+              {plans.map((p, i) => (
+                <li key={i}>
+                  <div>
+                    <span>
+                      {personName(d, p.from)} {p.from === ME ? 'pay' : 'pays'}{' '}
+                      {p.to === ME ? 'you' : personName(d, p.to)}
+                    </span>
+                    <span className="row">
+                      <b className="num">{fmt(p.amount, p.c)}</b>
+                      <button
+                        onClick={() =>
+                          act.add({
+                            type: 'settlement',
+                            from: p.from,
+                            to: p.to,
+                            amount: p.amount,
+                            currency: p.c,
+                            // Someone from outside is not in the group, and the payment is between the two of them.
+                            groupId: p.out ? undefined : g.id,
+                          })
+                        }
+                      >
+                        Settle
+                      </button>
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">{settled}</p>
+          )}
+          {plans.length > 0 && <small>Debts are combined into as few payments as possible.</small>}
         </Card>
-      ))}
+      )}
+      {debts &&
+        Object.entries(nets).map(([c, n]) => (
+          <Card
+            key={c}
+            title={`Balances${Object.keys(nets).length > 1 ? ` in ${c}` : ''}`}
+            aside={<span className="muted">{fmt(total(c), c)} spent together</span>}
+          >
+            <ul className="rows">
+              {Object.entries(n).map(([p, v]) => (
+                <li key={p}>
+                  <div>
+                    <span>{personName(d, p)}</span>
+                    <span>
+                      <small>{v > 0 ? 'gets back' : v < 0 ? 'owes' : 'settled'}</small>{' '}
+                      {v ? <b className={`num ${v > 0 ? 'pos' : 'neg'}`}>{fmt(Math.abs(v), c)}</b> : null}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        ))}
       {txs.length ? (
         <Card title="Bills and payments">
-          <TxList txs={txs} />
+          <TxList txs={txs} eyes={joint && whole} />
         </Card>
       ) : (
         <Empty text={g.trip ? 'No bills for this activity yet.' : 'No bills in this group yet.'} />
       )}
-      {txs.length > 0 && <Outside g={g} />}
+      {txs.some(t => t.shared!.groupId === g.id) && <Outside g={g} />}
       {leave && (
         <Confirm
           title={`Leave ${g.name}?`}
-          text="You keep a copy of the bills as they are now. Changes no longer reach you, and yours no longer reach the others."
+          text={`You keep a copy of the bills${joint ? ' and joint accounts' : ''} as they are now. Changes no longer reach you, and yours no longer reach the others.${joint ? ' What the group pays again and again goes on for them, and stops for you.' : ''}`}
           label="Leave group"
           onClose={() => setLeave(false)}
           onYes={async () => {
             await leaveGroup(g.share!.s);
             await syncNow();
+            await dropRepeats(g.id);
           }}
         />
       )}
@@ -300,6 +389,330 @@ function GroupDetail({ g }: { g: Group }) {
         />
       )}
     </Page>
+  );
+}
+/** Kinds of account that hold something other than money. */
+const OWNS = ['investment', 'house', 'vehicle'];
+/** What a joint group has in its accounts, my part of it, and who put how much in. */
+function JointAccounts({ g }: { g: JointGroup }) {
+  const d = useData(),
+    act = useAct(),
+    s = d.settings,
+    cur = s.baseCurrency,
+    bal = useMemo(() => balances(d), [d]),
+    list = accountsIn(d, g.id),
+    live = list.filter(a => !a.archived),
+    main = live.find(isLiquid) ?? live[0],
+    total = list.reduce((x, a) => x + toBase(bal[a.id], a.currency, s), 0),
+    moves = useMemo(() => putIn(d, g), [d, g]),
+    sum = (fits: (a: Account) => boolean) =>
+      list.filter(fits).reduce((x, a) => x + toBase(bal[a.id], a.currency, s), 0),
+    // What it is made of, where there is more than money in the bank.
+    parts: [string, number][] = [
+      ['in everyday accounts', sum(a => !OWNS.includes(a.type) && !LIABILITY.includes(a.type))],
+      ['in investments', sum(a => a.type === 'investment')],
+      ['in house and vehicles', sum(a => a.type === 'house' || a.type === 'vehicle')],
+      ['on cards and loans', sum(a => LIABILITY.includes(a.type))],
+    ],
+    made = parts.filter(([, v]) => v),
+    add = () => go(`accounts?new=1&group=${g.id}`);
+  if (!list.length)
+    return (
+      <Card title="Joint accounts">
+        <Empty
+          text={`Add the bank account, cash or card that ${g.name} pays with. Everyone in the group sees what goes in and out.`}
+          action={<button onClick={add}>Add joint account</button>}
+        />
+      </Card>
+    );
+  return (
+    <Card
+      title="Joint accounts"
+      aside={
+        <button className="link" onClick={add}>
+          Add account
+        </button>
+      }
+    >
+      <div>
+        <p className="hero">{fmt(total, cur)}</p>
+        <p className="muted">
+          {made.length > 1 ? 'is all that the group has' : 'in the accounts of the group'}. Your part is{' '}
+          <b>{fmt(divide(total, g)[ME], cur)}</b>.
+        </p>
+      </div>
+      {made.length > 1 && (
+        <ul className="rows">
+          {made.map(([what, v]) => (
+            <li key={what}>
+              <div>
+                <span>{what.replace(/^./, c => c.toUpperCase())}</span>
+                <Money v={v} cur={cur} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {made.length > 1 && <h3>Accounts</h3>}
+      <ul className="rows">
+        {list.map(a => (
+          <li key={a.id}>
+            <button onClick={() => go(`accounts/${a.id}`)}>
+              <span>
+                {a.name}
+                <small>
+                  {ACCOUNT_TYPES[a.type]}
+                  {a.archived && ', archived'}
+                </small>
+              </span>
+              <Money v={bal[a.id]} cur={a.currency} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {live.length > 0 && (
+        <div className="row wrap">
+          <button onClick={() => act.add({ type: 'transfer', toAccountId: main.id })}>Put money in</button>
+          <button onClick={() => act.add({ type: 'transfer', accountId: main.id })}>Take money out</button>
+          <button onClick={() => act.add({ type: 'income', accountId: main.id })}>Add income</button>
+        </div>
+      )}
+      {moves.length > 0 && (
+        <>
+          <h3>Who put money in</h3>
+          <ul className="rows">
+            {moves.map(x => (
+              <li key={x.id}>
+                <div>
+                  <span>
+                    {personName(d, x.id)}
+                    {x.out > 0 && (
+                      <small>
+                        {fmt(x.in, cur)} in, {fmt(x.out, cur)} out
+                      </small>
+                    )}
+                  </span>
+                  <Money v={x.in - x.out} cur={cur} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Card>
+  );
+}
+/**
+ * What a joint group holds in investments, and what that gained. The same for everyone in it.
+ * @param d all data, looked at as the group
+ */
+function JointHoldings({ g, d }: { g: JointGroup; d: Data }) {
+  const cur = d.settings.baseCurrency,
+    accounts = investsIn(d, g.id),
+    list = holdingsIn(d),
+    { total, paid, gain } = gainOf(d, list),
+    [form, setForm] = useState<Holding | 'new' | null>(null),
+    [prices, setPrices] = useState(false);
+  // Hidden in the basic view, like the Investments page, as long as there is nothing in it.
+  if (!list.length && !accounts.length && !showsPage(d.settings, 'investments')) return null;
+  return (
+    <Card title="Investments">
+      {list.length > 0 ? (
+        <>
+          <div>
+            <p className="hero">{fmt(total, cur)}</p>
+            <Gain gain={gain} paid={paid} cur={cur} />
+            <p className="muted">
+              Your part is <b>{fmt(divide(total, g)[ME], cur)}</b>.
+            </p>
+          </div>
+          <HoldingRows list={list} named={new Set(list.map(h => h.accountId)).size > 1} onEdit={setForm} />
+        </>
+      ) : (
+        <p className="muted">
+          Shares, funds, gold or deposits that {g.name} owns together. Everyone in the group sees what they are worth.
+        </p>
+      )}
+      <div className="row wrap">
+        {accounts.length > 0 ? (
+          <button onClick={() => setForm('new')}>Add holding</button>
+        ) : (
+          <button onClick={() => go(`accounts?new=1&type=investment&group=${g.id}`)}>Add investment account</button>
+        )}
+        {list.length > 0 && <button onClick={() => setPrices(true)}>Update prices</button>}
+      </div>
+      {prices && <PricesForm list={list} onClose={() => setPrices(false)} />}
+      {form && (
+        <HoldingForm h={form === 'new' ? undefined : form} accountId={accounts[0]?.id} onClose={() => setForm(null)} />
+      )}
+    </Card>
+  );
+}
+/** The limits and targets of a joint group, the same for everyone in it. */
+function JointPlans({ g }: { g: JointGroup }) {
+  const d = useData(),
+    list = useMemo(() => jointBudgets(d, g.id), [d, g.id]),
+    [form, setForm] = useState<Editing | null>(null),
+    add = (target: boolean) => setForm({ target, group: g.id });
+  return (
+    <Card
+      title="Budgets"
+      aside={
+        <button className="link" onClick={() => go('tags')}>
+          Categories
+        </button>
+      }
+    >
+      {list.length > 0 ? (
+        <JointRows list={list} when={today()} onEdit={setForm} />
+      ) : (
+        <p className="muted">
+          Set a limit for all that {g.name} spends, or for one category such as groceries. Everyone in the group sees
+          what is left.
+        </p>
+      )}
+      <div className="row wrap">
+        <button onClick={() => add(false)}>Add budget</button>
+        <button onClick={() => add(true)}>Add target</button>
+      </div>
+      {form && <BudgetForm {...form} onClose={() => setForm(null)} />}
+    </Card>
+  );
+}
+/**
+ * What a joint group pays again and again, the same for everyone in it.
+ * @param d all data, looked at as the group
+ */
+function JointRepeats({ g, d }: { g: JointGroup; d: Data }) {
+  const act = useAct(),
+    list = useMemo(
+      () =>
+        d.recurring
+          .filter(r => repeatsIn(r, d.groups)?.id === g.id)
+          .map(r => ({ r, next: nextDate(r) ?? '9' }))
+          .sort((a, b) => a.next.localeCompare(b.next))
+          .map(x => x.r),
+      [d, g.id],
+    ),
+    month = useMemo(() => repeatingCosts({ ...d, recurring: list }, 'month').total, [d, list]),
+    due = dueOf(list),
+    from = d.accounts.find(a => a.groupId === g.id && !a.archived && isLiquid(a));
+  return (
+    <Card
+      title="Repeating payments"
+      aside={
+        list.length > 0 && (
+          <button className="link" onClick={() => go('recurring')}>
+            Calendar
+          </button>
+        )
+      }
+    >
+      {list.length === 0 ? (
+        <p className="muted">
+          Rent, school fees or a subscription that {g.name} pays again and again. Everyone in the group sees them, and
+          ExFin adds each payment once.
+        </p>
+      ) : (
+        month > 0 && (
+          <p>
+            <b className="num">{fmt(month, d.settings.baseCurrency)}</b> a month on average.
+          </p>
+        )
+      )}
+      {due.length > 0 && (
+        <>
+          <h3>Due now</h3>
+          <DueRows due={due} inGroup />
+          <h3>All of them</h3>
+        </>
+      )}
+      {list.length > 0 && <RepeatRows list={list} inGroup />}
+      <div className="row wrap">
+        <button
+          onClick={() =>
+            act.add({ ...(from ? { accountId: from.id } : { type: 'shared', groupId: g.id }), freq: 'month' })
+          }
+        >
+          Add repeating payment
+        </button>
+      </div>
+    </Card>
+  );
+}
+/**
+ * What a joint group spent in a month: my part of it, who paid, and what it went to.
+ * @param d all data, looked at as the group
+ * @param txs the group's bills and payments
+ */
+function JointCard({ g, d, txs }: { g: JointGroup; d: Data; txs: Tx[] }) {
+  const act = useAct(),
+    s = d.settings,
+    cur = s.baseCurrency,
+    [off, setOff] = useState(0),
+    r = periodRange('month', today(), s, off),
+    month = txs.filter(t => inRange(t, r)),
+    all = sumLines(month, 'expense', d),
+    mine = month.reduce((a, t) => a + toBase(groupCost(t, g).mine, t.currency, s), 0),
+    slices = breakdown(month, d, 'expense'),
+    trend = useMemo(() => monthlyTrend({ ...d, transactions: txs }, 6), [d, txs]);
+  const paid: Record<ID, number> = {};
+  for (const t of month)
+    for (const [p, v] of Object.entries(paidFor(t, g))) paid[p] = (paid[p] ?? 0) + toBase(v, t.currency, s);
+  const payers = Object.entries(paid)
+    .filter(([, v]) => v)
+    .sort((a, b) => b[1] - a[1]);
+  return (
+    <Card
+      title="Spending"
+      aside={
+        <button className="primary" onClick={() => act.add({ type: 'shared', groupId: g.id })}>
+          Add payment
+        </button>
+      }
+    >
+      <Stepper label={periodLabel('month', r, s)} onStep={n => setOff(off + n)} />
+      <div>
+        <p className="hero">{fmt(all, cur)}</p>
+        <p className="muted">
+          spent by the group. Your part is <b>{fmt(mine, cur)}</b>.
+        </p>
+      </div>
+      {payers.length > 0 && (
+        <>
+          <h3>Who paid</h3>
+          <Bars cur={cur} rows={payers.map(([p, value]) => ({ key: p, name: personName(d, p), value }))} />
+        </>
+      )}
+      {slices.some(x => x.tagId) && (
+        <>
+          <h3>What it went to</h3>
+          <Bars
+            cur={cur}
+            onPick={k => go(`transactions?${k ? `tag=${k}` : `nocategory=${g.id}`}&from=${r.from}&to=${r.to}`)}
+            rows={slices.slice(0, 8).map(x => ({
+              key: x.tagId ?? '',
+              name: x.tagId ? tagPath(d.tags, x.tagId) : 'No category',
+              mark: tagIcon(d.tags, x.tagId),
+              value: x.amount,
+              pick: true,
+            }))}
+          />
+        </>
+      )}
+      {trend.some(x => x.expense) && (
+        <>
+          <h3>Last 6 months</h3>
+          <ColumnChart
+            title="Spent in each of the last 6 months"
+            labels={trend.map(x => monthName(x.date))}
+            series={[{ name: 'Spent by the group', values: trend.map(x => x.expense), color: 'var(--series-1)' }]}
+            cur={cur}
+            height={160}
+          />
+        </>
+      )}
+    </Card>
   );
 }
 /** Dates, budget, what each day cost, and what your own part went to. */
@@ -417,16 +830,42 @@ function GroupForm({ g, trip, onClose }: { g?: Group; trip?: boolean; onClose: (
     wrong = !!t?.from && !!t.to && t.to < t.from,
     [name, setName] = useState(g?.name ?? ''),
     [ids, setIds] = useState<ID[]>(g?.memberIds ?? []),
+    [joint, setJoint] = useState(!!g?.joint),
+    [debts, setDebts] = useState(!g?.joint?.noDebts),
+    // Everyone's part, as weights: 60 and 40 are the same as 3 and 2.
+    [same, setSame] = useState(!g?.joint || equalParts(g)),
+    [parts, setParts] = useState<Record<ID, number>>(() => (g?.joint ? Object.fromEntries(partsOf(g)) : {})),
     [newId] = useState(uid);
+  const members = membersOf({ memberIds: ids }),
+    sum = members.reduce((a, p) => a + (parts[p] || 0), 0),
+    nobody = joint && !same && !(sum > 0);
+  /** The parts to save, always in the order they had, so that amounts are rounded as before. */
+  const jointNow = () => ({
+    categories: g?.joint?.categories,
+    budgets: g?.joint?.budgets,
+    parts: Object.fromEntries(
+      [...new Set([...Object.keys(parts), ...members])]
+        .filter(p => members.includes(p))
+        .map(p => [p, same ? 1 : parts[p] || 0]),
+    ),
+    ...(!debts && { noDebts: true as const }),
+  });
   return (
     <Sheet title={`${g ? 'Edit' : 'Add'} ${word}`} onClose={onClose}>
       <form
         onSubmit={async e => {
           e.preventDefault();
-          if (!name.trim() || !ids.length || wrong) return;
+          if (!name.trim() || !ids.length || wrong || nobody) return;
           const id = g?.id ?? newId;
           try {
-            await put('groups', { ...g, id, name: name.trim(), memberIds: ids, trip: t });
+            await put('groups', {
+              ...g,
+              id,
+              name: name.trim(),
+              memberIds: ids,
+              trip: t,
+              ...(joint && { joint: jointNow() }),
+            });
             onClose();
             go(`shared/${id}`);
           } catch (x) {
@@ -440,9 +879,29 @@ function GroupForm({ g, trip, onClose }: { g?: Group; trip?: boolean; onClose: (
             required
             value={name}
             onChange={e => setName(e.target.value)}
-            placeholder={t ? 'Goa trip, birthday or course' : 'Flatmates'}
+            placeholder={t ? 'Goa trip, birthday or course' : joint ? 'Our family' : 'Flatmates'}
           />
         </Field>
+        {!t && !g?.joint && (
+          <div className="field">
+            <span>Kind of group</span>
+            <Seg
+              label="Kind of group"
+              value={joint ? 'joint' : 'simple'}
+              options={[
+                ['simple', 'Simple group'],
+                ['joint', 'Joint group'],
+              ]}
+              onChange={k => setJoint(k === 'joint')}
+            />
+            <small>
+              {joint
+                ? 'For a family or a couple. The group can pay and share like one more person, and you can see your spending with or without it.'
+                : 'Split bills with each other. For flatmates, friends or a trip.'}
+            </small>
+            {joint && g && <small>Your bills stay as they are. A joint group can’t be made a simple one again.</small>}
+          </div>
+        )}
         {t && (
           <>
             <div className="grid2">
@@ -479,24 +938,84 @@ function GroupForm({ g, trip, onClose }: { g?: Group; trip?: boolean; onClose: (
             ))}
           </div>
           <PersonPicker
-            exclude={[ME, ...ids]}
+            exclude={[ME, ...ids, ...d.people.filter(p => p.joint).map(p => p.id)]}
             label={d.groups.some(x => !x.archived && x.id !== g?.id) ? 'Add a person or a whole group' : 'Add a person'}
             onPick={i => setIds([...ids, i])}
             groups={d.groups.filter(x => !x.archived && x.id !== g?.id)}
             onGroup={x => setIds([...new Set([...ids, ...x.memberIds])])}
           />
         </div>
-        {ids.some(i => !g?.memberIds.includes(i) && d.people.find(p => p.id === i)?.link) && (
-          <p className="note">People who share with you will see every bill in this group, earlier ones too.</p>
+        {joint && (
+          <>
+            <div className="field">
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={same}
+                  onChange={e => {
+                    setSame(e.target.checked);
+                    // Starts from equal parts in percent, which are easy to change to 60 and 40.
+                    if (!e.target.checked)
+                      setParts(Object.fromEntries(members.map(p => [p, Math.round(100 / members.length)])));
+                  }}
+                />{' '}
+                Everyone has the same part
+              </label>
+              {!same &&
+                members.map(p => (
+                  <div className="split-row" key={p}>
+                    <span className="grow">{personName(d, p)}</span>
+                    <Num
+                      label={`${personName(d, p)}: part`}
+                      value={parts[p]}
+                      onChange={v => setParts({ ...parts, [p]: Math.min(1e6, Math.max(0, v)) })}
+                    />
+                    <span className="num share">
+                      {sum > 0 ? `${Math.round(((parts[p] || 0) / sum) * 1000) / 10}%` : ''}
+                    </span>
+                  </div>
+                ))}
+              {nobody && (
+                <small className="err" role="alert">
+                  Give at least one person a part.
+                </small>
+              )}
+              <small>
+                How much of what the group spends counts as each person’s own spending. It counts for earlier payments
+                of the group too.
+              </small>
+            </div>
+            <div className="field">
+              <label className="check">
+                <input type="checkbox" checked={debts} onChange={e => setDebts(e.target.checked)} /> Keep track of who
+                owes whom
+              </label>
+              <small>
+                {debts
+                  ? 'If you pay something for the group, it owes you that amount until you settle up.'
+                  : 'Whoever pays for the group is not owed anything for it.'}
+              </small>
+            </div>
+          </>
         )}
+        {joint
+          ? ids.some(i => (!g?.joint || !g.memberIds.includes(i)) && d.people.find(p => p.id === i)?.link) && (
+              <p className="note">
+                People in the group who share with you will see everything it pays and shares, its accounts, its budgets
+                and what repeats. Earlier payments and bills with others too.
+              </p>
+            )
+          : ids.some(i => !g?.memberIds.includes(i) && d.people.find(p => p.id === i)?.link) && (
+              <p className="note">People who share with you will see every bill in this group, earlier ones too.</p>
+            )}
         {g?.memberIds.some(i => !ids.includes(i) && d.people.find(p => p.id === i)?.user) && (
           <p className="note">Anyone you remove keeps the bills they have already seen, but gets no later changes.</p>
         )}
         <div className="actions">
-          <button className="primary" disabled={!name.trim() || !ids.length}>
+          <button className="primary" disabled={!name.trim() || !ids.length || nobody}>
             {`${g ? 'Save' : 'Add'} ${word}`}
           </button>
-          {!t && g && (
+          {!t && g && !joint && (
             <button type="button" onClick={() => setT({ currency: d.settings.baseCurrency })}>
               Make it an activity
             </button>

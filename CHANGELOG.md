@@ -9,6 +9,46 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 **Changed** (built, but switched off on the published site until R2 file storage is turned on; receipts stay encrypted in the database until then)
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
+## 28 December 2026: joint groups for a family or a couple
+
+**Added**
+- **Joint groups**, for a family or a couple. When you add a group, choose **Simple group**, which splits bills as before, or **Joint group**. A joint group can pay and share like one more person: press its name under **For**, **Paid by** or **Split between**, also in a bill with friends.
+- Everyone in a joint group has the same part, or for example 60 and 40. Your part of what the group spends counts as your own spending, in budgets and reports too.
+- **All mine, Without group, Whole group:** a new choice on Home, Transactions, Insights and Budgets shows your spending with the group, without it, or all that the group spends. It appears once you have a joint group.
+- The page of a joint group shows what it spent each month, your part, who paid, what it went to, and who pays whom.
+- Whoever pays for the group is owed the amount until you settle up. Families that don't settle up can turn this off in the group.
+- A group you have now can become a joint one, with all its bills: press **Edit** on its page.
+- **Joint accounts:** a joint group can have a bank account, a card or cash of its own. Choose it under **From account**, and the group has paid. Everyone in the group sees its balance and all that goes through it, but never the accounts of your own.
+- **Put money in** and **Take money out** on the group's page, with who did it. The page shows the balance, your part of it, and how much each person put in. An income into a joint account belongs to the group.
+- Your part of a joint account is in your net worth, your income and your forecast. With **Without group** and **Whole group**, Home and Insights show your net worth without it, or all that the group has.
+- An account you have now can become a joint one: open it and press **Make it a joint account**. Its earlier transactions stay yours.
+- **Joint budgets:** a joint group can have limits for all it spends or for one category, and targets for saving together. They count what the group spends, whoever paid, and everyone in it sees what is left. Press **Add budget** on the group's page, or choose the group under **Belongs to** on Budgets.
+- **Categories of the group**, such as Groceries or School, are the same for everyone in it. Choose one when you add a payment for the group. ExFin remembers it for the next payment with the same description. Your own tags stay private. Without one of your own, the category counts as your tag.
+- Home warns when a budget of the group is nearly used or over, and reminders tell you too. When someone changes a category or a budget, the others find it under Notifications.
+- **Repeating payments of a joint group**, such as rent: press **Add repeating payment** on the group's page. Everyone in the group sees them, gets reminders, and can change or stop them. ExFin adds each payment once, whichever phone opens first.
+- Your part of what the group pays again and again is in your forecast and in what your repeating payments cost. Repeating also has the choice between all mine, without the group, and the whole group.
+- **Investments of a joint group:** press **Add investment account** on the group's page, then add the shares, funds or gold that you own together. Everyone in the group sees what each is worth and what it gained. When one of you enters a new price, all of you have it.
+- Your part of it is in your net worth, on Investments and in Retirement. Investments now also has the choice between all mine, without the group, and the whole group.
+- The page of a joint group adds up all that it has: in everyday accounts, in investments, in house and vehicles, and what it owes on cards and loans.
+- **Add target** on the group's page can now count what the group invests, too.
+- An investment account of yours can become a joint one, with what it holds.
+- One person can import the bank statement for everyone. What someone else has already entered in a joint account is left out.
+
+**Better**
+- The page of an investment account now lists its holdings, where you can add and change them. The button **Manage holdings** is gone.
+- The type and currency of an account can't be changed while it has holdings, because their prices would then be wrong.
+
+**Fixed**
+- On an iPhone, a button that you held for two seconds or longer did nothing when you let go. It now does what it says, however long you hold it, as on Android. To change your mind, slide your finger away before you let go.
+- A backup made while a change to something shared was still waiting to be sent, and restored later, could leave you and your friend with different versions of it. Now the change is sent, or what your friend did since stands.
+- On a phone, the buttons **Edit** and **Stop** of a repeating payment could stand below each other when the amount was long. They now stay side by side.
+- With a screen reader, the days in the calendar on **Repeating** now say what is on them, not only how many entries there are.
+- In Safari on a Mac, a mouse that rested where the answers of **Find** or of the search in the menu appear chose the one below it, so that Enter could open another page. Now only a mouse that moves chooses.
+- On a very narrow phone, a bill split by amounts, percent or shares was wider than the screen, so that the end of each line was cut off.
+- In Safari, ExFin could stay blank when a phone ran short of memory just as it opened, or as it came back from signing in with Google. You had to open it again. Now it opens another way, which is also a little faster.
+- When a browser has thrown away the files that let ExFin open without a connection, ExFin gets them again by itself. Your entries are stored apart from these files.
+- On an iPhone, holding the words beside a checkbox ticks it too. Before, it marked a word.
+
 ## 27 December 2026: ten repairs after a full check
 
 **Fixed**

@@ -2,7 +2,9 @@
  * Reads bank statements (CSV, OFX, QFX, QIF) and writes CSV. Works on text only: files are read by the import page.
  * @module
  */
+import { accountDelta } from './ledger';
 import { parseAmount } from './money';
+import type { Tx } from './types';
 import { iso } from './dates';
 
 /** One line of a statement. The amount is in the currency's smallest unit; negative is money out. */
@@ -223,6 +225,26 @@ export function importKeys(rows: Row[], accountId: string): string[] {
     const k = `${accountId}|${r.ref ? `id:${r.ref}` : `${r.date}|${r.amount}|${r.description.toLowerCase()}`}`;
     seen[k] = (seen[k] ?? 0) + 1;
     return `${k}#${seen[k]}`;
+  });
+}
+/**
+ * Rows that are in a joint account already, because someone else imported or typed them: the same day and the same
+ * amount. One such transaction stands for one row only.
+ * @param keys the keys of the rows. Those I imported myself are known by them, and left out here
+ * @returns the places of the rows
+ */
+export function alreadyThere(rows: Row[], keys: string[], txs: Tx[], accountId: string): number[] {
+  const left = new Map<string, number>(),
+    mine = new Set(txs.map(t => t.importKey));
+  for (const t of txs) {
+    const v = t.importKey ? 0 : accountDelta(t, accountId);
+    if (v) left.set(`${t.date}|${v}`, (left.get(`${t.date}|${v}`) ?? 0) + 1);
+  }
+  return rows.flatMap((r, i) => {
+    const k = `${r.date}|${r.amount}`,
+      n = mine.has(keys[i]) ? 0 : (left.get(k) ?? 0);
+    if (n) left.set(k, n - 1);
+    return n ? [i] : [];
   });
 }
 /** Writes CSV. Text that a spreadsheet would run as a formula is made harmless. */

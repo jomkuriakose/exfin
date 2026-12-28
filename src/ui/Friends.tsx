@@ -17,6 +17,7 @@ import {
 } from '../sync/share';
 import { syncNow } from '../sync/engine';
 import type { BillContent, Link } from '../lib/sharing';
+import { holderOf, isBill, isIn, jointOf, repeatsIn, unsaid } from '../lib/joint';
 import type { Person, Tx } from '../lib/types';
 import { fmt } from '../lib/money';
 import { fmtDate } from '../lib/dates';
@@ -43,8 +44,10 @@ export function Connection({ p }: { p: Person }) {
       {p.link ? (
         <>
           <p>
-            {p.name} can see, edit and delete the bills you are both in, and everything in groups you share. Your
-            accounts, tags, notes and receipts stay private.
+            {p.name} can see, edit and delete the bills you are both in, and everything in groups you share
+            {[...jointOf(d.groups).values()].some(g => g.memberIds.includes(p.id)) &&
+              ', joint accounts, investments, budgets and repeating payments too'}
+            . Your own accounts, tags, notes and receipts stay private.
           </p>
           {!d.spaces.some(s => s.users.includes(p.user!)) && (
             <p role="status">No shared bills yet. Theirs appear here once {p.name} opens ExFin.</p>
@@ -120,7 +123,7 @@ function InviteSheet({ p, onClose }: { p: Person; onClose: () => void }) {
         t.shared &&
         (t.shared.groupId
           ? groups.some(g => g.id === t.shared!.groupId)
-          : p.id in t.shared.payers || p.id in t.shared.shares),
+          : p.id in t.shared.payers || p.id in t.shared.shares || groups.some(g => g.joint && isIn(t, g.id))),
     );
   return (
     <Sheet title={`Invite ${p.name}`} onClose={onClose}>
@@ -171,7 +174,40 @@ function InviteSheet({ p, onClose }: { p: Person; onClose: () => void }) {
               {bills.length > 200 && <p>And {bills.length - 200} more.</p>}
             </details>
           )}
-          <p>Never your accounts, tags, notes, links or receipts.</p>
+          {d.accounts.some(a => groups.some(g => g.joint && g.id === a.groupId)) && (
+            <p>
+              The joint accounts of{' '}
+              {groups
+                .filter(g => g.joint && d.accounts.some(a => a.groupId === g.id))
+                .map(g => g.name)
+                .join(', ')}{' '}
+              too, with their balance,{' '}
+              {d.holdings.some(h => groups.some(g => g.id === holderOf(h, d)?.id)) &&
+                'what they hold and what was paid for it, '}
+              and all that goes through them.
+            </p>
+          )}
+          {groups.some(g => d.recurring.some(r => repeatsIn(r, [g]))) && (
+            <p>
+              The repeating payments of{' '}
+              {groups
+                .filter(g => d.recurring.some(r => repeatsIn(r, [g])))
+                .map(g => g.name)
+                .join(', ')}{' '}
+              too.
+            </p>
+          )}
+          {groups.some(g => g.joint?.categories?.length || g.joint?.budgets?.length) && (
+            <p>
+              The categories and budgets of{' '}
+              {groups
+                .filter(g => g.joint?.categories?.length || g.joint?.budgets?.length)
+                .map(g => g.name)
+                .join(', ')}{' '}
+              too.
+            </p>
+          )}
+          <p>Never your own accounts, tags, notes, links or receipts.</p>
         </div>
         <div className="actions">
           <button className="primary" disabled={busy || !name.trim() || !email}>
@@ -261,7 +297,7 @@ export function JoinPage() {
 }
 function Accept({ i, onDrop }: { i: Invitation; onDrop: () => void }) {
   const d = useData(),
-    free = d.people.filter(p => !p.link),
+    free = d.people.filter(p => !p.link && !p.joint),
     [who, setWho] = useState(
       (free.find(p => p.user === i.user) ?? free.find(p => p.name.trim().toLowerCase() === i.name.trim().toLowerCase()))
         ?.id ?? '',
@@ -287,8 +323,8 @@ function Accept({ i, onDrop }: { i: Invitation; onDrop: () => void }) {
         }}
       >
         <p>
-          You both see the bills you are both in, and can edit or delete them. Your accounts, tags, notes and receipts
-          stay private.
+          You both see the bills you are both in, and can edit or delete them. Your own accounts, tags, notes and
+          receipts stay private.
         </p>
         {free.length > 0 && (
           <Field
@@ -356,8 +392,9 @@ export function SharedNote({ tx, onClose }: { tx: Tx; onClose: () => void }) {
         <p role="alert">{by} changed this after you reconciled it. Check it against your account, then save.</p>
       )}
       <p>
-        Shared. {m.h.length ? 'Last changed' : 'Added'} by {by === 'You' ? 'you' : by}, {day(m.at)}. Tags, account, note
-        and receipt are visible only to you.
+        Shared. {m.h.length ? 'Last changed' : 'Added'} by {by === 'You' ? 'you' : by}, {day(m.at)}. Your tags, note
+        {isBill(tx) && !tx.shared?.accounts ? ', account' : ', an account of your own'} and receipt are visible only to
+        you.
       </p>
       {m.h.length > 0 && (
         <details>
@@ -386,7 +423,8 @@ export function SharedNote({ tx, onClose }: { tx: Tx; onClose: () => void }) {
 }
 /** Shared bills that need a look from you. */
 export function ToCheck({ edit }: { edit: (t: Tx) => void }) {
-  const list = useData().transactions.filter(t => t.check || t.clash);
+  const d = useData(),
+    list = d.transactions.filter(t => t.check || t.clash || unsaid(t, d));
   if (!list.length) return null;
   return (
     <Card title="Shared bills to check">
@@ -401,7 +439,9 @@ export function ToCheck({ edit }: { edit: (t: Tx) => void }) {
                     ? 'You both changed the amounts'
                     : t.check === 'account'
                       ? 'Which account was it?'
-                      : 'Changed after you reconciled it'}
+                      : t.check === 'changed'
+                        ? 'Changed after you reconciled it'
+                        : `Which account of ${unsaid(t, d)?.name} was it?`}
                 </small>
               </span>
               <span className="num">{fmt(t.amount, t.currency)}</span>

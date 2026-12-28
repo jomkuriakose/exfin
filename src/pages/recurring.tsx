@@ -2,63 +2,49 @@
  * Repeating transactions and their calendar.
  * @module
  */
-import { useMemo, useState } from 'react';
-import { type Recurring } from '../lib/types';
+import { Fragment, useMemo, useState } from 'react';
+import type { Data } from '../lib/types';
+import { inScope } from '../lib/joint';
 import { toBase } from '../lib/ledger';
 import { fmt } from '../lib/money';
-import { dueDates, nextDate } from '../lib/planning';
+import { recurringTx } from '../lib/planning';
 import { CYCLES, perCycle, regularPayments, repeatingCosts, type Cycle } from '../lib/reports';
 import { Meter } from '../ui/charts';
 import { addDays, addMonths, fmtDate, freqLabel, iso, occurrences, parse, today } from '../lib/dates';
-import {
-  Card,
-  Confirm,
-  count,
-  Empty,
-  fail,
-  Field,
-  go,
-  Money,
-  Page,
-  Sheet,
-  toast,
-  useData,
-  Stepper,
-} from '../ui/common';
-import { TxForm, TYPE_LABEL } from '../ui/TxForm';
-import { remove } from '../data/store';
-import { postOccurrence } from '../data/actions';
+import { Card, count, Empty, Field, go, Page, Sheet, useData, Stepper } from '../ui/common';
+import { DueRows, dueOf, repeatName, RepeatRows } from '../ui/Repeat';
+import { ScopeSwitch, useScoped } from '../ui/Scope';
+import { TYPE_LABEL } from '../ui/TxForm';
 import { useAct } from '../ui/act';
 
 /** The Repeating page. */
 export function RecurringPage() {
-  const d = useData(),
+  const all = useData(),
+    d = useScoped(),
     act = useAct(),
     [off, setOff] = useState(0),
-    [edit, setEdit] = useState<Recurring | null>(null),
-    [del, setDel] = useState<Recurring | null>(null),
     [day, setDay] = useState<string | null>(null);
   const now = parse(today()),
     first = iso(new Date(now.getFullYear(), now.getMonth() + off, 1)),
     last = addDays(addMonths(first, 1), -1),
     lead = (parse(first).getDay() - d.settings.weekStart + 7) % 7;
-  const due = d.recurring
-    .flatMap(r => dueDates(r).map(date => ({ r, date })))
-    .sort((a, b) => a.date.localeCompare(b.date));
+  // What is due waits for an answer, whatever is shown below it.
+  const due = dueOf(all.recurring),
+    list = useMemo(() => d.recurring.filter(r => inScope(recurringTx(r, r.startDate), d)), [d]);
   const items = useMemo(() => {
     const m: Record<string, { name: string; future: boolean }[]> = {};
     const put = (k: string, name: string, future: boolean) => (m[k] ??= []).push({ name, future });
     for (const t of d.transactions)
-      if (t.date >= first && t.date <= last) put(t.date, t.description || TYPE_LABEL[t.type], false);
-    for (const r of d.recurring)
+      if (t.date >= first && t.date <= last && inScope(t, d)) put(t.date, t.description || TYPE_LABEL[t.type], false);
+    for (const r of list)
       for (const x of occurrences(
         r,
         r.doneThrough && addDays(r.doneThrough, 1) > first ? addDays(r.doneThrough, 1) : first,
         last,
       ))
-        put(x, r.template.description || TYPE_LABEL[r.template.type], true);
+        put(x, repeatName(r), true);
     return m;
-  }, [d, first]);
+  }, [d, list, first]);
   const week = Array.from({ length: 7 }, (_, i) =>
     new Date(2023, 0, 1 + ((i + d.settings.weekStart) % 7)).toLocaleDateString(undefined, { weekday: 'short' }),
   );
@@ -73,38 +59,10 @@ export function RecurringPage() {
     >
       {due.length > 0 && (
         <Card title="Due now">
-          <ul className="rows">
-            {due.map(({ r, date }, i) => {
-              const firstOfSeries = due.findIndex(x => x.r.id === r.id) === i;
-              return (
-                <li key={r.id + date}>
-                  <div>
-                    <span>
-                      {r.template.description || TYPE_LABEL[r.template.type]}
-                      <small>
-                        {fmtDate(date)}, {fmt(r.template.amount, r.template.currency)}
-                      </small>
-                    </span>
-                    {firstOfSeries ? (
-                      <span className="row">
-                        <button
-                          className="primary"
-                          onClick={() => postOccurrence(r.id, date, true).then(() => toast('Transaction added.'), fail)}
-                        >
-                          Add
-                        </button>
-                        <button onClick={() => postOccurrence(r.id, date, false).catch(fail)}>Skip</button>
-                      </span>
-                    ) : (
-                      <small>after the earlier one</small>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+          <DueRows due={due} />
         </Card>
       )}
+      <ScopeSwitch />
       <Card>
         <div className="row">
           <Stepper label={fmtDate(first, { month: 'long', year: 'numeric' })} onStep={n => setOff(off + n)} />
@@ -118,65 +76,42 @@ export function RecurringPage() {
           ))}
           {Array.from({ length: parse(last).getDate() }, (_, i) => {
             const date = addDays(first, i),
-              list = items[date] ?? [];
+              list = items[date] ?? [],
+              more = list.length > 2 && `+${list.length - 2}`,
+              said = [i + 1, ...list.slice(0, 2).map(x => x.name), more].filter(Boolean).join(' ');
             return (
               <button
                 key={date}
                 className={date === today() ? 'day now' : 'day'}
                 onClick={() => setDay(date)}
-                aria-label={`${fmtDate(date)}, ${list.length} items`}
+                // It begins with what stands there, for someone who tells the device by voice what to press.
+                aria-label={list.length ? `${said}, ${fmtDate(date)}` : fmtDate(date)}
               >
-                <span>{i + 1}</span>
+                <span>{i + 1}</span>{' '}
                 {list.slice(0, 2).map((x, k) => (
-                  <small key={k} className={x.future ? 'future' : ''}>
-                    {x.name}
-                  </small>
+                  <Fragment key={k}>
+                    <small className={x.future ? 'future' : ''}>{x.name}</small>{' '}
+                  </Fragment>
                 ))}
-                {list.length > 2 && <small>+{list.length - 2}</small>}
+                {more && <small>{more}</small>}
                 {list.length > 0 && <i className="dot" />}
               </button>
             );
           })}
         </div>
       </Card>
-      <Costs />
-      {d.recurring.length ? (
+      <Costs d={d} />
+      {list.length ? (
         <Card title="All repeating transactions">
-          <ul className="rows roomy">
-            {d.recurring.map(r => {
-              const n = nextDate(r);
-              return (
-                <li key={r.id}>
-                  <div>
-                    <span>
-                      {r.template.description || TYPE_LABEL[r.template.type]}
-                      <small>
-                        {freqLabel(r.freq)}, {n ? `next ${fmtDate(n)}` : 'finished'}
-                        {r.autoAdd ? ', added automatically' : ''}
-                      </small>
-                    </span>
-                    <span className="row wrap end">
-                      <Money v={r.template.amount} cur={r.template.currency} />
-                      <button onClick={() => setEdit(r)}>Edit</button>
-                      <button onClick={() => setDel(r)}>Stop</button>
-                    </span>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+          <RepeatRows list={list} />
         </Card>
       ) : (
-        <Empty text="Nothing repeats yet. When you add a transaction, choose how often under Repeat. Shared bills such as rent can repeat too." />
-      )}
-      {edit && <TxForm recurring={edit} onClose={() => setEdit(null)} />}
-      {del && (
-        <Confirm
-          title="Stop repeating?"
-          text="Future entries stop. Transactions already added stay."
-          label="Stop repeating"
-          onClose={() => setDel(null)}
-          onYes={() => remove('recurring', del.id)}
+        <Empty
+          text={
+            d.recurring.length
+              ? 'Nothing repeats here. Choose All mine to see everything.'
+              : 'Nothing repeats yet. When you add a transaction, choose how often under Repeat. Shared bills such as rent can repeat too.'
+          }
         />
       )}
       {day && (
@@ -223,9 +158,8 @@ const CYCLE_NAME: Record<Cycle, string> = {
   year: 'Year',
 };
 /** What repeating payments add up to, for the cycle the person chooses. */
-function Costs() {
-  const d = useData(),
-    cur = d.settings.baseCurrency,
+function Costs({ d }: { d: Data }) {
+  const cur = d.settings.baseCurrency,
     [cycle, setCycle] = useState<Cycle>('month'),
     c = useMemo(() => repeatingCosts(d, cycle), [d, cycle]),
     year = useMemo(() => repeatingCosts(d, 'year').total, [d]),
@@ -271,10 +205,10 @@ function Costs() {
             <li key={x.r.id}>
               <div>
                 <span>
-                  {x.r.template.description || TYPE_LABEL[x.r.template.type]}
+                  {repeatName(x.r)}
                   <small>
                     {fmt(x.once, cur)} {freqLabel(x.r.freq).toLowerCase()}
-                    {x.r.template.type === 'shared' && ', your part'}
+                    {x.r.template.type === 'shared' && d.scope?.who !== 'group' && ', your part'}
                   </small>
                 </span>
                 <b className="num">{fmt(x.amount, cur)}</b>

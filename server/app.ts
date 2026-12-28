@@ -99,6 +99,9 @@ const redirect = (to: string, cookies: string[] = []) => {
   return new Response(null, { status: 302, headers: h });
 };
 
+/** Where people come back to from Google. The mark tells the offline worker to leave this one to the server (vite.config.ts). */
+const HOME = '/?from=google#';
+
 /** Gmail ignores dots and anything after a plus, so the address a friend types may differ from Google's. */
 const emailHash = (env: Env, address: string) => {
   let [box, host] = address
@@ -427,7 +430,7 @@ const asksFirst = async (env: Env, db: Database) =>
   (env.ADMIN_EMAILS ?? '').includes('@') && !(await serverState(db)).open;
 async function finishSignIn(req: Request, url: URL, env: Env, db: Database, later?: (work: Promise<unknown>) => void) {
   const done = [cookie(url, 'start', '', 0)],
-    problem = (p: string) => redirect(`/#/account?problem=${p}`, done);
+    problem = (p: string) => redirect(`${HOME}/account?problem=${p}`, done);
   const [state, verifier, nonce] = (readCookie(req, url, 'start') ?? '').split('.');
   const q = url.searchParams;
   if (!state || q.get('state') !== state) return problem('expired');
@@ -523,7 +526,7 @@ async function finishSignIn(req: Request, url: URL, env: Env, db: Database, late
   ]);
   // The address is not stored here. The device picks it up once, and keeps it encrypted.
   const email = typeof who.email === 'string' ? encodeURIComponent(who.email.slice(0, 320)) : '';
-  return redirect('/#/account', [
+  return redirect(`${HOME}/account`, [
     ...done,
     cookie(url, 'session', token, SESSION / 1000),
     cookie(url, 'email', email, 300),
@@ -558,7 +561,9 @@ function driveReturn(req: Request, url: URL): Response | null {
     q = url.searchParams;
   if (!state || q.get('state') !== state) return null;
   const code = q.get('code');
-  return redirect(`/#${new URLSearchParams(code ? { drive_code: code } : { error: q.get('error') ?? 'no_code' })}`);
+  return redirect(
+    `${HOME}${new URLSearchParams(code ? { drive_code: code } : { error: q.get('error') ?? 'no_code' })}`,
+  );
 }
 async function driveAccess(req: Request, url: URL, env: Env) {
   const [, verifier] = (readCookie(req, url, 'drive') ?? '').split('.'),

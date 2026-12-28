@@ -31,7 +31,8 @@ async function google(p: Page, email: string) {
   await p.getByLabel('Email').fill(email);
   // The stand-in's own page. With six browsers at work on one computer, leaving it once took more than 8 seconds.
   await p.getByRole('button', { name: 'Continue' }).click({ timeout: 20_000 });
-  await expect(p).toHaveURL(/localhost:5197/);
+  // Without the mark that the server puts there for the offline worker.
+  await expect(p).toHaveURL(/^http:\/\/localhost:5197\/#\//);
 }
 async function firstDevice(p: Page, email: string, drive = false) {
   await start(p, 'GBP', SITE);

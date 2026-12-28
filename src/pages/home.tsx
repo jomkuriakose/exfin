@@ -3,9 +3,10 @@
  * @module
  */
 import { useMemo } from 'react';
-import type { TxType } from '../lib/types';
+import type { Data, TxType } from '../lib/types';
 import { showsAll } from '../lib/features';
 import { fmt } from '../lib/money';
+import { accountInScope, groupOf, inScope, partIn, repeatsIn } from '../lib/joint';
 import { tagIcon } from '../lib/tagicons';
 import {
   balances,
@@ -17,7 +18,17 @@ import {
   sumLines,
   tagPath,
 } from '../lib/ledger';
-import { alerts, breakdown, budgetName, budgetStatus, isTarget, nextDate, worthHistory } from '../lib/planning';
+import {
+  alerts,
+  breakdown,
+  budgetName,
+  budgetStatus,
+  isTarget,
+  jointBudgets,
+  nextDate,
+  recurringTx,
+  worthHistory,
+} from '../lib/planning';
 import { addDays, fmtDate, periodRange, today } from '../lib/dates';
 import { Card, Empty, go, Icon, Money, Page, TagMark, useData } from '../ui/common';
 import { Bars, LineChart, Meter } from '../ui/charts';
@@ -25,6 +36,7 @@ import { TYPE_LABEL } from '../ui/TxForm';
 import { useAct } from '../ui/act';
 import { TxList } from '../ui/TxList';
 import { ToCheck } from '../ui/Friends';
+import { ScopeSwitch, useScoped } from '../ui/Scope';
 
 /** What the buttons under the net worth add. */
 const QUICK: [TxType, string, string][] = [
@@ -33,25 +45,51 @@ const QUICK: [TxType, string, string][] = [
   ['shared', 'Shared bill', 'people'],
   ['transfer', 'Transfer', 'repeat'],
 ];
+/** The same data without what the chosen joint groups spend. */
+const without = (d: Data): Data => ({ ...d, scope: { ...d.scope, who: 'own' } });
 /** The Home page. */
 export function Home() {
-  const d = useData(),
+  const all = useData(),
+    d = useScoped(),
+    who = d.scope?.who ?? 'mine',
     act = useAct(),
     s = d.settings,
     cur = s.baseCurrency;
-  const worth = netWorth(d),
+  // Without joint accounts there is only one net worth, whatever is chosen.
+  const joint = d.accounts.some(a => groupOf(a, d.groups)),
+    owns = joint ? d : all,
+    worth = netWorth(owns),
     r = periodRange('month', today(), s),
     month = d.transactions.filter(t => inRange(t, r));
-  const spent = sumLines(month, 'expense', s),
-    income = sumLines(month, 'income', s);
-  const { owed, owe } = owedTotals(personBalances(d.transactions), s);
-  const notes = useMemo(() => alerts(d, (n, c = cur) => fmt(n, c), missingRates(d)), [d]);
-  const history = useMemo(() => worthHistory(d, 12), [d]),
+  const spent = sumLines(month, 'expense', d),
+    income = sumLines(month, 'income', all),
+    theirs = who === 'group' ? sumLines(month, 'income', d) : 0,
+    // My part of what the chosen groups spent.
+    part = who === 'mine' ? 0 : sumLines(month, 'expense', all) - sumLines(month, 'expense', without(d));
+  const { owed, owe } = owedTotals(personBalances(d.transactions, d.groups), s);
+  // Warnings are about all that is mine, whatever is shown below them.
+  const notes = useMemo(() => alerts(all, (n, c = cur) => fmt(n, c), missingRates(all)), [all]);
+  const history = useMemo(() => worthHistory(owns, 12), [owns]),
     bal = useMemo(() => balances(d), [d]),
     lastMonth = addDays(today().slice(0, 8) + '01', -1),
     // What an account held when it was added is not a gain, so here it counts for last month too.
-    change = worth.total - netWorth(d, lastMonth).total;
+    change = worth.total - netWorth(owns, lastMonth).total;
+  // The whole group has budgets of its own, and mine are about my part of what it spends.
+  const plans = useMemo(
+    () =>
+      [
+        ...(who === 'group' ? [] : d.budgets).map(b => ({ b, of: isTarget(b) ? all : d, cur, name: budgetName(b, d) })),
+        ...jointBudgets(all)
+          .filter(({ g }) => who === 'mine' || (d.scope?.groups?.includes(g.id) ?? true) === (who === 'group'))
+          .map(({ g, b, d: of }) => ({ b, of, cur: b.currency, name: `${g.name}: ${budgetName(b, of)}` })),
+      ]
+        .filter(x => x.b.kind !== 'income')
+        .sort((a, b) => Number(isTarget(b.b)) - Number(isTarget(a.b))) // the few targets first
+        .slice(0, 6),
+    [all, d, who, cur],
+  );
   const next = d.recurring
+    .filter(r => inScope(recurringTx(r, r.startDate), d))
     .map(x => ({ r: x, date: nextDate(x) }))
     .filter(x => x.date && x.date <= addDays(today(), 14))
     .sort((a, b) => a.date!.localeCompare(b.date!));
@@ -98,9 +136,16 @@ export function Home() {
         </Card>
       )}
       <ToCheck edit={act.edit} />
+      <ScopeSwitch />
       <section className="card hero-card" aria-label="Net worth">
         <div className="card-head">
-          <h2>Net worth</h2>
+          <h2>
+            {!joint || who === 'mine'
+              ? 'Net worth'
+              : who === 'own'
+                ? 'Net worth without the group'
+                : 'What the group has'}
+          </h2>
           <button className="link" onClick={() => go('insights')}>
             Insights
           </button>
@@ -124,20 +169,39 @@ export function Home() {
             height={150}
           />
         )}
-        <div className="tiles">
-          <button className="tile" onClick={() => go('insights?kind=income')}>
-            <span>Income this month</span>
-            <b>{fmt(income, cur)}</b>
-          </button>
-          <button className="tile" onClick={() => go('insights')}>
-            <span>Spent this month</span>
-            <b>{fmt(spent, cur)}</b>
-          </button>
-          <button className="tile" onClick={() => go(showsAll(s) ? 'forecast' : 'insights')}>
-            <span>{income >= spent ? 'Left this month' : 'Over this month'}</span>
-            <b>{fmt(Math.abs(income - spent), cur)}</b>
-          </button>
-        </div>
+        {who === 'mine' ? (
+          <div className="tiles">
+            <button className="tile" onClick={() => go('insights?kind=income')}>
+              <span>Income this month</span>
+              <b>{fmt(income, cur)}</b>
+            </button>
+            <button className="tile" onClick={() => go('insights')}>
+              <span>Spent this month</span>
+              <b>{fmt(spent, cur)}</b>
+            </button>
+            <button className="tile" onClick={() => go(showsAll(s) ? 'forecast' : 'insights')}>
+              <span>{income >= spent ? 'Left this month' : 'Over this month'}</span>
+              <b>{fmt(Math.abs(income - spent), cur)}</b>
+            </button>
+          </div>
+        ) : (
+          <div className="tiles two">
+            <button className="tile" onClick={() => go('insights')}>
+              <span>{who === 'own' ? 'Spent on your own this month' : 'Spent by the group this month'}</span>
+              <b>{fmt(spent, cur)}</b>
+            </button>
+            <button className="tile" onClick={() => go('insights')}>
+              <span>{who === 'own' ? 'Left out: your part of the group' : 'Your part of it'}</span>
+              <b>{fmt(part, cur)}</b>
+            </button>
+            {theirs > 0 && (
+              <button className="tile" onClick={() => go('insights?kind=income')}>
+                <span>Income of the group this month</span>
+                <b>{fmt(theirs, cur)}</b>
+              </button>
+            )}
+          </div>
+        )}
       </section>
       <div className="quick" role="group" aria-label="Add">
         {QUICK.map(([type, label, icon]) => (
@@ -170,16 +234,26 @@ export function Home() {
         >
           <ul className="rows">
             {d.accounts
-              .filter(a => !a.archived)
+              .filter(a => !a.archived && (!joint || accountInScope(a, d)))
               .slice(0, 8)
-              .map(a => (
-                <li key={a.id}>
-                  <button onClick={() => go(`accounts/${a.id}`)}>
-                    <span>{a.name}</span>
-                    <Money v={bal[a.id]} cur={a.currency} />
-                  </button>
-                </li>
-              ))}
+              .map(a => {
+                const g = groupOf(a, d.groups);
+                return (
+                  <li key={a.id}>
+                    <button onClick={() => go(`accounts/${a.id}`)}>
+                      <span>
+                        {a.name}
+                        {g && (
+                          <small>
+                            {g.name}, your part {fmt(partIn(bal[a.id], a, all), a.currency)}
+                          </small>
+                        )}
+                      </span>
+                      <Money v={bal[a.id]} cur={a.currency} />
+                    </button>
+                  </li>
+                );
+              })}
           </ul>
         </Card>
         <Card
@@ -197,7 +271,7 @@ export function Home() {
                 .slice(0, 6)
                 .map(x => ({
                   key: x.tagId ?? '',
-                  name: x.tagId ? tagPath(d.tags, x.tagId) : 'Untagged',
+                  name: x.tagId ? tagPath(d.tags, x.tagId) : who === 'group' ? 'No category' : 'Untagged',
                   mark: tagIcon(d.tags, x.tagId),
                   value: x.amount,
                 }))}
@@ -206,7 +280,7 @@ export function Home() {
             <Empty text="No spending recorded this month." />
           )}
         </Card>
-        {d.budgets.some(b => b.kind !== 'income') && (
+        {plans.length > 0 && (
           <Card
             title="Budgets"
             aside={
@@ -215,35 +289,30 @@ export function Home() {
               </button>
             }
           >
-            {d.budgets
-              .filter(b => b.kind !== 'income')
-              .sort((a, b) => Number(isTarget(b)) - Number(isTarget(a))) // the few targets first
-              .slice(0, 6)
-              .map(b => {
-                const st = budgetStatus(b, d),
-                  name = budgetName(b, d),
-                  goal = isTarget(b);
-                return (
-                  <div key={b.id} className="budget-mini">
-                    <div className="row">
-                      <span className="grow">
-                        <TagMark id={b.tagId} />
-                        {name}
-                      </span>
-                      <small>
-                        {goal
-                          ? st.left <= 0
-                            ? 'Reached'
-                            : `${fmt(st.left, cur)} to go this ${b.period}`
-                          : st.left >= 0
-                            ? `${fmt(st.left, cur)} left`
-                            : `${fmt(-st.left, cur)} over`}
-                      </small>
-                    </div>
-                    <Meter goal={goal} pct={st.pct} label={`${name}: ${fmt(st.used, cur)} of ${fmt(st.limit, cur)}`} />
+            {plans.map(({ b, of, cur, name }) => {
+              const st = budgetStatus(b, of),
+                goal = isTarget(b);
+              return (
+                <div key={b.id} className="budget-mini">
+                  <div className="row">
+                    <span className="grow">
+                      <TagMark id={b.tagId} />
+                      {name}
+                    </span>
+                    <small>
+                      {goal
+                        ? st.left <= 0
+                          ? 'Reached'
+                          : `${fmt(st.left, cur)} to go this ${b.period}`
+                        : st.left >= 0
+                          ? `${fmt(st.left, cur)} left`
+                          : `${fmt(-st.left, cur)} over`}
+                    </small>
                   </div>
-                );
-              })}
+                  <Meter goal={goal} pct={st.pct} label={`${name}: ${fmt(st.used, cur)} of ${fmt(st.limit, cur)}`} />
+                </div>
+              );
+            })}
           </Card>
         )}
         {next.length > 0 && (
@@ -261,7 +330,7 @@ export function Home() {
                   <button onClick={() => go('recurring')}>
                     <span>
                       {x.r.template.description || TYPE_LABEL[x.r.template.type]}
-                      <small>{fmtDate(x.date!)}</small>
+                      <small>{[fmtDate(x.date!), repeatsIn(x.r, d.groups)?.name].filter(Boolean).join(', ')}</small>
                     </span>
                     <Money v={x.r.template.amount} cur={x.r.template.currency} />
                   </button>
@@ -280,7 +349,7 @@ export function Home() {
         }
       >
         {d.transactions.length ? (
-          <TxList txs={d.transactions.filter(t => t.date <= today()).slice(0, 8)} />
+          <TxList txs={d.transactions.filter(t => t.date <= today() && inScope(t, d)).slice(0, 8)} eyes={d} />
         ) : (
           <Empty
             text="No transactions yet."

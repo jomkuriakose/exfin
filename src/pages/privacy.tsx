@@ -95,7 +95,9 @@ export function PrivacyPage() {
                 : 'Nothing: you share with nobody in ExFin'
             }
           >
-            Only the bills and groups you share with them, never your accounts, tags, notes or receipts.
+            Only the bills and groups you share with them, never your own accounts, tags, notes or receipts. Everyone in
+            a joint group sees all that the group pays and shares, its joint accounts and investments, its categories
+            and budgets, and what it pays again and again.
           </Place>
           <Place name="Files you saved yourself" state="ExFin can’t see these">
             Anyone who has them can read spreadsheet files, copies of groups and activities, and GST exports.

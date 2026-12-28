@@ -1,124 +1,62 @@
 /**
- * Budgets.
+ * Budgets: mine, and those of my joint groups.
  * @module
  */
-import { useState } from 'react';
-import { type Budget, type BudgetKind, type Period } from '../lib/types';
+import { useMemo, useState } from 'react';
+import type { BudgetKind } from '../lib/types';
+import { jointOf } from '../lib/joint';
 import { fmt } from '../lib/money';
-import {
-  budgetName,
-  budgetStatus,
-  isTarget,
-  monthly,
-  pace,
-  periodIncome,
-  topBudgets,
-  toSetAside,
-} from '../lib/planning';
-import { addMonths, periodLabel, periodRange, today } from '../lib/dates';
-import {
-  Amount,
-  Card,
-  count,
-  Empty,
-  fail,
-  Field,
-  Page,
-  Seg,
-  Sheet,
-  TagMark,
-  TagPicker,
-  toast,
-  useData,
-  Stepper,
-} from '../ui/common';
-import { Meter } from '../ui/charts';
-import { put, remove, uid } from '../data/store';
+import { jointBudgets, monthly, periodIncome, topBudgets, toSetAside } from '../lib/planning';
+import { periodLabel, periodRange, today } from '../lib/dates';
+import { Card, Empty, go, Page, Stepper, useData } from '../ui/common';
+import { BudgetForm, BudgetRow, JointRows, monthAt, type Editing } from '../ui/Budget';
+import { ScopeSwitch, useScoped } from '../ui/Scope';
 
-const PERIODS: [Period, string][] = [
-  ['week', 'Week'],
-  ['month', 'Month'],
-  ['year', 'Year'],
-];
 const TITLE: Record<BudgetKind, string> = {
   expense: 'Spending limits',
   income: 'Income targets',
   saving: 'Saving targets',
   invest: 'Investment targets',
 };
-const DONE: Record<BudgetKind, string> = {
-  expense: 'spent',
-  income: 'received',
-  saving: 'saved',
-  invest: 'invested',
-};
 /** The Budgets page. */
 export function Budgets() {
   const d = useData(),
+    seen = useScoped(),
+    who = seen.scope?.who,
     s = d.settings,
     cur = s.baseCurrency,
     [off, setOff] = useState(0),
-    [form, setForm] = useState<Budget | 'budget' | 'target' | null>(null);
-  const date = addMonths(periodRange('month', today(), s).from, off),
+    [form, setForm] = useState<Editing | null>(null);
+  const date = monthAt(d, off),
     range = periodRange('month', date, s),
     when = off ? date : today();
   const { received, expected } = periodIncome(d, range),
     planned = topBudgets(d, 'expense').reduce((a, b) => a + monthly(b), 0),
     aside = toSetAside(d),
-    free = received + expected - planned - aside;
+    free = received + expected - planned - aside,
+    limits = d.budgets.some(b => b.kind === 'expense'),
+    // The whole group has budgets of its own. Mine are about my part of what it spends.
+    whole = who === 'group',
+    theirs = useMemo(() => jointBudgets(d), [d]),
+    chosen = (id: string) => seen.scope?.groups?.includes(id) ?? true,
+    groups = [...jointOf(d.groups).values()].filter(
+      g => !g.archived && (who === 'own' ? !chosen(g.id) : !whole || chosen(g.id)),
+    );
   const section = (kind: BudgetKind) => {
     const list = d.budgets.filter(b => b.kind === kind);
     return (
       list.length > 0 && (
         <Card title={TITLE[kind]}>
-          {list.map(b => {
-            const st = budgetStatus(b, d, when),
-              name = budgetName(b, d),
-              goal = kind !== 'expense',
-              way = isTarget(b) ? pace(b, d, when) : null;
-            return (
-              <button key={b.id} className="budget" onClick={() => setForm(b)}>
-                <span className="row">
-                  <b className="grow">
-                    <TagMark id={b.tagId} />
-                    {name}
-                  </b>
-                  <span>
-                    {goal
-                      ? st.left <= 0 && way
-                        ? 'Reached'
-                        : `${fmt(st.used, cur)} ${DONE[kind]}`
-                      : st.left >= 0
-                        ? `${fmt(st.left, cur)} left`
-                        : `${fmt(-st.left, cur)} over`}
-                  </span>
-                </span>
-                <Meter goal={goal} pct={st.pct} label={`${name}: ${fmt(st.used, cur)} of ${fmt(st.limit, cur)}`} />
-                <small>
-                  {fmt(st.used, cur)} of {fmt(b.amount, cur)} per {b.period}
-                  {b.rollover && st.carry
-                    ? st.carry > 0
-                      ? `, plus ${fmt(st.carry, cur)} ${goal ? 'missing' : 'left'} from before`
-                      : `, less ${fmt(-st.carry, cur)} ${goal ? 'extra' : 'overspent'} before`
-                    : ''}
-                  {way && way.left > 0 && (
-                    <>
-                      <br />
-                      {way.days
-                        ? `${fmt(way.left, cur)} to go, ${count(way.days, 'day')} left${way.aMonth ? `. That is ${fmt(way.aMonth, cur)} a month` : ''}`
-                        : `${fmt(way.left, cur)} was missing`}
-                    </>
-                  )}
-                  {way && way.of > 1 && (
-                    <>
-                      <br />
-                      Reached in {way.reached} of the last {count(way.of, b.period)}
-                    </>
-                  )}
-                </small>
-              </button>
-            );
-          })}
+          {list.map(b => (
+            <BudgetRow
+              key={b.id}
+              b={b}
+              d={kind === 'expense' ? seen : d} // only limits follow the switch
+              cur={cur}
+              when={when}
+              onEdit={() => setForm({ b, target: kind === 'saving' || kind === 'invest' })}
+            />
+          ))}
         </Card>
       )
     );
@@ -129,188 +67,72 @@ export function Budgets() {
       actions={
         <>
           <Stepper label={periodLabel('month', range, s)} onStep={n => setOff(off + n)} />
-          <button className="primary" onClick={() => setForm('budget')}>
+          <button
+            className="primary"
+            onClick={() => setForm({ target: false, group: whole ? groups[0]?.id : undefined })}
+          >
             Add budget
           </button>
-          <button onClick={() => setForm('target')}>Add target</button>
+          <button onClick={() => setForm({ target: true, group: whole ? groups[0]?.id : undefined })}>
+            Add target
+          </button>
         </>
       }
     >
-      {!d.budgets.length && (
+      {(limits || theirs.length > 0) && <ScopeSwitch />}
+      {!d.budgets.length && !whole && (
         <Empty text="Set a limit for a category, or for all spending, and ExFin shows what is left as you go. With a target, you decide what to save or invest each month or year." />
       )}
-      {d.budgets.some(b => b.kind === 'expense') && (
-        <Card>
-          <p className="muted">Left to budget</p>
-          <p className="hero">{fmt(free, cur)}</p>
-          <p className="muted">
-            {fmt(received, cur)} income received{expected > 0 && `, ${fmt(expected, cur)} expected`},{' '}
-            {fmt(planned, cur)} budgeted
-            {aside > 0 && `, ${fmt(aside, cur)} to save or invest`}
-          </p>
-        </Card>
-      )}
-      {section('saving')}
-      {section('invest')}
-      {section('expense')}
-      {section('income')}
-      {form && (
-        <BudgetForm
-          b={typeof form === 'string' ? undefined : form}
-          target={form === 'target' || (typeof form === 'object' && isTarget(form))}
-          onClose={() => setForm(null)}
-        />
-      )}
-    </Page>
-  );
-}
-/** Accounts to save in. */
-const KEEPS = ['checking', 'savings', 'cash', 'wallet', 'other'];
-function BudgetForm({ b, target, onClose }: { b?: Budget; target: boolean; onClose: () => void }) {
-  const [newId] = useState(uid);
-  const d = useData(),
-    cur = d.settings.baseCurrency,
-    [f, set] = useState<Partial<Budget>>(
-      b ?? { kind: target ? 'saving' : 'expense', period: 'month', rollover: false },
-    ),
-    [all, setAll] = useState(b ? !b.tagId : false);
-  const clash = d.budgets.some(
-    x =>
-      x.id !== b?.id &&
-      x.kind === f.kind &&
-      x.period === f.period &&
-      (target ? (x.accountId ?? '') === (f.accountId ?? '') : (x.tagId ?? '') === (all ? '' : (f.tagId ?? '-'))),
-  );
-  const ok = !!f.amount && (target || all || !!f.tagId) && !clash,
-    word = target ? 'target' : 'budget',
-    accounts = d.accounts.filter(
-      a =>
-        a.id === f.accountId ||
-        (!a.archived && (f.kind === 'invest' ? a.type === 'investment' : KEEPS.includes(a.type))),
-    );
-  return (
-    <Sheet title={`${b ? 'Edit' : 'Add'} ${word}`} onClose={onClose}>
-      <form
-        onSubmit={async e => {
-          e.preventDefault();
-          if (!ok) return;
-          try {
-            await put('budgets', {
-              id: b?.id ?? newId,
-              kind: f.kind!,
-              period: f.period!,
-              amount: f.amount!,
-              rollover: !!f.rollover,
-              tagId: target || all ? undefined : f.tagId,
-              accountId: target ? f.accountId : undefined,
-              startDate: b?.startDate && b.rollover === f.rollover ? b.startDate : today(),
-            });
-            toast(target ? 'Target saved.' : 'Budget saved.');
-            onClose();
-          } catch (x) {
-            fail(x);
-          }
-        }}
-      >
-        {target ? (
-          <>
-            <Seg<BudgetKind>
-              label="Target type"
-              value={f.kind!}
-              options={[
-                ['saving', 'Save'],
-                ['invest', 'Invest'],
-              ]}
-              onChange={kind => set({ ...f, kind, accountId: undefined })}
-            />
-            <Field
-              label="What counts"
-              hint={
-                f.accountId
-                  ? 'What you put into this account, less what you take out.'
-                  : f.kind === 'invest'
-                    ? 'What you move to investment accounts or buy, less what you take out or sell. Changes in price don’t count.'
-                    : 'Your income less your spending. Money you invest or move between your accounts counts as saved.'
-              }
-            >
-              <select value={f.accountId ?? ''} onChange={e => set({ ...f, accountId: e.target.value || undefined })}>
-                <option value="">{f.kind === 'invest' ? 'Everything I invest' : 'Everything I keep'}</option>
-                {accounts.map(a => (
-                  <option key={a.id} value={a.id}>
-                    Money put into {a.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </>
-        ) : (
-          <>
-            <Seg
-              label="Budget type"
-              value={f.kind!}
-              options={[
-                ['expense', 'Spending limit'],
-                ['income', 'Income target'],
-              ]}
-              onChange={kind => set({ ...f, kind })}
-            />
-            <label className="check">
-              <input type="checkbox" checked={all} onChange={e => setAll(e.target.checked)} />{' '}
-              {f.kind === 'income' ? 'All income' : 'All spending'}, not one tag
-            </label>
-            {!all && (
-              <TagPicker
-                single
-                label="Tag"
-                value={f.tagId ? [f.tagId] : []}
-                onChange={v => set({ ...f, tagId: v[0] })}
-              />
-            )}
-          </>
-        )}
-        <div className="grid2">
-          <Field label={`Amount (${cur})`}>
-            <Amount cur={cur} value={f.amount} onChange={amount => set({ ...f, amount })} />
-          </Field>
-          <Field label="Every">
-            <select value={f.period} onChange={e => set({ ...f, period: e.target.value as Period })}>
-              {PERIODS.map(([k, l]) => (
-                <option key={k} value={k}>
-                  {l}
-                </option>
-              ))}
-            </select>
-          </Field>
-        </div>
-        <label className="check">
-          <input type="checkbox" checked={!!f.rollover} onChange={e => set({ ...f, rollover: e.target.checked })} />{' '}
-          {target
-            ? 'Carry what is missing (or extra) into the next period'
-            : 'Carry what is left over (or overspent) into the next period'}
-        </label>
-        {clash && <small className="err">There is already a {word} like this.</small>}
-        <div className="actions">
-          <button className="primary" disabled={!ok}>
-            {b ? 'Save' : 'Add'} {word}
-          </button>
-          {b && (
-            <button
-              type="button"
-              className="danger"
-              onClick={() =>
-                remove('budgets', b.id).then(() => {
-                  onClose();
-                  toast(target ? 'Target deleted.' : 'Budget deleted.', {
-                    action: { label: 'Undo', run: () => void put('budgets', b) },
-                  });
-                }, fail)
-              }
-            >
-              Delete
-            </button>
+      {!whole && (
+        <>
+          {limits && (
+            <Card>
+              <p className="muted">Left to budget</p>
+              <p className="hero">{fmt(free, cur)}</p>
+              <p className="muted">
+                {fmt(received, cur)} income received{expected > 0 && `, ${fmt(expected, cur)} expected`},{' '}
+                {fmt(planned, cur)} budgeted
+                {aside > 0 && `, ${fmt(aside, cur)} to save or invest`}
+              </p>
+            </Card>
           )}
-        </div>
-      </form>
-    </Sheet>
+          {section('saving')}
+          {section('invest')}
+          {section('expense')}
+          {who === 'own' && limits && (
+            <small>
+              Your limits, compared with what you spend without the group. Warnings count your part of the group too.
+            </small>
+          )}
+          {section('income')}
+        </>
+      )}
+      {groups.map(g => {
+        const list = theirs.filter(x => x.g.id === g.id);
+        return (
+          (list.length > 0 || whole) && (
+            <Card
+              key={g.id}
+              title={g.name}
+              aside={
+                <button className="link" onClick={() => go(`shared/${g.id}`)}>
+                  Open group
+                </button>
+              }
+            >
+              {list.length > 0 ? (
+                <JointRows list={list} when={when} onEdit={setForm} />
+              ) : (
+                <Empty
+                  text={`${g.name} has no budgets yet. One counts all that the group spends, whoever paid.`}
+                  action={<button onClick={() => setForm({ target: false, group: g.id })}>Add one</button>}
+                />
+              )}
+            </Card>
+          )
+        );
+      })}
+      {form && <BudgetForm {...form} onClose={() => setForm(null)} />}
+    </Page>
   );
 }

@@ -81,6 +81,8 @@ const bind = {
   AUTH_SECRET: 'only-for-this-computer-'.repeat(2),
   ADMIN_EMAILS: 'admin@example.com',
   COFFEE: 'exfin',
+  // One run of all browser tests on four kinds of screen signs up more people than the 100 that are the default.
+  MAX_USERS: '1000',
   GOOGLE_STANDIN: 'http://localhost:5196',
 };
 // Most tests are not about asking for access, so in them new people are in at once.

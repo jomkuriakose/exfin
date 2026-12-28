@@ -238,6 +238,11 @@ button,
     -webkit-user-select: none;
     user-select: none;
   }
+  /* The words beside a checkbox press it, so a finger that rests on them must not mark one. */
+  label:has(input[type='checkbox'], input[type='radio']) {
+    -webkit-user-select: none;
+    user-select: none;
+  }
 }
 :where(.quick) button,
 button:where(.tile) {
@@ -1543,6 +1548,9 @@ dialog.sheet form .actions {
   gap: 8px;
   min-height: 46px;
 }
+.split-row .grow small {
+  display: block;
+}
 .split-row input {
   width: 110px;
 }
@@ -1935,8 +1943,10 @@ button.tile {
   .rows.roomy > li > div > span:first-child {
     flex: 1 1 100%;
   }
-  .rows.roomy > li > div > .row {
+  /* It has a line of its own, so it may take all of it. */
+  .rows.roomy > li > div > .row:not(:first-child) {
     flex: 1;
+    max-width: none;
   }
   .rows.roomy .num {
     margin-right: auto;
@@ -2218,11 +2228,25 @@ form.stack {
 .hero-card .tiles {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+.hero-card .tiles.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+/* Whose spending is shown: all mine, without joint groups, or all of theirs. */
+.scope {
+  display: grid;
+  gap: 8px;
+}
+@media (min-width: 821px) {
+  .scope .seg {
+    justify-self: start;
+    min-width: 420px;
+  }
+}
 @media (max-width: 560px) {
   .hero-card .tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .hero-card .tile:last-child {
+  .hero-card .tile:last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
 }
@@ -2612,6 +2636,17 @@ dialog.sheet.leaving::backdrop {
   }
   .seg button {
     padding-inline: 9px;
+  }
+}
+@media (max-width: 360px) {
+  /* A name, a box, an amount and a cross don't fit side by side: the name gets its own line. */
+  .split-row:has(input) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    padding-block: 4px;
+  }
+  .split-row:has(input) > .grow {
+    flex: 1 0 100%;
   }
 }
 @media (max-width: 350px) {

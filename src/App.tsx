@@ -146,7 +146,10 @@ export default function App({ signIn }: { signIn: { next?: string; error?: strin
     };
     const onShow = () => {
       if (document.visibilityState === 'visible') {
-        void refresh().then(postDue).then(check).catch(fail);
+        void refresh()
+          .then(() => postDue())
+          .then(check)
+          .catch(fail);
         void checkFolder().catch(() => {});
       }
     };

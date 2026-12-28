@@ -2,10 +2,14 @@
  * Budgets, repeating transactions, forecast, insights, retirement and alerts.
  * @module
  */
-import type { Budget, Data, Holding, ID, Plan, Recurring, Tx } from './types';
+import type { Budget, Data, Holding, ID, JointBudget, Plan, Recurring, Tx } from './types';
 import { addDays, daysBetween, iso, longestGap, occurrences, parse, periodRange, today, type Range } from './dates';
+import { firstOf } from './categories';
+import { addedByAny, isIn, jointOf, type JointGroup } from './joint';
+import { rebase } from './money';
 import {
   accountDelta,
+  accountsIn,
   balances,
   inRange,
   invested,
@@ -18,6 +22,7 @@ import {
   sumLines,
   tagPath,
   toBase,
+  worthOf,
   type Line,
 } from './ledger';
 
@@ -25,7 +30,7 @@ import {
 /** Which parts of transactions a budget counts: its tag and everything below, or all. */
 export function budgetMatcher(b: Budget, d: Data) {
   if (!b.tagId) return () => true;
-  const set = subtree(d.tags, b.tagId);
+  const set = subtree(d.tags, firstOf(d.tags, b.tagId));
   return (l: Line) => l.tags.some(t => set.has(t));
 }
 /** How a budget stands. Amounts in the main currency; `carry` is what came over from earlier periods. */
@@ -52,7 +57,7 @@ export function budgetUsed(b: Budget, d: Data, r: Range): number {
   return sumLines(
     d.transactions.filter(t => inRange(t, r)),
     b.kind,
-    d.settings,
+    d,
     budgetMatcher(b, d),
   );
 }
@@ -72,6 +77,61 @@ export function budgetStatus(b: Budget, d: Data, date = today()): BudgetStatus {
     limit = b.amount + carry,
     pct = limit > 0 ? used / limit : isTarget(b) ? 1 : used > 0 ? Infinity : 0;
   return { range, used, carry, limit, left: limit - used, pct };
+}
+/** A budget of a joint group, and the data to work it out with: use `d` wherever a budget of my own takes all data. */
+export interface TheirBudget {
+  g: JointGroup;
+  b: JointBudget;
+  d: Data;
+}
+/**
+ * The data as a joint group sees them: its own transactions, accounts and categories, and all of what it spends. They
+ * are the same for everyone in it.
+ */
+export const asGroup = (d: Data, g: JointGroup): Data => ({
+  ...d,
+  transactions: d.transactions.filter(t => isIn(t, g.id)),
+  accounts: accountsIn(d, g.id),
+  tags: d.tags.filter(t => t.groupId === g.id),
+  budgets: [],
+  recurring: [],
+  scope: { who: 'group', groups: [g.id] },
+});
+/**
+ * The budgets of my joint groups, targets first and then by name. Each is worked out in its own currency, and its month
+ * begins on the same day for everyone.
+ * @param id only of this group. Without it, of all that are not archived
+ */
+export function jointBudgets(d: Data, id?: ID): TheirBudget[] {
+  return [...jointOf(d.groups).values()]
+    .filter(g => (id ? g.id === id : !g.archived) && g.joint.budgets?.length)
+    .flatMap(g => {
+      const seen = asGroup(d, g),
+        rank = (b: JointBudget) => [Number(!isTarget(b)), Number(b.kind === 'income'), Number(!!b.tagId)].join('');
+      return g.joint
+        .budgets!.filter(
+          // Someone may have deleted what it is about a moment ago.
+          b =>
+            (!b.tagId || seen.tags.some(t => t.id === b.tagId)) &&
+            (!b.accountId || seen.accounts.some(a => a.id === b.accountId)),
+        )
+        .map(b => {
+          const s = rebase(d.settings, b.currency);
+          return {
+            g,
+            b,
+            d: {
+              ...seen,
+              settings: {
+                ...s,
+                monthStart: b.period === 'month' ? b.starts || 1 : 1,
+                weekStart: b.period === 'week' ? (b.starts ?? 0) % 7 : 0,
+              },
+            },
+          };
+        })
+        .sort((x, y) => rank(x.b).localeCompare(rank(y.b)) || budgetName(x.b, x.d).localeCompare(budgetName(y.b, y.d)));
+    });
 }
 /** How the way to a target looks. */
 export interface Pace {
@@ -134,24 +194,23 @@ export const monthly = (b: Budget) =>
 
 /** Income in the period: what has arrived, and what repeating transactions will still bring. */
 export function periodIncome(d: Data, r: Range, now = today()) {
-  const s = d.settings,
-    inPeriod = d.transactions.filter(t => inRange(t, r));
+  const inPeriod = d.transactions.filter(t => inRange(t, r));
   const received = sumLines(
     inPeriod.filter(t => t.date <= now),
     'income',
-    s,
+    d,
   );
   const booked = sumLines(
     inPeriod.filter(t => t.date > now),
     'income',
-    s,
+    d,
   );
   const repeating = d.recurring.flatMap(x =>
     dueDates(x, r.to)
       .filter(date => date >= r.from)
       .map(date => recurringTx(x, date)),
   );
-  return { received, expected: booked + sumLines(repeating, 'income', s) };
+  return { received, expected: booked + sumLines(repeating, 'income', d) };
 }
 
 /* ---------- Repeating ---------- */
@@ -164,6 +223,11 @@ export const nextDate = (r: Recurring) => {
   const at = from > r.startDate ? from : r.startDate;
   return occurrences(r, from, addDays(at, longestGap(r.freq) + 1))[0];
 };
+/** The repeating payment and the day that a transaction's ID stands for. Undefined for any other transaction. */
+export function occurrenceOf(id: ID): { id: ID; date: string } | undefined {
+  const m = /^rec-(.+)-(\d{4}-\d\d-\d\d)$/.exec(id);
+  return m ? { id: m[1], date: m[2] } : undefined;
+}
 /** The transaction for one due day. Its ID follows from the day, so it can't be added twice. */
 export const recurringTx = (r: Recurring, date: string): Tx => ({
   ...structuredClone(r.template),
@@ -209,7 +273,7 @@ export function forecast(d: Data, days: number, now = today()) {
       const v = accountDelta(tx, a.id);
       if (!v) continue;
       (acctMoves[a.id] ??= {})[date] = (acctMoves[a.id][date] ?? 0) + v;
-      total += toBase(v, a.currency, s);
+      total += worthOf(v, a, d);
     }
     bump(date, total);
     if (total || tx.type === 'transfer') events.push({ date, label: tx.description || 'Transaction', amount: total });
@@ -231,7 +295,7 @@ export function forecast(d: Data, days: number, now = today()) {
         const known = sumLines(
           [...d.transactions, ...reminders].filter(t => inRange(t, r)),
           kind,
-          s,
+          d,
           match,
         );
         const from = r.from > now ? r.from : addDays(now, 1),
@@ -258,7 +322,7 @@ export function forecast(d: Data, days: number, now = today()) {
   const bal = { ...start },
     warnings: Warning[] = [],
     warned = new Set<ID>();
-  let total = accts.reduce((a, x) => a + toBase(start[x.id], x.currency, s), 0);
+  let total = accts.reduce((a, x) => a + worthOf(start[x.id], x, d), 0);
   const points: { date: string; value: number }[] = [];
   for (let i = 0; i <= days; i++) {
     const date = addDays(now, i);
@@ -267,7 +331,7 @@ export function forecast(d: Data, days: number, now = today()) {
       if (i && a.apy && bal[a.id] > 0 && addDays(date, 1).endsWith('-01')) {
         const interest = Math.round((bal[a.id] * a.apy) / 1200);
         bal[a.id] += interest;
-        bump(date, toBase(interest, a.currency, s));
+        bump(date, worthOf(interest, a, d));
       }
       const floor =
         a.type === 'credit'
@@ -298,7 +362,7 @@ export function breakdown(txs: Tx[], d: Data, kind: 'expense' | 'income', parent
   const out = new Map<ID | null, number>();
   const byId = new Map(d.tags.map(t => [t.id, t]));
   for (const tx of txs)
-    for (const l of lines(tx, kind, d.settings)) {
+    for (const l of lines(tx, kind, d)) {
       const chain: ID[] = [];
       for (let t = byId.get(l.tags[0]); t && chain.length < 10; t = t.parentId ? byId.get(t.parentId) : undefined)
         chain.unshift(t.id);
@@ -344,7 +408,7 @@ export function cumulative(txs: Tx[], r: Range, kind: 'expense' | 'income', d: D
   for (const tx of txs)
     if (inRange(tx, r)) {
       const i = daysBetween(r.from, tx.date);
-      if (i < day.length) day[i] += sumLines([tx], kind, d.settings);
+      if (i < day.length) day[i] += sumLines([tx], kind, d);
     }
   let t = 0;
   return day.map(v => (t += v));
@@ -354,7 +418,7 @@ export function monthlyTrend(d: Data, n = 12, now = today()) {
   return Array.from({ length: n }, (_, i) => {
     const r = periodRange('month', now, d.settings, i - n + 1),
       txs = d.transactions.filter(t => inRange(t, r));
-    return { date: r.from, income: sumLines(txs, 'income', d.settings), expense: sumLines(txs, 'expense', d.settings) };
+    return { date: r.from, income: sumLines(txs, 'income', d), expense: sumLines(txs, 'expense', d) };
   });
 }
 /**
@@ -422,7 +486,10 @@ export function alerts(d: Data, f: (n: number, cur?: string) => string, missing:
       text: `No exchange rate for ${missing.join(', ')}. Those amounts are left out of totals.`,
       to: 'settings',
     });
-  const due = d.recurring.reduce((a, r) => a + dueDates(r).length, 0);
+  // What a joint group pays by itself is added after the next sync, and needs nobody.
+  const due = d.recurring
+    .filter(r => !(r.autoAdd && addedByAny(r, d.groups)))
+    .reduce((a, r) => a + dueDates(r).length, 0);
   if (due)
     out.push({
       level: 'warn',
@@ -436,6 +503,15 @@ export function alerts(d: Data, f: (n: number, cur?: string) => string, missing:
       if (st.left < 0) out.push({ level: 'bad', text: `${name} is ${f(-st.left)} over budget.`, to: 'budgets' });
       else if (st.pct >= 0.9)
         out.push({ level: 'warn', text: `${name} has ${f(st.left)} left in its budget.`, to: 'budgets' });
+    }
+  for (const { g, b: x, d: of } of jointBudgets(d))
+    if (x.kind === 'expense') {
+      const st = budgetStatus(x, of),
+        name = `${g.name}: ${budgetName(x, of)}`,
+        to = `shared/${g.id}`;
+      if (st.left < 0) out.push({ level: 'bad', text: `${name} is ${f(-st.left, x.currency)} over budget.`, to });
+      else if (st.pct >= 0.9)
+        out.push({ level: 'warn', text: `${name} has ${f(st.left, x.currency)} left in its budget.`, to });
     }
   for (const a of d.accounts)
     if (isLiquid(a)) {

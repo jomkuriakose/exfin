@@ -27,6 +27,9 @@ export interface Account {
   archived?: boolean;
   /** When it was added, in milliseconds. Accounts are listed in this order. */
   order: number;
+  /** The joint group it belongs to. Everyone in the group sees and changes it, with every transaction in it. */
+  groupId?: ID;
+  share?: Share;
 }
 /** Kinds of transaction. Transfers, loans and settlements never count as spending or income. */
 export type TxType = 'expense' | 'income' | 'refund' | 'transfer' | 'investment' | 'shared' | 'loan' | 'settlement';
@@ -40,7 +43,14 @@ export interface SplitItem {
   amount: number;
   people: ID[];
 }
-/** Who paid a bill and who owes what. Both add up to the amount of the transaction. */
+/**
+ * Who paid a bill and who owes what. Both add up to the amount of the transaction.
+ *
+ * An income, a refund, a transfer or an investment has it only if it goes through a joint account. Nobody owes anything
+ * for it then.
+ * The payer of a transfer is the member who put the money in, and whoever has its share took money out. Where nobody is
+ * named, the group's own ID stands on both sides.
+ */
 export interface Shared {
   payers: Record<ID, number>;
   shares: Record<ID, number>;
@@ -49,6 +59,18 @@ export interface Shared {
   inputs?: Record<ID, number>;
   items?: SplitItem[];
   groupId?: ID;
+  /**
+   * Bills, loans and settlements only: the joint account each joint group's money went through, by the group's ID.
+   * Empty: none. Missing: nobody has said, such as an older version of ExFin.
+   */
+  accounts?: Record<ID, ID>;
+  /**
+   * What it was for, as each joint group in it sees it: one of the group's categories, by the group's ID. Everyone in
+   * the group sees it, unlike my own tags. Empty: none. Missing: nobody has said.
+   */
+  categories?: Record<ID, ID>;
+  /** A transfer into a joint account that has another currency than the transfer: that currency. */
+  arrives?: string;
 }
 /**
  * Set on what is shared with friends. s: the space it is in ('' once it is no longer shared). r: the server's
@@ -103,6 +125,28 @@ export interface Person {
   user?: ID;
   link?: ID;
   goesBy?: string;
+  /** Stands for a joint group that I am not in, such as a friend's family. Nobody can be invited in its place. */
+  joint?: true;
+}
+/**
+ * What makes a group a joint one, such as a family: it pays and shares like a person. Its members see all of that. In
+ * a bill, the group's ID stands in the place of a person's.
+ */
+export interface Joint {
+  /** The part each member has of what the group spends, as a weight, such as 60 and 40. */
+  parts?: Record<ID, number>;
+  /** Nobody owes anyone for what they pay for the group. */
+  noDebts?: true;
+  /** What the group's money goes to. The same for everyone in it. */
+  categories?: Category[];
+  budgets?: JointBudget[];
+}
+/** A category of a joint group, such as Groceries. */
+export interface Category {
+  id: ID;
+  name: string;
+  /** Its symbol, as for a {@link Tag}. */
+  icon?: string;
 }
 /**
  * What makes a group an activity, such as a trip, a birthday or a course: when it is, and what it may cost all of you
@@ -121,14 +165,20 @@ export interface Group {
   name: string;
   memberIds: ID[];
   trip?: Trip;
+  joint?: Joint;
   archived?: boolean;
   share?: Share;
 }
-/** A category. It can be inside another one. */
+/** A category of my own. It can be inside another one. */
 export interface Tag {
   id: ID;
   name: string;
   parentId?: ID;
+  /**
+   * Set on the categories of a joint group, which stand among my tags in memory only (`lib/categories.ts`). They are
+   * kept in the group.
+   */
+  groupId?: ID;
   /** The symbol chosen for it. Empty: none. Missing: one that fits its name, see `lib/tagicons.ts`. */
   icon?: string;
 }
@@ -149,11 +199,25 @@ export interface Budget {
   rollover: boolean;
   startDate: string;
 }
+/**
+ * A limit or a target of a joint group: for all that the group spends, gets or saves, whoever paid. Its tag is one of
+ * the group's categories, its account one of the group's. Everyone in the group sees and changes it.
+ */
+export interface JointBudget extends Budget {
+  /** The currency of the amount. The members can have different main currencies. */
+  currency: string;
+  /** The day its month begins on, or its week (0 is Sunday), so that it is the same for everyone. */
+  starts?: number;
+}
 /** What a repeat interval is counted in. */
 export type FreqUnit = 'day' | 'week' | 'month' | 'year';
 /** How often something repeats: a unit, or 2 to 99 of them such as `6month`. */
 export type Freq = FreqUnit | `${number}${FreqUnit}`;
-/** A repeating transaction. `doneThrough` is the last day that was added or skipped. */
+/**
+ * A repeating transaction. `doneThrough` is the last day that was added or skipped. One for a joint group belongs to
+ * the group (`repeatsIn` in `lib/joint.ts`): everyone in it sees, changes and stops it. My account, tags and note in the
+ * template stay mine.
+ */
 export interface Recurring {
   id: ID;
   template: Omit<Tx, 'id' | 'date' | 'createdAt'>;
@@ -162,6 +226,7 @@ export interface Recurring {
   until?: string;
   autoAdd: boolean;
   doneThrough?: string;
+  share?: Share;
 }
 /** What a rule can look at. */
 export type RuleField = 'description' | 'amount' | 'date' | 'account' | 'type';
@@ -188,7 +253,10 @@ export interface Rule {
 }
 /** Kinds of investment. */
 export type HoldingKind = 'stock' | 'fund' | 'bond' | 'crypto' | 'cash' | 'other';
-/** An investment in an account. Price and cost are per unit, in the account's smallest currency unit. */
+/**
+ * An investment in an account. Its price is that of one unit, its cost is what was paid for all of it, both in the
+ * account's smallest currency unit. In a joint account it belongs to the group: everyone in it sees and changes it.
+ */
 export interface Holding {
   id: ID;
   accountId: ID;
@@ -201,6 +269,7 @@ export interface Holding {
   bought?: string;
   /** The day the price was entered. */
   priced?: string;
+  share?: Share;
 }
 /** The file itself is stored apart, and read only when needed. */
 export interface Attachment {
@@ -321,16 +390,29 @@ export interface DriveLink {
   /** The latest backup, whichever device made it. */
   last?: { at: number; size: number };
 }
+/**
+ * Whose spending to count. mine: all that is mine, with my part of what joint groups spend. own: only what is mine
+ * alone. group: all that joint groups spend, whoever paid.
+ */
+export interface Scope {
+  who: 'mine' | 'own' | 'group';
+  /** The joint groups this is about. All of them when missing. */
+  groups?: ID[];
+}
 /** Everything the calculations work with. */
 export interface Data {
   accounts: Account[];
   transactions: Tx[];
   people: Person[];
   groups: Group[];
+  /** Mine, and the categories of my joint groups. */
   tags: Tag[];
+  /** Mine. Those of a joint group are in the group. */
   budgets: Budget[];
   recurring: Recurring[];
   rules: Rule[];
   holdings: Holding[];
   settings: Settings;
+  /** How the person looks at spending on this screen. Never stored with the data. "mine" when missing. */
+  scope?: Scope;
 }
