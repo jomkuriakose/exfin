@@ -1,5 +1,6 @@
 /**
- * New versions of ExFin. A version is loaded completely before it is offered, and starts only when the person agrees.
+ * New versions of ExFin. A version is loaded completely before it is offered, and starts when the person agrees. Safari can
+ * also open it by itself, see vite.config.ts.
  * Data is kept apart from the program, so an update never touches it.
  * @module
  */
@@ -61,24 +62,57 @@ export function useUpdate(): Update {
       r => {
         reg.current = r;
         setAble(true);
-        const watch = (w: ServiceWorker | null) =>
-          w?.addEventListener('statechange', () => {
-            if (w.state === 'installed' && r.active && r.active !== w)
-              setUpdate(w); /* not on a first visit, when w itself becomes the active one */
-          });
-        if (r.waiting && navigator.serviceWorker.controller) setUpdate(r.waiting);
+        const mine = import.meta.url.split('/').pop()!,
+          offer = async (w: ServiceWorker) => {
+            // This page can be that version already, see below. Then the version starts by itself, and there is nothing to offer.
+            const same = await new Promise<boolean>(done => {
+              const c = new MessageChannel();
+              c.port1.onmessage = e => done(e.data);
+              setTimeout(() => done(false), 1000);
+              w.postMessage({ page: mine }, [c.port2]);
+            });
+            if (!same) setUpdate(w);
+          },
+          watch = (w: ServiceWorker | null) => {
+            const look = () => {
+              if (w?.state === 'installed' && r.active && r.active !== w)
+                void offer(w); /* not on a first visit, when w itself becomes the active one */
+            };
+            w?.addEventListener('statechange', look);
+            look();
+          };
+        if (navigator.serviceWorker.controller) watch(r.waiting);
         watch(r.installing);
-        r.addEventListener('updatefound', () => watch(r.installing));
+        // When its files come fast, a version can be there already before the browser says that it is coming.
+        r.addEventListener('updatefound', () => watch(r.installing ?? r.waiting));
         // An iPhone starting the installed app can switch to a new version before this page runs, and then no event says so.
         // So compare the file this page came from with the one that opens next time.
-        const compare = async () => {
+        const differs = async () => {
           const a = await fetch('./'),
-            mine = import.meta.url.split('/').pop()!;
-          const next = a.ok ? /assets\/(index-[\w-]+\.js)/.exec(await a.text())?.[1] : undefined;
-          if (next && next !== mine) setUpdate(u => u ?? 'running');
+            next = a.ok ? /assets\/(index-[\w-]+\.js)/.exec(await a.text())?.[1] : undefined;
+          return !!next && next !== mine;
         };
-        void compare().catch(() => {});
-        navigator.serviceWorker.addEventListener('controllerchange', () => void compare().catch(() => {}));
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          void differs().then(
+            d => d && setUpdate(u => u ?? 'running'),
+            () => {},
+          );
+        });
+        // Whether this page is of a version that was in use here before. The mark is set when a version starts.
+        const before = async () => {
+          for (const k of await caches.keys()) {
+            const c = await caches.open(k);
+            if ((await c.match(import.meta.url, { ignoreVary: true })) && (await c.match('./since'))) return true;
+          }
+          return false;
+        };
+        void (async () => {
+          // It can also be the other way round: Safari may open the page from the server, see vite.config.ts, while an older one
+          // is kept. Update would only lead back to that. The version of this page is fetched below, and then starts.
+          if ((await differs()) && (await before())) setUpdate(u => u ?? 'running');
+          // Not every browser looks for a new version by itself when ExFin opens.
+          if (r.active && network() !== 'offline') await r.update();
+        })().catch(() => {});
         // Phones keep the app open in the background for days, so look again each time it comes back. Offline, this fails quietly.
         document.addEventListener('visibilitychange', () => {
           if (document.visibilityState === 'visible' && network() !== 'offline') void r.update().catch(() => {});

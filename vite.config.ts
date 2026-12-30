@@ -22,8 +22,11 @@ const notes = releases(readFileSync('CHANGELOG.md', 'utf8')),
  *  A browser can empty the cache of a version that is in use, as Safari's engine does in a private window when memory is
  *  low. When the page is missing, the server is asked, and all files are taken in again.
  *  Low memory also makes Safari stop a worker that no open page uses yet, even while it hands over the page. That page then
- *  never comes. So the browser is told where the page is (addRoutes), and hands it out without the worker. An older browser
- *  can't. For it, the server marks the address people return to from Google with "from", and answers that one itself.
+ *  never comes. So in Safari the server is asked for the page at the same time as the worker, and the first answer counts
+ *  (addRoutes). Without a connection that is the worker's. After a release, it can be the page of the new version, which
+ *  then takes itself in (src/ui/update.ts). Chrome opens the page it has kept, without the worker. Safari can do that only
+ *  while ExFin is open: otherwise it finds nothing there, and doesn't look for a new version either. The server marks the
+ *  address people return to from Google with "from", and answers that one itself, also for older browsers.
  *  It also holds the keys while a page is refreshed. It must let go of them soon: a new version can't start while the
  *  worker of the one before is still waiting for something.
  *  Emits sw.js with the list of files this build needs, so the installed app opens offline. */
@@ -80,8 +83,8 @@ const fill = async () => {
 // The mark "from" and other questions in the address are left to 'fetch' below, and so is everything in an older browser.
 const direct = async e => {
   try {
-    const urlPattern = new URLPattern({ pathname: new URL('./', location).pathname, search: '' });
-    await e.addRoutes([{ condition: { requestMode: 'navigate', urlPattern }, source: { cacheName: CACHE } }]);
+    const urlPattern = new URLPattern({ pathname: new URL('./', location).pathname, search: '' }), chrome = /Chrom(e|ium)/.test(navigator.userAgent);
+    await e.addRoutes([{ condition: { requestMode: 'navigate', urlPattern }, source: chrome ? { cacheName: CACHE } : 'race-network-and-fetch-handler' }]);
   } catch {}
 };
 self.addEventListener('install', e => e.waitUntil((async () => {
@@ -101,7 +104,12 @@ const letGo = t => { const k = kept.get(t); kept.delete(t); k?.done(); return k;
 self.addEventListener('message', e => {
   const m = e.data;
   if (m === 'update') self.skipWaiting();
-  else if (m === 'locked') [...kept.keys()].forEach(letGo);
+  else if (m?.page) {
+    // The page on screen is this version already, so nobody has to agree to it.
+    const same = FIRST.endsWith('/' + m.page);
+    if (same) self.skipWaiting();
+    e.ports[0].postMessage(same);
+  } else if (m === 'locked') [...kept.keys()].forEach(letGo);
   else if (m?.keep) e.waitUntil(new Promise(done => { kept.set(m.keep, { box: m.box, used: m.used, done }); setTimeout(() => letGo(m.keep), 10000); }));
   else if (m?.drop) letGo(m.drop);
   else if (m?.take) e.waitUntil((async () => {

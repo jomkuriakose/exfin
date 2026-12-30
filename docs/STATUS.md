@@ -11,7 +11,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | **Published at** | https://exfin.pages.dev, for phones and computers, also without internet |
 | **Features** | All 27 parts of the list of 22 December are built |
 | **Waiting for one step** | Receipts in file storage |
-| **Tests** | 411 unit tests and 713 browser tests, run on this computer and by GitHub after every push |
+| **Tests** | 413 unit tests and 721 browser tests, run on this computer and by GitHub after every push |
 | **Not tried yet** | Real phones, and a few things that need real accounts. See [Not tried for real](#not-tried-for-real) |
 | **Costs** | Nothing: Cloudflare's free plan, and Google sign-in |
 
@@ -126,7 +126,7 @@ How each feature works: [main README](../README.md). What changed and when: [cha
 | | Offline | Online |
 |---|---|---|
 | **Your data** | Complete on each device | Encrypted copy on the server if you sign in, and in your backups |
-| **The app** | Kept on the device after the first visit | Looks for a new version, and starts it when you press **Update** |
+| **The app** | Kept on the device after the first visit | Looks for a new version, and starts it when you press **Update**. Safari can also start it when ExFin opens |
 | **Needs internet** | Nothing for everyday use | Signing in, sync, friends' changes, Google Drive, notifications |
 
 Changes made offline wait on the device and are sent when it is online again.

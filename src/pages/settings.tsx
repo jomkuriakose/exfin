@@ -319,7 +319,10 @@ function VersionCard({ update }: { update: Update }) {
       <p>
         ExFin {VERSION.name}, from {fmtDate(VERSION.date, { day: 'numeric', month: 'long', year: 'numeric' })}
       </p>
-      <p>A new version starts only when you agree. An update doesn’t touch your data.</p>
+      <p>
+        A new version starts when you agree. On an iPhone and in Safari it can also start by itself when you open ExFin.
+        An update doesn’t touch your data.
+      </p>
       <div className="row wrap">
         {update.ready ? (
           <>

@@ -755,7 +755,11 @@ it('random work on the plans by two people ends the same for both', async () => 
   await settle(ann, bob);
   const plansOf = (d: Device) => {
     const j = d.data.groups[0].joint!;
-    return [j.categories?.map(c => [c.id, c.name]).sort(), j.budgets?.map(b => [b.id, b.amount, b.tagId]).sort()];
+    // After the last one is deleted, one device can have an empty list and the other none. That is the same.
+    return [
+      (j.categories ?? []).map(c => [c.id, c.name]).sort(),
+      (j.budgets ?? []).map(b => [b.id, b.amount, b.tagId]).sort(),
+    ];
   };
   expect(plansOf(ann)).toEqual(plansOf(bob));
   expect(stand(ann)).toEqual(stand(bob));

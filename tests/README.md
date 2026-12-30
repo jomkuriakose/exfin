@@ -6,8 +6,8 @@ There are two sets:
 
 | Set | Folder | Tests | Time | What it does |
 |---|---|---|---|---|
-| **Unit tests** | `tests/` | 411 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
-| **Browser tests** | `e2e/` | 713, plus 55 that don't apply | 20 minutes | Uses the whole app in real browsers, as a person would |
+| **Unit tests** | `tests/` | 413 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
+| **Browser tests** | `e2e/` | 721, plus 55 that don't apply | 20 minutes | Uses the whole app in real browsers, as a person would |
 
 ## Run them
 
@@ -91,7 +91,7 @@ npx playwright test account sharing --grep-invert @alone
 |---|---|---|
 | `core.test.ts` | 41 | Splits, balances, budgets, forecast, repeating entries, rules, statement formats, currencies |
 | `share.test.ts` | 30 | Bills shared with friends: who sees what, two people changing one bill, leaving, new keys, false data from a friend or the server |
-| `worker.test.ts` | 5 | The offline worker: what the browser may open without it, the way back from Google, and files that the browser has thrown away |
+| `worker.test.ts` | 7 | The offline worker: where Chrome and Safari get the page from, the way back from Google, files that the browser has thrown away, and when a version starts without being asked |
 | `sync.test.ts` | 31 | Login and sync: offline work, lost replies, a server that tampers or goes back in time, stolen sign-ins |
 | `crypto.test.ts` | 18 | Recovery words, app lock, staying open on a refresh, nothing readable on disk, moving data from version 1.0, several tabs. Also the [rules about folders](../README.md#folders) |
 | `backup.test.ts` | 18 | Backup files, restoring, undo, Google Drive, old formats |
@@ -137,14 +137,16 @@ Helpers: `helpers.ts` (common steps such as adding an account), `local.mjs` (the
 
 ## Latest results
 
-Last full run on the computer, the emulator and the simulator: 28 December 2026, on version 1.1.0 with everything in the [change log](../CHANGELOG.md), joint groups, joint accounts, joint budgets, repeating group payments, joint investments and families in an activity included.
+Last full run on the computer, the emulator and the simulator: 30 December 2026, on version 1.1.0 with everything in the [change log](../CHANGELOG.md), joint groups, joint accounts, joint budgets, repeating group payments, joint investments and families in an activity included.
 
 | Where | Passed | Skipped | Failed |
 |---|---|---|---|
-| Unit tests | 411 | 0 | 0 |
-| Chrome at desktop, Android and iPhone size, and Safari's engine | 713 | 55 | 0 |
-| Android 16 emulator, real Chrome | 165 | 21 | 0 |
-| iPhone 17 simulator (iOS 27.3), real Safari | 168 | 25 | 0 |
+| Unit tests | 413 | 0 | 0 |
+| Chrome at desktop, Android and iPhone size, and Safari's engine | 721 | 55 | 0 |
+| Android 16 emulator, real Chrome | 165 | 23 | 0 |
+| iPhone 17 simulator (iOS 27.3), real Safari | 168 | 27 | 0 |
+
+**What the check after publishing on 30 December found:** a fault that had been live since 28 December, and that no test had noticed. The protection against a blank page (see below) tells the browser where the page is kept, so that it needs no offline worker. Once Safari has been closed completely, it finds nothing there. So ExFin did not open without a connection, and Safari did not look for new versions any more. It showed when a device with the version of 28 December was updated on the published site, and then every time, in Safari's engine and in real Safari on the iPhone simulator. All tests until then had kept the browser open. Now Safari asks the server and the offline worker at the same time and takes the first answer, and the page itself looks for a new version. With Safari's own signal for low memory at the moment of opening, the page stayed blank 1 time out of 19 on the iPhone simulator, and 12 out of 27 without any protection. A first repair, which used the old way only while the worker runs, was given up after this trial: 5 out of 6. Devices with entries on each published version were then updated to this one, and all 14 kept their entries, showed the new version and opened without a connection. Two tests watch this: one closes the browser completely, opens ExFin without a connection and then finds a new version, and the other opens a page that is newer than the one kept for offline use. With the old code the first one fails in Safari's engine. Real Safari on the simulator, closed completely and opened without a connection, showed a white page with the published version, and ExFin with this one. The older tests of **Update** only changed `sw.js`, while the page stayed the same. For the new code that is the same version, so they now serve one with file names of its own, as every real version has.
 
 **What the check of 26 December found:** ten faults, all fixed. The first three were seen in daily use, on real devices.
 - In the design Skeuomorphic, the bar at the bottom of the installed app was see-through.
@@ -163,7 +165,7 @@ Last full run on the computer, the emulator and the simulator: 28 December 2026,
 **What the runs of 28 December found** before the last ones passed completely:
 - The test server took no more new accounts. All tests together now sign up more than 100 people, so it takes 1,000.
 - The test of quick presses looked for the new page after a twentieth of a second. That was too soon on a busy computer, though the press had counted. It now waits up to a second.
-- In Safari's engine, the page once did not come back from the stand-in for Google. This was **a real fault**, found by chance. When memory runs low, Safari stops the offline worker in the middle of its answer, and the page stays blank. Sending Safari its own signal for low memory at that moment shows it: 9 of 42 returns stayed blank on the computer, and 9 of 9 on the iPhone simulator. Opening ExFin from another website stayed blank 6 times out of 13. Now the browser opens the saved page without the worker, and the server answers after Google: 0 of 96, 0 of 27 and 0 of 13. The report of a failed test now also says what is left of the worker's files.
+- In Safari's engine, the page once did not come back from the stand-in for Google. This was **a real fault**, found by chance. When memory runs low, Safari stops the offline worker in the middle of its answer, and the page stays blank. Sending Safari its own signal for low memory at that moment shows it: 9 of 42 returns stayed blank on the computer, and 9 of 9 on the iPhone simulator. Opening ExFin from another website stayed blank 6 times out of 13. So the browser was told to open the saved page without the worker, and the server answers after Google: 0 of 96, 0 of 27 and 0 of 13. The first of the two had a side effect in Safari, see 30 December above. The report of a failed test now also says what is left of the worker's files.
 - On the Android emulator, a test went on to the next page while a form was still closing, and another deleted a folder while ExFin wrote into it. Both now wait.
 - The test of cropping a receipt measured the photo while its window was still sliding open. It now waits too.
 - The test of the server's limits failed once, because the server counts by the minute on the clock and the test ran over the end of one. It now waits for the next minute when that is near.

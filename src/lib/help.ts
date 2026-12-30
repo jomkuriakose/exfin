@@ -389,6 +389,7 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
         title: 'New versions',
         points: [
           'ExFin says when a new version is ready. **What’s new** lists what it brings. Press **Update now** when it suits you. Your data stays.',
+          'On an iPhone and in Safari, a new version can also start by itself when you open ExFin.',
           'This works without an account too. The device only has to be online for a moment while ExFin is open.',
           '**Look for a new version** is in Settings, under **Version**.',
         ],

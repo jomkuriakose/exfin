@@ -1474,11 +1474,44 @@ test('a crash offers a retry and a backup', async ({ page }) => {
   );
   await expect(page.locator('.words li')).toHaveCount(12);
 });
+/**
+ * Puts other versions in the place of the build that is served: the same program under other file names, which is what a
+ * version is to the browser. Tests that use it run apart from the rest (@alone, see package.json).
+ */
+async function serving() {
+  const { readdirSync, readFileSync, rmSync, writeFileSync } = await import('node:fs'),
+    [sw, html] = ['dist/sw.js', 'dist/index.html'].map(f => readFileSync(f, 'utf8')),
+    parts = readdirSync('dist/assets').filter(f => /^(index|screens)-[\w-]+\.js$/.test(f)),
+    made: string[] = [];
+  let n = 0;
+  return {
+    html,
+    /** Serves one more version, kept under this name. Returns its page, and the start of the name of its first file. */
+    next: (name: string, change = (s: string) => s) => {
+      const first = `index-v${++n}-`,
+        as = (s: string) => change(s.replace(/\b(index|screens)-(?=[\w-]+\.js)/g, `$1-v${n}-`));
+      for (const f of parts) {
+        made.push(`dist/assets/${as(f)}`);
+        writeFileSync(made.at(-1)!, as(readFileSync(`dist/assets/${f}`, 'utf8')));
+      }
+      writeFileSync('dist/index.html', as(html));
+      writeFileSync('dist/sw.js', as(sw).replace(/exfin-/, `exfin-${name}-`));
+      return { html: as(html), first };
+    },
+    /** Serves the real build again. The files of the others are gone. */
+    real: () => {
+      writeFileSync('dist/sw.js', sw);
+      writeFileSync('dist/index.html', html);
+      for (const f of made.splice(0)) rmSync(f, { force: true });
+    },
+  };
+}
+/** Whether the page has the file that starts with this. */
+const runs = (p: Page, first: string) =>
+  p.evaluate(first => [...document.scripts].some(s => s.src.includes(`/${first}`)), first);
 test('offers a new version and switches to it without losing data @alone', async ({ page }) => {
-  // Run apart from the rest (see package.json), because it edits the served build. A changed sw.js is what a new release looks like to the browser.
   const { readFileSync, writeFileSync } = await import('node:fs'),
-    file = 'dist/sw.js',
-    real = readFileSync(file, 'utf8'),
+    site = await serving(),
     notes = readFileSync('dist/notes.json', 'utf8');
   await start(page);
   await addAccount(page, 'Bank', '42');
@@ -1495,7 +1528,7 @@ test('offers a new version and switches to it without losing data @alone', async
   try {
     const news = { id: 'Tea is made', name: '1 January 2027: tea', points: ['Tea is made by itself.'] };
     writeFileSync('dist/notes.json', JSON.stringify([news, ...JSON.parse(notes)]));
-    writeFileSync(file, real.replace(/exfin-/, `exfin-${test.info().project.name}-${Date.now()}-`));
+    const { first } = site.next(`${test.info().project.name}-${Date.now()}`);
     await page.evaluate(async () => {
       await (await navigator.serviceWorker.getRegistration())!.update();
     });
@@ -1514,6 +1547,7 @@ test('offers a new version and switches to it without losing data @alone', async
     await read.click();
     await dlg(page).getByRole('button', { name: 'Update now' }).click();
     await expect(page.getByText('A new version of ExFin is ready.')).toHaveCount(0);
+    await expect.poll(() => runs(page, first).catch(() => false)).toBe(true);
     await open(page, 'accounts');
     await expect(page.locator('main')).toContainText('£42.00');
     // The window with the notes was open when the page was loaded again. Back needs no extra press for that.
@@ -1530,7 +1564,7 @@ test('offers a new version and switches to it without losing data @alone', async
     });
     expect(kept).toEqual(['yes', 2]); // this version and the one before
     // The next one takes the place of the oldest, so there are never more than two.
-    writeFileSync(file, real.replace(/exfin-/, `exfin-${test.info().project.name}-next-${Date.now()}-`));
+    site.next(`${test.info().project.name}-next-${Date.now()}`);
     await page.evaluate(async () => {
       await (await navigator.serviceWorker.getRegistration())!.update();
     });
@@ -1544,13 +1578,11 @@ test('offers a new version and switches to it without losing data @alone', async
       .toEqual([test.info().project.name.split('-').length + 3, test.info().project.name.split('-').length + 4]);
   } finally {
     writeFileSync('dist/notes.json', notes);
-    writeFileSync(file, real);
+    site.real();
   }
 });
 test('Update works in a second tab after the first one updated @alone', async ({ page, context }) => {
-  const { readFileSync, writeFileSync } = await import('node:fs'),
-    file = 'dist/sw.js',
-    real = readFileSync(file, 'utf8'),
+  const site = await serving(),
     offer = 'A new version of ExFin is ready.';
   await start(page);
   await page.evaluate(() => navigator.serviceWorker.ready);
@@ -1559,7 +1591,7 @@ test('Update works in a second tab after the first one updated @alone', async ({
   await expect(second.getByRole('heading', { name: 'Welcome to ExFin' })).toBeVisible();
   await second.waitForTimeout(500);
   try {
-    writeFileSync(file, real.replace(/exfin-/, `exfin-${test.info().project.name}-${Date.now()}-`));
+    const { first } = site.next(`${test.info().project.name}-${Date.now()}`);
     await page.evaluate(async () => {
       await (await navigator.serviceWorker.getRegistration())!.update();
     });
@@ -1573,52 +1605,45 @@ test('Update works in a second tab after the first one updated @alone', async ({
     await opened;
     await expect(second.getByRole('heading', { name: 'Welcome to ExFin' })).toBeVisible();
     await expect(second.getByText(offer)).toHaveCount(0);
+    expect(await runs(second, first)).toBe(true);
   } finally {
-    writeFileSync(file, real);
+    site.real();
   }
 });
 test('a page of the version before still starts when the new one has just taken over @alone', async ({ page }) => {
   // Seen in the app installed on an iPhone: it opened the old page, let the new version take over, and stayed bare.
-  const { readFileSync, writeFileSync, copyFileSync, rmSync } = await import('node:fs'),
-    files = ['dist/sw.js', 'dist/index.html'],
-    [sw, html] = files.map(f => readFileSync(f, 'utf8')),
-    styles = /assets\/index-[\w-]+\.css/.exec(html)![0],
+  const { copyFileSync, rmSync } = await import('node:fs'),
+    site = await serving(),
+    styles = /assets\/index-[\w-]+\.css/.exec(site.html)![0],
     before = 'assets/index-before.css';
   copyFileSync(`dist/${styles}`, `dist/${before}`);
   try {
-    writeFileSync(files[0], sw.replace(/exfin-/, 'exfin-before-').replace(styles, before));
-    writeFileSync(files[1], html.replace(styles, before));
+    const old = site.next('before', s => s.replace(styles, before));
     await start(page);
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.waitForTimeout(500);
     // The new version. The server has the files of the old one no more.
     rmSync(`dist/${before}`);
-    writeFileSync(files[0], sw);
-    writeFileSync(files[1], html);
-    await page.evaluate(
-      async old => {
-        const r = (await navigator.serviceWorker.getRegistration())!,
-          taken = new Promise(done =>
-            navigator.serviceWorker.addEventListener('controllerchange', done, { once: true }),
-          );
-        await r.update();
-        while (!r.waiting) await new Promise(done => setTimeout(done, 50));
-        r.waiting.postMessage('update');
-        await taken;
-        // The next opening gets the page of the version before, once more.
-        const now = (await caches.keys()).find(k => k.startsWith('exfin-') && !k.includes('before'))!;
-        await (await caches.open(now)).put('./', new Response(old, { headers: { 'Content-Type': 'text/html' } }));
-      },
-      html.replace(styles, before),
-    );
+    site.real();
+    await page.evaluate(async old => {
+      const r = (await navigator.serviceWorker.getRegistration())!,
+        taken = new Promise(done => navigator.serviceWorker.addEventListener('controllerchange', done, { once: true }));
+      await r.update();
+      while (!r.waiting) await new Promise(done => setTimeout(done, 50));
+      r.waiting.postMessage('update');
+      await taken;
+      // The next opening gets the page of the version before, once more.
+      const now = (await caches.keys()).find(k => k.startsWith('exfin-') && !k.includes('before'))!;
+      await (await caches.open(now)).put('./', new Response(old, { headers: { 'Content-Type': 'text/html' } }));
+    }, old.html);
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Welcome to ExFin' })).toBeVisible();
     expect(await page.locator('link[rel="stylesheet"]').first().getAttribute('href')).toContain('index-before.css');
     expect(await page.evaluate(() => getComputedStyle(document.body).margin)).toBe('0px');
+    expect(await runs(page, old.first)).toBe(true);
   } finally {
     rmSync(`dist/${before}`, { force: true });
-    writeFileSync(files[0], sw);
-    writeFileSync(files[1], html);
+    site.real();
   }
 });
 for (const late of [false, true])
@@ -1720,34 +1745,36 @@ test('ExFin says so when it can not load at all', async ({ page }) => {
   await expect(page.getByText('ExFin could not load. Check your connection')).toBeVisible({ timeout: 15_000 });
 });
 test('an update that arrives with the page of the version before waits for the right one @alone', async ({ page }) => {
-  const { readFileSync, writeFileSync } = await import('node:fs'),
-    files = ['dist/sw.js', 'dist/index.html'],
-    [sw, html] = files.map(f => readFileSync(f, 'utf8')),
+  const { writeFileSync } = await import('node:fs'),
+    site = await serving(),
+    name = `${test.info().project.name}-${Date.now()}`,
     offer = page.getByText('A new version of ExFin is ready.');
   await start(page);
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.waitForTimeout(500);
   try {
     // While a release spreads, one server can send the new sw.js and another still the old page.
-    writeFileSync(files[1], html.replace(/index-[\w-]+\.js/, 'index-before.js'));
-    writeFileSync(files[0], sw.replace(/exfin-/, `exfin-${test.info().project.name}-${Date.now()}-`));
+    const { html, first } = site.next(name);
+    writeFileSync('dist/index.html', site.html);
     await page.evaluate(async () => {
       void (await navigator.serviceWorker.getRegistration())!.update();
     });
     await page.waitForTimeout(3000);
     await expect(offer).toHaveCount(0);
-    writeFileSync(files[1], html);
+    writeFileSync('dist/index.html', html);
     await expect(offer).toBeVisible({ timeout: 10_000 });
     await page.getByRole('button', { name: 'Update' }).click();
     await expect(offer).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Welcome to ExFin' })).toBeVisible();
     // What is kept is the page that belongs to it.
-    const kept = () =>
-      page.evaluate(async () => (await (await caches.match('./'))!.text()).includes('index-before.js'));
-    expect(await kept()).toBe(false);
+    const kept = await page.evaluate(async name => {
+      const c = await caches.open((await caches.keys()).find(k => k.includes(name))!);
+      return (await c.match('./'))!.text();
+    }, name);
+    expect(kept).toContain(first);
+    expect(await runs(page, first)).toBe(true);
   } finally {
-    writeFileSync(files[0], sw);
-    writeFileSync(files[1], html);
+    site.real();
   }
 });
 test('About: the licence, the public page, the code, and a coffee link only where one is set', async ({ page }) => {
@@ -1983,6 +2010,156 @@ test('basic view: hides the advanced pages and brings them back, without losing 
   await expect(await menu()).toContainText('Investments');
   await open(page, 'accounts');
   await expect(page.locator('main')).toContainText('Bank');
+});
+/**
+ * A server of its own that can go away, and has two versions of ExFin: this one, and an older one. The older one is the
+ * same program under other file names, which is what a version is to the browser.
+ */
+async function releases() {
+  const { existsSync, readFileSync } = await import('node:fs'),
+    { createServer } = await import('node:http'),
+    types: Record<string, string> = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' },
+    now = { older: true, up: true },
+    server = createServer((q, r) => {
+      if (!now.up) return void q.socket.destroy();
+      const { pathname } = new URL(q.url!, 'http://x');
+      if (pathname === '/api/me') {
+        r.writeHead(200, { 'Content-Type': 'application/json' });
+        return void r.end('{"ready":false,"user":null}');
+      }
+      let name = pathname.slice(1) || 'index.html';
+      if (now.older) name = name.replace(/(index|screens)-0/, '$1-');
+      if (!existsSync(`dist/${name}`)) return void r.writeHead(404).end();
+      const body = readFileSync(`dist/${name}`),
+        kind = name.split('.').pop()!;
+      r.writeHead(200, { 'Content-Type': types[kind] ?? 'application/octet-stream', 'Cache-Control': 'no-cache' });
+      if (!now.older || !/^(html|js)$/.test(kind)) return void r.end(body);
+      r.end(
+        String(body)
+          .replace(/\b(index|screens)-(?=[\w-]+\.js)/g, '$1-0')
+          .replace("CACHE = 'exfin-", "CACHE = 'exfin-0"),
+      );
+    });
+  await new Promise<void>(done => server.listen(0, 'localhost', done));
+  return {
+    now,
+    at: `http://localhost:${(server.address() as { port: number }).port}/`,
+    stop: () => {
+      server.close();
+      server.closeAllConnections();
+    },
+  };
+}
+/** Which of the two versions of `releases` a page shows. */
+const shown = (p: Page) =>
+  p.evaluate(() => ([...document.scripts].some(s => s.src.includes('/index-0')) ? 'older' : 'newer'));
+test('closed completely: opens without a connection, and then finds a new version', async ({
+  playwright,
+  browserName,
+}) => {
+  test.skip(test.info().project.name === 'android-device', 'There is only one Chrome there, and it stays open.');
+  test.setTimeout(90_000);
+  // Safari's engine once opened ExFin only from the server after this, and did not look for new versions any more.
+  const { mkdtempSync, rmSync } = await import('node:fs'),
+    dir = mkdtempSync(`${(await import('node:os')).tmpdir()}/exfin-`),
+    { channel, viewport, userAgent, isMobile, hasTouch } = test.info().project.use,
+    site = await releases(),
+    opened = async (then: (p: Page) => Promise<unknown>) => {
+      const c = await playwright[browserName].launchPersistentContext(dir, {
+        ...{ channel, viewport, userAgent, isMobile, hasTouch },
+        locale: 'en-GB',
+      });
+      try {
+        const p = c.pages()[0] ?? (await c.newPage());
+        await p.goto(site.at);
+        await then(p);
+      } finally {
+        await c.close();
+      }
+    },
+    kept = (p: Page) => expect(p.getByText('£42.00').filter({ visible: true }).first()).toBeVisible();
+  try {
+    await opened(async p => {
+      await start(p, 'GBP', site.at);
+      await addAccount(p, 'Bank', '42');
+      await p.evaluate(() => navigator.serviceWorker.ready.then(() => 1));
+      await p.waitForTimeout(1000);
+      expect(await shown(p)).toBe('older');
+    });
+    site.now.up = false;
+    await opened(async p => {
+      await kept(p);
+      // And away and back, while the offline part still runs.
+      await p.goto('about:blank');
+      await p.goto(site.at);
+      await kept(p);
+    });
+    Object.assign(site.now, { up: true, older: false });
+    await opened(async p => {
+      await kept(p);
+      const offer = p.getByText('A new version of ExFin is ready.');
+      // Safari takes the page that comes first: the one that is kept, or the newer one from the server.
+      if ((await shown(p)) === 'older') {
+        await expect(offer).toBeVisible({ timeout: 20_000 });
+        await p.getByRole('button', { name: 'Update', exact: true }).click();
+      } else expect(/Chrom/.test(await p.evaluate(() => navigator.userAgent))).toBe(false);
+      await expect.poll(() => shown(p).catch(() => ''), { timeout: 15_000 }).toBe('newer');
+      // From now on, this one is kept.
+      await expect
+        .poll(() => p.evaluate(async () => (await (await fetch('./')).text()).includes('/index-0')).catch(() => true), {
+          timeout: 20_000,
+        })
+        .toBe(false);
+      await kept(p);
+      await expect(offer).toHaveCount(0);
+    });
+  } finally {
+    site.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+test('a page that is newer than the version kept for offline use takes that one’s place by itself', async ({
+  page,
+}) => {
+  test.skip(test.info().project.name === 'android-device', 'The phone does not reach this server.');
+  const site = await releases(),
+    offer = page.getByText('A new version of ExFin is ready.');
+  try {
+    await start(page, 'GBP', site.at);
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => 1));
+    await page.waitForTimeout(1000);
+    site.now.older = false;
+    // The offline part leaves an address with this mark to the server, as when someone returns from Google.
+    let offered = 0;
+    await page.exposeFunction('sawOffer', () => offered++);
+    await page.addInitScript(() => {
+      new MutationObserver(() => {
+        if (document.body?.innerText.includes('A new version of ExFin is ready.')) (window as any).sawOffer();
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await page.goto(`${site.at}?from=google`);
+    await expect(page.getByRole('heading', { name: 'Welcome to ExFin' })).toBeVisible();
+    expect(await shown(page)).toBe('newer');
+    // Not by asking for the page: that goes through the older worker, and with this tool attached Chrome can lose a change of
+    // workers when a question comes just while the older one stops. In plain Chrome that did not happen in 500 tries.
+    const waits = () =>
+      page.evaluate(async () => {
+        const r = (await navigator.serviceWorker.getRegistration())!;
+        return !!(r.installing || r.waiting) || r.active!.state !== 'activated' || (await caches.keys()).length < 2;
+      });
+    await expect.poll(waits, { timeout: 20_000 }).toBe(false);
+    expect(await page.evaluate(async () => (await (await fetch('./')).text()).includes('/index-0'))).toBe(false);
+    await page.waitForTimeout(1000);
+    await expect(offer).toHaveCount(0);
+    expect(offered).toBe(0);
+    await page.goto('about:blank');
+    await page.goto(site.at);
+    await expect(page.getByRole('heading', { name: 'Welcome to ExFin' })).toBeVisible();
+    expect(await shown(page)).toBe('newer');
+    await expect(offer).toHaveCount(0);
+  } finally {
+    site.stop();
+  }
 });
 test('says so when a new version took over before the page noticed', async ({ page }) => {
   await start(page);

@@ -9,6 +9,12 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 **Changed** (built, but switched off on the published site until R2 file storage is turned on; receipts stay encrypted in the database until then)
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
+## 30 December 2026: ExFin opens in Safari without a connection again
+
+**Fixed**
+- On an iPhone and in Safari, ExFin did not open without a connection after Safari had been closed completely, and it did not notice new versions any more. Pressing **Update** could even bring back the older one. This came with the version of 28 December. Now both work again. A device with that version repairs itself the next time you open ExFin with a connection. Your entries were never affected.
+- ExFin now looks for a new version each time it opens, in every browser. On an iPhone and in Safari, a new version can also start by itself when you open ExFin.
+
 ## 30 December 2026: a family in an activity, as one
 
 **Added**
