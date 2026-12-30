@@ -26,6 +26,7 @@ import {
   type Joint,
   type JointBudget,
   type Shared,
+  type Sides,
   type Tx,
 } from './types';
 
@@ -223,6 +224,25 @@ export interface Shown {
   gone?: boolean;
   c: Content;
 }
+/** The words for a change to who takes part in an activity as one. */
+function sidesChange(was: Sides | undefined, now: Sides | undefined): string[] {
+  if (!now) return []; // an older version of ExFin leaves it out, which is no change
+  const list = (s?: Sides) =>
+    Object.entries(s?.of ?? {})
+      .map(String)
+      .sort()
+      .join();
+  return [
+    ...(list(was) !== list(now) ? ['Who takes part as one was changed.'] : []),
+    ...(!!was?.heads !== !!now.heads
+      ? [
+          now.heads
+            ? 'New bills are split by the number of people now.'
+            : 'New bills are split equally between the names now, and a group counts as one.',
+        ]
+      : []),
+  ];
+}
 /**
  * The words for what a friend did to a bill or a group.
  * @param who the friend's name
@@ -251,6 +271,7 @@ export function friendNotice(
       ...change('Name', was.name, c.name),
       ...([...was.members].sort().join() !== [...c.members].sort().join() ? ['Who is in it was changed.'] : []),
       ...(JSON.stringify(was.trip) !== JSON.stringify(c.trip) ? ['Its dates or budget were changed.'] : []),
+      ...sidesChange(was.sides, c.sides),
       ...(c.joint && !was.joint
         ? ['It is a joint group now, and can pay and share like a person.']
         : c.joint && JSON.stringify(rules(was.joint!)) !== JSON.stringify(rules(c.joint))

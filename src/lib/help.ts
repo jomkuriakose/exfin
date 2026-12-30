@@ -227,6 +227,20 @@ export const HELP: { heading: string; topics: Topic[] }[] = [
         to: ['investments', 'Investments'],
       },
       {
+        id: 'jointactivities',
+        title: 'A family in an activity, as one',
+        points: [
+          'On a trip with another family, each family can take part as one. In the form of the activity, press the name of your joint group. Is the activity there already? Press **Edit** on its page.',
+          'A new bill is then split between the families, and anyone who is there alone. Each family counts as one. Tick **Split by the number of people** in the activity if larger families should have a larger share.',
+          'Whoever of you pays, for the others your family has paid. The page of the activity shows what one family owes the other.',
+          'What your family owes you for it is on the page of your group, with all else that is open between you. The other family doesn’t see it.',
+          'The other family joins from its own ExFin, in the same way. A friend without ExFin can stand for a whole family by name.',
+          'Everyone in the activity sees the name of your group and who is in it. Its accounts, budgets and other bills stay with the group.',
+          'Whoever comes into your group later is in its activities too. Whoever leaves it stays only in those they have bills in.',
+        ],
+        to: ['shared', 'Shared'],
+      },
+      {
         id: 'friends',
         title: 'Friends who use ExFin too',
         points: [

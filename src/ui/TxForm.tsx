@@ -14,7 +14,7 @@ import { HowOften } from './HowOften';
 import { applyRules } from '../lib/rules';
 import { receipt } from '../data/actions';
 import { categoryLike } from '../lib/categories';
-import { groupFor, groupOf, isBill, jointOf, membersOf, unsaid, withCategory } from '../lib/joint';
+import { activitiesOf, groupFor, groupOf, isBill, jointOf, membersOf, unsaid, withCategory } from '../lib/joint';
 import { isLiquid } from '../lib/ledger';
 import { billOut, idOut, repeatOut } from '../lib/sharing';
 import { SharedNote } from './Friends';
@@ -46,6 +46,7 @@ import {
   splitInputs,
   SplitEditor,
   splitGroup,
+  splitIn,
   type SplitState,
 } from './SplitEditor';
 
@@ -177,11 +178,10 @@ export function TxForm({
     }
     if (starts) return { ...forGroup(starts.id), payers: [starts.id] };
     const g = d.groups.find(x => x.id === preset.groupId);
-    if (g?.joint) return { ...forGroup(g.id), groupId: g.id };
     return {
       ...newSplit(),
-      groupId: g?.id,
-      people: g ? [ME, ...g.memberIds] : preset.type === 'shared' && preset.to ? [ME, preset.to] : [ME],
+      people: preset.type === 'shared' && preset.to ? [ME, preset.to] : [ME],
+      ...(g && splitIn(g)),
     };
   });
   const joint = jointOf(d.groups),
@@ -237,7 +237,9 @@ export function TxForm({
     /** One payer with accounts I can see: one field is enough, and choosing in it also says who paid. */
     hasAccounts = (g: ID) => !!jointId(g) || live.some(a => a.groupId === g),
     onePayer = type === 'shared' && split.payers.length === 1 && (usesAccount || paying.some(hasAccounts)),
-    billGroup = splitGroup(split, d.groups);
+    billGroup = splitGroup(split, d.groups),
+    /** Whether a joint group can be in a bill of this group: in its own, and in an activity that it takes part in. */
+    fits = (g: ID, group: ID) => joint.has(group) || activitiesOf(d.groups, g).some(a => a.id === group);
   const source = type === 'transfer' && !account ? toAccount : (account ?? jointAccount);
   const cur = source?.currency ?? looseCur,
     total = amount ?? 0;
@@ -537,7 +539,12 @@ export function TxForm({
   /** An expense for a joint group is a shared bill, which everyone in the group sees. */
   const payFor = (id: ID) => {
     if (id === ME && (type === 'expense' || split.payers.every(p => p === ME))) return pickType('expense');
-    setSplit(s => (type === 'expense' ? forGroup(id) : { ...s, ...ALONE, people: [id], groupId: undefined }));
+    setSplit(s =>
+      type === 'expense'
+        ? forGroup(id)
+        : // A bill of an activity stays in it.
+          { ...s, ...ALONE, people: [id], groupId: d.groups.find(g => g.id === s.groupId && g.sides)?.id },
+    );
     pickType('shared');
   };
   /** Choosing an account also says who paid: I did, or the joint group it belongs to. */
@@ -569,6 +576,12 @@ export function TxForm({
       : through && type !== 'transfer' && (type !== 'investment' || action === 'dividend')
         ? [through.id]
         : [];
+  /** The joint group that a loan or a payment stays in, whatever else is chosen. */
+  const billOfJoint = groupFor(
+    [from, to].filter((p): p is ID => !!p),
+    undefined,
+    d.groups,
+  );
   /** The joint group that a repeating payment belongs to, as far as it is entered. */
   const repeats = joint.get(
       (type === 'shared'
@@ -583,6 +596,17 @@ export function TxForm({
     ),
     // With someone from outside in it, it stays mine.
     mixed = type === 'shared' && !repeats ? [...split.people, ...split.payers].find(p => joint.has(p)) : undefined;
+  /**
+   * Where a loan or a payment can belong. With a joint group and someone from outside it, that is an activity the group
+   * takes part in. Between the group and its people, it is the group's.
+   */
+  const places = !iou
+    ? []
+    : [from, to].some(p => joint.has(p ?? ''))
+      ? billOfJoint
+        ? []
+        : d.groups.filter(g => [from, to].every(p => !joint.has(p ?? '') || (!g.joint && fits(p!, g.id))))
+      : d.groups;
   const e = (k: keyof typeof errors) => (tried ? errors[k] || undefined : undefined);
 
   return (
@@ -699,7 +723,7 @@ export function TxForm({
                     (own(id) ||
                       (!iou &&
                         // In a bill of a simple group, or one that several paid, a joint group is chosen by name.
-                        (type !== 'shared' || (onePayer && (!billGroup || joint.has(billGroup))))))
+                        (type !== 'shared' || (onePayer && (!billGroup || fits(groupAt(id)!.id, billGroup))))))
                   }
                 />
               </Field>
@@ -813,14 +837,14 @@ export function TxForm({
                 {errors.iou}
               </small>
             )}
-            {d.groups.length > 0 && !joint.has(from ?? '') && !joint.has(to ?? '') && (
+            {places.length > 0 && (
               <Field label="Group">
                 <select
                   value={split.groupId ?? ''}
                   onChange={x => setSplit({ ...split, groupId: x.target.value || undefined })}
                 >
                   <option value="">No group</option>
-                  {d.groups.map(g => (
+                  {places.map(g => (
                     <option key={g.id} value={g.id}>
                       {g.name}
                     </option>

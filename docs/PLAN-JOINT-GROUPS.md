@@ -9,7 +9,7 @@ A joint group is a group with money of its own, such as a family. It takes part 
 | 3 | **Joint budgets.** Categories that are the same for everyone, with limits and saving targets for the whole group | Live since 28 December 2026 |
 | 4 | **Repeating group payments.** Shared by all, added once whichever phone opens first, with reminders, and part of the forecast | Live since 28 December 2026 |
 | 5 | **Joint investments.** What the group holds, its gain, and all that the group owns | Live since 28 December 2026 |
-| 6 | **A group inside an activity.** On a trip with another family, each family takes part as one | Planned |
+| 6 | **A group inside an activity.** On a trip with another family, each family takes part as one | Live since 30 December 2026 |
 
 ## How each payment counts
 
@@ -44,6 +44,16 @@ With an investment account of the family. `tests/jointinvestments.test.ts` check
 | You move ₹4,000 from your bank to it | +₹4,000 with the holding | −₹4,000, and +₹2,000 with the holding | None | ₹4,000 for the group, ₹2,000 for you |
 | Someone enters a price that makes it worth ₹1,000 more | +₹1,000 | +₹500 | None | Nothing |
 
+In an activity where your family and Bob's take part as one, with Meera there by herself. `tests/jointactivities.test.ts` checks these:
+
+| What happens | Between the families | Inside your family | Your spending |
+|---|---|---|---|
+| You pay a dinner of ₹6,000 for all | Your family gets ₹2,000 from Bob's and ₹2,000 from Meera | It owes you ₹6,000 | ₹1,000 |
+| Bob pays a taxi of ₹900 for the two families, ₹300 of it for yours | Your family owes Bob's ₹300 | Nothing | ₹150 |
+| Bob's family pays yours ₹1,700, into the joint account | Bob's family is even with yours | Nothing | None |
+| Your family pays you ₹6,000 | Nothing | You are even | None |
+| Meera pays ₹700 for a kite for you alone | Your family owes her ₹700 | You owe it ₹700 | ₹700 |
+
 ## Decisions
 
 - **Simple is the default.** Groups from before stay simple and can become joint. A joint group cannot become simple again: its bills would name a person who does not exist.
@@ -73,6 +83,16 @@ With an investment account of the family. `tests/jointinvestments.test.ts` check
 - **What the group buys, it still has.** So buying is no spending of the group, needs no category, and lowers nothing that it saved.
 - **An investment account of yours is made joint with what it holds.** What it is worth moves in one transfer. The starting balances of both accounts take up the difference between that and what you once paid in, so that your net worth of earlier months stays as it was.
 - **The mix you aim for is yours,** and compares with your part. With **Whole group**, Investments leaves it out.
+- **In an activity, people stay members, and count through their group.** `Group.sides` says who is there with which joint group. So everyone sees the bills as before, and the server needed no change.
+- **Two sums that never mix.** The families are even or not among themselves, whoever of them paid. What a family owes its own people for it is settled on its own page, and no other family sees it.
+- **Each family adds itself.** Only its own ExFin knows who is in it. Another family that is there without ExFin can be a person with that name.
+- **One family counts as one share,** as in any bill. The activity can say that its bills are split by the number of people instead. It fills in the form, and can be changed in each bill.
+- **You take part with one joint group.** With two, your part would count twice.
+- **Earlier bills stay divided as they were** when a family joins later. The debts follow from who is in the family, so they are right at once.
+- **A family that is in bills of the activity can't be taken out of it.** The bills would name a group that the others don't know.
+- **Nobody drops out of an activity unnoticed.** If a family no longer takes part as one, its people stay by themselves. If someone leaves the family, they stay in the activities that have bills with them, and still count for the family there. Otherwise a trip that was settled long ago would show new debts.
+- **A bill for the family alone can be in the activity** if you choose so there. Otherwise it belongs to the family.
+- **Two families with the same name** are told apart by whose they are, such as "Our family (Bob's)".
 - **Whoever leaves the group** gets no more of these payments. Someone who was taken out keeps a copy, but nothing is added from it without asking.
 - **Nobody's phone rings for a payment that ExFin adds by itself.** Everyone has reminders of their own for it. The list under **Notifications** still has it.
 - **Older versions of ExFin** know nothing of joint groups. They show the group as a person, and leave its settings out when they change its name. A newer version puts them back. After an update, everything shared is read once more (`READS` in `sync/share.ts`).

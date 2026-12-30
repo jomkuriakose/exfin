@@ -9,15 +9,25 @@ import { fmtDate, periodLabel, periodRange, today } from '../lib/dates';
 import { showsPage } from '../lib/features';
 import { gainOf, holdingsIn } from '../lib/invest';
 import {
+  activitiesOf,
   divide,
   equalParts,
+  everyoneIn,
+  followed,
   groupCost,
+  headsOf,
   isIn,
+  joinAs,
   jointOf,
+  leaveAs,
+  namedIn,
   membersOf,
   paidFor,
   partsOf,
+  peopleWith,
   repeatsIn,
+  sideOf,
+  sidesOf,
   type JointGroup,
 } from '../lib/joint';
 import { breakdown, jointBudgets, monthlyTrend, nextDate } from '../lib/planning';
@@ -53,6 +63,7 @@ import {
   Icon,
   Money,
   Moved,
+  namesOf,
   Page,
   personName,
   Seg,
@@ -65,7 +76,7 @@ import {
   Wait,
 } from '../ui/common';
 import { Num, PersonPicker } from '../ui/SplitEditor';
-import { put, update, remove, uid } from '../data/store';
+import { change, update, remove, uid } from '../data/store';
 import { dropRepeats } from '../data/actions';
 import { useAct } from '../ui/act';
 import { Gain, HoldingForm, HoldingRows, investsIn, PricesForm } from '../ui/Holdings';
@@ -144,10 +155,21 @@ export function SharedPage() {
     </Page>
   );
 }
-/** Who is ahead and who is behind in a group. A joint group is one of them, also in bills with others in them. */
-const netsOf = (g: Group, txs: Tx[]) => groupNets(txs, g.id, g.joint && g.memberIds);
-/** A group's bills and payments. For a joint group, also those with people from outside it. */
-const billsOf = (g: Group, txs: Tx[]) => txs.filter(t => (g.joint ? isIn(t, g.id) : t.shared?.groupId === g.id));
+/**
+ * A group's bills and payments. For a joint group, also those with people from outside it, and those of an activity that
+ * one of its people paid for others.
+ */
+function billsOf(g: Group, d: Data): Tx[] {
+  if (!g.joint) return d.transactions.filter(t => t.shared?.groupId === g.id);
+  const activities = new Map(activitiesOf(d.groups, g.id).map(a => [a.id, a]));
+  return d.transactions.filter(t => {
+    const a = activities.get(t.shared?.groupId ?? '');
+    return (
+      isIn(t, g.id) ||
+      (!!a && [...Object.keys({ ...t.shared!.payers, ...t.shared!.shares })].some(p => sideOf(a, p) === g.id))
+    );
+  });
+}
 function GroupList({ title, groups }: { title: string; groups: Group[] }) {
   const d = useData();
   if (!groups.length) return null;
@@ -155,19 +177,25 @@ function GroupList({ title, groups }: { title: string; groups: Group[] }) {
     <Card title={title}>
       <ul className="rows">
         {groups.map(x => {
-          const nets = x.joint?.noDebts ? undefined : netsOf(x, d.transactions);
+          const nets = x.joint?.noDebts ? undefined : groupNets(d.transactions, x.id, d.groups),
+            mine = sideOf(x, ME);
           return (
             <li key={x.id}>
               <button onClick={() => go(`shared/${x.id}`)}>
                 <span>
                   {x.name}
                   <small>
-                    {[x.trip && tripDates(x.trip), x.joint && 'Joint group', `${x.memberIds.length + 1} people`]
+                    {[x.trip && tripDates(x.trip), x.joint && 'Joint group', `${everyoneIn(x).length} people`]
                       .filter(Boolean)
                       .join(', ')}
                   </small>
                 </span>
-                {nets && <Net by={Object.fromEntries(Object.entries(nets).map(([c, n]) => [c, n[ME] ?? 0]))} />}
+                {nets && (
+                  <Net
+                    by={Object.fromEntries(Object.entries(nets).map(([c, n]) => [c, n[mine] ?? 0]))}
+                    who={mine === ME ? undefined : personName(d, mine)}
+                  />
+                )}
               </button>
             </li>
           );
@@ -176,13 +204,14 @@ function GroupList({ title, groups }: { title: string; groups: Group[] }) {
     </Card>
   );
 }
-const Net = ({ by }: { by: Record<string, number> }) => {
+/** @param who the joint group it is about, instead of you */
+const Net = ({ by, who }: { by: Record<string, number>; who?: string }) => {
   const e = Object.entries(by).filter(([, v]) => v);
   return e.length ? (
     <span className="bal">
       {e.map(([c, v]) => (
         <span key={c}>
-          <small>{v > 0 ? 'you are owed' : 'you owe'}</small>{' '}
+          <small>{who ? `${who} ${v > 0 ? 'is owed' : 'owes'}` : v > 0 ? 'you are owed' : 'you owe'}</small>{' '}
           <b className={`num ${v > 0 ? 'pos' : 'neg'}`}>{fmt(Math.abs(v), c)}</b>
         </span>
       ))}
@@ -191,26 +220,27 @@ const Net = ({ by }: { by: Record<string, number> }) => {
     <small>settled up</small>
   );
 };
-/** A payment that settles what is open. `out`: someone from outside a joint group is in it. */
+/** A payment that settles what is open. */
 interface Pay {
   from: ID;
   to: ID;
   amount: number;
   c: string;
-  out?: true;
+  /** Of a joint group's page: it is with someone from outside, and belongs to this activity, or to no group. */
+  out?: { activity?: Group };
 }
 function GroupDetail({ g }: { g: Group }) {
   const d = useData(),
     act = useAct(),
-    [edit, setEdit] = useState(false),
+    [edit, setEdit] = useState<{ join?: JointGroup } | null>(null),
     [del, setDel] = useState(false),
     [leave, setLeave] = useState(false),
     open = !!g.share?.s,
     seen = d.people.filter(p => p.link && g.memberIds.includes(p.id)),
     joint = jointOf(d.groups).get(g.id),
     debts = !g.joint?.noDebts,
-    txs = useMemo(() => billsOf(g, d.transactions), [d, g]),
-    nets = netsOf(g, txs),
+    txs = useMemo(() => billsOf(g, d), [d, g]),
+    nets = groupNets(txs, g.id, d.groups),
     // All that the group spends, whoever paid it.
     whole = useMemo<Data>(() => ({ ...d, scope: { who: 'group', groups: [g.id] } }), [d, g.id]);
   const between = (n: Record<string, Record<ID, number>>) =>
@@ -220,11 +250,20 @@ function GroupDetail({ g }: { g: Group }) {
       : Object.entries(outsideDebts(txs, joint)).flatMap(([c, all]) =>
           Object.entries(all)
             .filter(([, v]) => v)
-            .map(([p, v]) => ({ from: v > 0 ? p : g.id, to: v > 0 ? g.id : p, amount: Math.abs(v), c, out: true })),
+            .map(([p, v]) => ({ from: v > 0 ? p : g.id, to: v > 0 ? g.id : p, amount: Math.abs(v), c, out: {} })),
         ),
-    plans: Pay[] = debts ? [...between(nets), ...outside] : [];
+    activities = joint ? activitiesOf(d.groups, g.id) : [],
+    away = activities.flatMap(activity =>
+      between(groupNets(txs, activity.id, d.groups))
+        .filter(p => p.from === g.id || p.to === g.id)
+        .map(p => ({ ...p, out: { activity } })),
+    ),
+    plans: Pay[] = debts ? [...between(nets), ...outside, ...away] : [];
   const used =
-    txs.length > 0 || d.accounts.some(a => a.groupId === g.id) || d.recurring.some(r => isIn(r.template, g.id));
+    txs.length > 0 ||
+    activities.length > 0 ||
+    d.accounts.some(a => a.groupId === g.id) ||
+    d.recurring.some(r => isIn(r.template, g.id));
   const curs = [...new Set(txs.filter(t => t.type === 'shared').map(t => t.currency))],
     total = (c: string) =>
       txs
@@ -255,7 +294,7 @@ function GroupDetail({ g }: { g: Group }) {
           <button onClick={() => void shareText(g.name, summary())}>
             <Icon n="share" size={16} /> Share summary
           </button>
-          <button onClick={() => setEdit(true)}>Edit</button>
+          <button onClick={() => setEdit({})}>Edit</button>
           {open && <button onClick={() => setLeave(true)}>Leave</button>}
           {used || open ? (
             <button onClick={() => update('groups', g.id, { archived: !g.archived }).catch(fail)}>
@@ -279,11 +318,39 @@ function GroupDetail({ g }: { g: Group }) {
         </p>
       )}
       {g.trip && <TripCard g={g} />}
+      {g.trip && <SidesCard g={g} onJoin={join => setEdit({ join })} />}
       {joint && <JointAccounts g={joint} />}
       {joint && <JointHoldings g={joint} d={whole} />}
       {joint && <JointPlans g={joint} />}
       {joint && <JointRepeats g={joint} d={whole} />}
       {joint && <JointCard g={joint} d={whole} txs={txs} />}
+      {activities.length > 0 && (
+        <Card title="Activities">
+          <ul className="rows">
+            {activities.map(a => (
+              <li key={a.id}>
+                <button onClick={() => go(`shared/${a.id}`)}>
+                  <span>
+                    {a.name}
+                    {tripDates(a.trip ?? {}) && <small>{tripDates(a.trip ?? {})}</small>}
+                  </span>
+                  <span>
+                    <small>share of {g.name}</small>{' '}
+                    <Money
+                      v={sumLines(
+                        txs.filter(t => t.shared?.groupId === a.id),
+                        'expense',
+                        whole,
+                      )}
+                      cur={d.settings.baseCurrency}
+                    />
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
       {debts && (
         <Card
           title="Who pays whom"
@@ -303,6 +370,7 @@ function GroupDetail({ g }: { g: Group }) {
                     <span>
                       {personName(d, p.from)} {p.from === ME ? 'pay' : 'pays'}{' '}
                       {p.to === ME ? 'you' : personName(d, p.to)}
+                      {p.out?.activity && <small>{p.out.activity.name}</small>}
                     </span>
                     <span className="row">
                       <b className="num">{fmt(p.amount, p.c)}</b>
@@ -314,8 +382,9 @@ function GroupDetail({ g }: { g: Group }) {
                             to: p.to,
                             amount: p.amount,
                             currency: p.c,
-                            // Someone from outside is not in the group, and the payment is between the two of them.
-                            groupId: p.out ? undefined : g.id,
+                            // Someone from outside is not in the group. The payment is between the two of them, or
+                            // belongs to the activity that they are in together.
+                            groupId: p.out ? p.out.activity?.id : g.id,
                           })
                         }
                       >
@@ -343,7 +412,10 @@ function GroupDetail({ g }: { g: Group }) {
               {Object.entries(n).map(([p, v]) => (
                 <li key={p}>
                   <div>
-                    <span>{personName(d, p)}</span>
+                    <span>
+                      {personName(d, p)}
+                      {g.sides && peopleWith(g, p).length > 0 && <small>{namesOf(d, peopleWith(g, p))}</small>}
+                    </span>
                     <span>
                       <small>{v > 0 ? 'gets back' : v < 0 ? 'owes' : 'settled'}</small>{' '}
                       {v ? <b className={`num ${v > 0 ? 'pos' : 'neg'}`}>{fmt(Math.abs(v), c)}</b> : null}
@@ -375,7 +447,7 @@ function GroupDetail({ g }: { g: Group }) {
           }}
         />
       )}
-      {edit && <GroupForm g={g} onClose={() => setEdit(false)} />}
+      {edit && <GroupForm g={g} join={edit.join} onClose={() => setEdit(null)} />}
       {del && (
         <Confirm
           title={`Delete ${g.name}?`}
@@ -389,6 +461,45 @@ function GroupDetail({ g }: { g: Group }) {
         />
       )}
     </Page>
+  );
+}
+/** Who shares an activity: people, and joint groups that take part as one. Offers it to a joint group of mine. */
+function SidesCard({ g, onJoin }: { g: Group; onJoin: (joint: JointGroup) => void }) {
+  const d = useData(),
+    offer = sideOf(g, ME) === ME ? [...jointOf(d.groups).values()].filter(j => !j.archived) : [],
+    sides = sidesOf(g);
+  // Without any joint group there is nothing to say here that the balances don't.
+  if (!offer.length && !sides.some(s => peopleWith(g, s).length)) return null;
+  return (
+    <Card title="Who takes part">
+      <ul className="rows">
+        {sides.map(s => (
+          <li key={s}>
+            <div>
+              <span>
+                {personName(d, s)}
+                {peopleWith(g, s).length > 0 && <small>{namesOf(d, peopleWith(g, s))}</small>}
+              </span>
+              {peopleWith(g, s).length > 0 && <small>counts as one</small>}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {offer.length > 0 && !g.archived && (
+        <>
+          <p className="muted">
+            Is a joint group of yours in it? Then it can take part as one: it pays, shares and settles like one person.
+          </p>
+          <div className="row wrap">
+            {offer.map(j => (
+              <button key={j.id} onClick={() => onJoin(j)}>
+                Take part as {j.name}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </Card>
   );
 }
 /** Kinds of account that hold something other than money. */
@@ -823,19 +934,33 @@ function Outside({ g }: { g: Group }) {
     </Card>
   );
 }
-function GroupForm({ g, trip, onClose }: { g?: Group; trip?: boolean; onClose: () => void }) {
+/** @param join a joint group of mine that is about to take part in the activity as one */
+function GroupForm({ g, trip, join, onClose }: { g?: Group; trip?: boolean; join?: JointGroup; onClose: () => void }) {
   const d = useData(),
     [t, setT] = useState<Trip | undefined>(g?.trip ?? (trip ? { currency: d.settings.baseCurrency } : undefined)),
     word = t ? 'activity' : 'group',
     wrong = !!t?.from && !!t.to && t.to < t.from,
     [name, setName] = useState(g?.name ?? ''),
-    [ids, setIds] = useState<ID[]>(g?.memberIds ?? []),
+    [who, setWho] = useState<Pick<Group, 'memberIds' | 'sides'>>(() => {
+      const now = { memberIds: g?.memberIds ?? [], sides: g?.sides };
+      return join ? joinAs(now, join) : now;
+    }),
+    ids = who.memberIds,
     [joint, setJoint] = useState(!!g?.joint),
     [debts, setDebts] = useState(!g?.joint?.noDebts),
     // Everyone's part, as weights: 60 and 40 are the same as 3 and 2.
     [same, setSame] = useState(!g?.joint || equalParts(g)),
     [parts, setParts] = useState<Record<ID, number>>(() => (g?.joint ? Object.fromEntries(partsOf(g)) : {})),
     [newId] = useState(uid);
+  const mine = jointOf(d.groups),
+    sides = sidesOf(who),
+    together = sides.filter(s => peopleWith(who, s).length > 0),
+    // Of several joint groups of mine, one can take part: I would be in it twice.
+    offer = t && sideOf(who, ME) === ME ? [...mine.values()].filter(j => !j.archived) : [],
+    // One that is in bills of the activity can't go: they would name a group that the others don't know.
+    stays = (s: ID) =>
+      together.includes(s) &&
+      d.transactions.some(b => g && b.shared?.groupId === g.id && (s in b.shared.payers || s in b.shared.shares));
   const members = membersOf({ memberIds: ids }),
     sum = members.reduce((a, p) => a + (parts[p] || 0), 0),
     nobody = joint && !same && !(sum > 0);
@@ -856,15 +981,24 @@ function GroupForm({ g, trip, onClose }: { g?: Group; trip?: boolean; onClose: (
         onSubmit={async e => {
           e.preventDefault();
           if (!name.trim() || !ids.length || wrong || nobody) return;
-          const id = g?.id ?? newId;
-          try {
-            await put('groups', {
+          const id = g?.id ?? newId,
+            // With whoever has come into my joint group since, or left it.
+            named = namedIn(d.transactions, id),
+            now = together.reduce((x, s) => (mine.has(s) ? joinAs(x, mine.get(s)!, named) : x), who),
+            next: Group = {
               ...g,
               id,
               name: name.trim(),
-              memberIds: ids,
+              memberIds: now.memberIds,
               trip: t,
+              ...((together.length || g?.sides) && { sides: now.sides }),
               ...(joint && { joint: jointNow() }),
+            };
+          try {
+            await change(w => {
+              w.put('groups', next);
+              // Who comes into a joint group is in what it takes part in, too.
+              if (joint) w.put('groups', ...followed(w.all('groups'), next, w.all('transactions')));
             });
             onClose();
             go(`shared/${id}`);
@@ -924,27 +1058,80 @@ function GroupForm({ g, trip, onClose }: { g?: Group; trip?: boolean; onClose: (
         <div className="field">
           <span>Members</span>
           <div className="row wrap">
-            <span className="chip on">You</span>
-            {ids.map(i => (
-              <button
-                type="button"
-                className="chip on"
-                key={i}
-                onClick={() => setIds(ids.filter(x => x !== i))}
-                aria-label={`Remove ${personName(d, i)}`}
-              >
-                {personName(d, i)} <Icon n="x" size={12} />
-              </button>
-            ))}
+            {sides.map(i =>
+              i === ME || stays(i) ? (
+                <span className="chip on" key={i}>
+                  {personName(d, i)}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className="chip on"
+                  key={i}
+                  // Whoever was in it before stays, by themselves: only their own name takes someone out of an activity.
+                  onClick={() => setWho(leaveAs(who, i, g?.memberIds))}
+                  aria-label={`Remove ${personName(d, i)}`}
+                >
+                  {personName(d, i)} <Icon n="x" size={12} />
+                </button>
+              ),
+            )}
           </div>
+          {together.map(s => (
+            <small key={s}>
+              {personName(d, s)} counts as one: {namesOf(d, peopleWith(who, s))}.
+              {stays(s) && ' It is in bills of this activity, so it stays.'}
+            </small>
+          ))}
+          {offer.length > 0 && (
+            <>
+              <div className="row wrap">
+                {offer.map(j => (
+                  <button type="button" className="chip" key={j.id} onClick={() => setWho(joinAs(who, j))}>
+                    <Icon n="plus" size={14} /> {j.name}
+                  </button>
+                ))}
+              </div>
+              <small>A joint group takes part as one: it pays, shares and settles like one person.</small>
+            </>
+          )}
           <PersonPicker
             exclude={[ME, ...ids, ...d.people.filter(p => p.joint).map(p => p.id)]}
             label={d.groups.some(x => !x.archived && x.id !== g?.id) ? 'Add a person or a whole group' : 'Add a person'}
-            onPick={i => setIds([...ids, i])}
+            onPick={i => setWho({ ...who, memberIds: [...ids, i] })}
             groups={d.groups.filter(x => !x.archived && x.id !== g?.id)}
-            onGroup={x => setIds([...new Set([...ids, ...x.memberIds])])}
+            onGroup={x =>
+              // From an activity, families come as they were in it.
+              setWho({
+                memberIds: [...new Set([...ids, ...(t ? x.memberIds : everyoneIn(x).filter(p => p !== ME))])],
+                sides: t && x.sides ? { ...who.sides, of: { ...x.sides.of, ...who.sides?.of } } : who.sides,
+              })
+            }
           />
         </div>
+        {t && together.some(s => headsOf(who, s) > 1) && (
+          <div className="field">
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={!!who.sides!.heads}
+                onChange={e => setWho({ ...who, sides: { ...who.sides!, heads: e.target.checked || undefined } })}
+              />{' '}
+              Split by the number of people
+            </label>
+            <small>
+              {who.sides!.heads
+                ? `Of a new bill, ${sides.map(s => `${personName(d, s)} ${s === ME ? 'get' : 'gets'} ${headsOf(who, s)}`).join(', ')} of ${everyoneIn(who).length} shares.`
+                : 'A new bill is split equally between the names above. A group counts as one.'}
+            </small>
+          </div>
+        )}
+        {t && together.some(s => mine.has(s) && sideOf(g, ME) !== s) && (
+          <p className="note">
+            The others in this activity see the name of your group and who is in it. Its accounts, budgets and other
+            bills stay with the group.
+          </p>
+        )}
         {joint && (
           <>
             <div className="field">

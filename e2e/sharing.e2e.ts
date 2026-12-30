@@ -728,3 +728,110 @@ test('friends: an invitation says what of a joint group they will see', async ({
   await expect(note).toContainText('with their balance, what they hold and what was paid for it, and all that goes');
   await look(page);
 });
+test('friends: two families on a trip, each as one', async ({ page: ann, browser, viewport }) => {
+  test.setTimeout(180_000);
+  const id = crypto.randomUUID().slice(0, 8),
+    bob = await another(browser, { viewport });
+  await ann.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { value: async (x: { text: string }) => void (document.title = x.text) });
+  });
+  const add = async (p: Page, what: 'group' | 'activity', name: string, who: string) => {
+      await open(p, 'shared');
+      await p
+        .locator('main')
+        .getByRole('button', { name: `Add ${what}` })
+        .click();
+      if (what === 'group') await dlg(p).getByRole('button', { name: 'Joint group' }).click();
+      await dlg(p)
+        .getByLabel(what === 'group' ? 'Group name' : 'Activity name')
+        .fill(name);
+      await dlg(p).getByLabel('Add a person').fill(who);
+      await dlg(p).getByLabel('Add a person').press('Enter');
+      await expect(dlg(p).getByRole('button', { name: `Remove ${who}` })).toBeVisible();
+      if (what === 'activity') await dlg(p).getByRole('button', { name: 'Our family', exact: true }).click();
+      await dlg(p)
+        .getByRole('button', { name: `Add ${what}` })
+        .click();
+      await expect(p.getByRole('heading', { name, level: 1 })).toBeVisible();
+    },
+    trip = async (p: Page) => {
+      await open(p, 'shared');
+      await p.locator('main').getByRole('button', { name: /^Goa/ }).click();
+      await expect(p.getByRole('heading', { name: 'Goa', level: 1 })).toBeVisible();
+    },
+    card = (p: Page, name: string) =>
+      p.locator('main .card').filter({ has: p.getByRole('heading', { name, exact: true }) }),
+    bill = async (p: Page, amount: string, name: string) => {
+      await trip(p);
+      await p.locator('main').getByRole('button', { name: 'Add bill' }).click();
+      await dlg(p).getByLabel('Amount', { exact: true }).fill(amount);
+      await dlg(p).getByLabel('Description').fill(name);
+      await saveTx(p);
+    };
+  await start(ann, 'GBP', SITE);
+  await addAccount(ann, 'Ann bank', '500');
+  await add(ann, 'group', 'Our family', 'Ravi');
+  await add(ann, 'activity', 'Goa', 'Bob');
+  await signUp(ann, `ann-${id}@example.com`);
+  await start(bob, 'GBP', SITE);
+  await add(bob, 'group', 'Our family', 'Carla');
+  await signUp(bob, `bob-${id}@example.com`);
+  await person(ann, 'Bob');
+  await ann.getByRole('button', { name: 'Invite Bob' }).click();
+  await dlg(ann).getByLabel('Their email').fill(`bob-${id}@example.com`);
+  await dlg(ann).getByLabel('Your name').fill('Ann');
+  await dlg(ann).getByRole('button', { name: 'Make invitation' }).click();
+  await ann.getByRole('button', { name: 'Send the link' }).click();
+  await bob.goto(/http\S+/.exec(await ann.title())![0]);
+  await bob.getByLabel('Your name').fill('Bob');
+  await bob.getByRole('button', { name: 'Accept' }).click();
+  await expect(bob.getByText('You now share bills with Ann')).toBeVisible();
+  await sync(ann);
+  await sync(bob);
+  // Ann's family has the same name as Bob's, so it says whose it is. He joins with his own.
+  await trip(bob);
+  await expect(card(bob, 'Who takes part')).toContainText('Our family (Ann’s)');
+  await expect(card(bob, 'Who takes part')).toContainText('Ann, Ravi');
+  await card(bob, 'Who takes part').getByRole('button', { name: 'Take part as Our family' }).click();
+  await expect(dlg(bob)).toContainText('Our family counts as one: You, Carla.');
+  await look(bob);
+  await dlg(bob).getByRole('button', { name: 'Save activity' }).click();
+  await expect(dlg(bob)).toBeHidden();
+  await bob.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
+  await sync(bob);
+  await sync(ann);
+  await trip(ann);
+  await expect(card(ann, 'Who takes part')).toContainText('Our family (Bob’s)');
+  await expect(card(ann, 'Who takes part')).toContainText('Bob, Carla');
+
+  // Each pays something, and both see the same sum between the families.
+  await bill(ann, '100', 'Dinner');
+  await bill(bob, '40', 'Taxi');
+  await sync(ann);
+  await sync(bob);
+  await sync(ann);
+  for (const [p, text] of [
+    [ann, /^Our family \(Bob’s\) pays Our family.*£30\.00/],
+    [bob, /^Our family pays Our family \(Ann’s\).*£30\.00/],
+  ] as const) {
+    await trip(p);
+    await expect(card(p, 'Who pays whom').getByRole('listitem')).toHaveText([text]);
+    await expect(card(p, 'Activity')).toContainText('£140.00');
+    await look(p);
+  }
+  await shot(bob, 'trip');
+  // What Bob's family owes him is his own family's business, and not on Ann's phone.
+  await open(bob, 'people');
+  await expect(
+    bob
+      .locator('main')
+      .getByRole('button', { name: /^Our family/ })
+      .first(),
+  ).toContainText('owes you £40.00');
+  await open(ann, 'people');
+  await expect(ann.locator('main')).toContainText('owes you £100.00');
+  await expect(ann.locator('main')).not.toContainText('£40.00');
+  await open(ann, 'notices');
+  await expect(ann.locator('main')).toContainText('Bob changed Goa.');
+  await expect(ann.locator('main')).toContainText('Who takes part as one was changed.');
+});

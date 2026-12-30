@@ -133,9 +133,9 @@ async function renewKeys({ spaces, behind }: News) {
 /**
  * Goes up when a version of ExFin understands more of what friends send than the one before. An older version has
  * left that out of the copy on this device, so everything shared is read once more. 2: joint groups, with their accounts,
- * categories, budgets, repeating payments and investments.
+ * categories, budgets, repeating payments and investments. 3: joint groups that take part in an activity as one.
  */
-const READS = 2;
+const READS = 3;
 async function fetchNews(): Promise<News> {
   const start = ((await local.get('reads')) === READS && (await local.get<Record<ID, Cursor>>('cursors'))) || {},
     cursors = { ...start },

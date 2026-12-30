@@ -122,7 +122,7 @@ File names are inside `src/`.
 **People** (`pages/people.tsx`) and **groups** (`pages/shared.tsx`)
 - **People** lists what each one owes you, what you owe them, and who is settled up. Adding people, invitations and sharing with a friend's ExFin start there. **Shared** has groups, activities and all shared bills.
 - Friends don't need an account. Add a name, and ExFin tracks who owes what, in each currency.
-- A new group or activity can take in everyone from another group at once. Later changes to that group don't follow.
+- A new group or activity can take in everyone from another group at once. Later changes to that group don't follow, except for a joint group that takes part as one.
 - Groups show each person's balance and the suggested payments that settle everyone.
 - **Settle up** fills in the payment for you. Send a reminder or a summary as text.
 
@@ -136,7 +136,8 @@ File names are inside `src/`.
 - **Joint budgets** (`lib/categories.ts`, `ui/Budget.tsx`): the group has categories of its own, limits for what it spends, and targets for what it saves or invests, whoever paid. Everyone in it sees the same numbers and can change them. A payment for the group has one category, which ExFin fills in from the last one with the same description. For what you did not tag yourself, the category counts as your tag.
 - **Repeating payments of the group** (`ui/Repeat.tsx`): everyone in it sees them, gets reminders, and can change or stop them. ExFin adds each one once, whichever device opens first. Your part is in your forecast and your costs.
 - **Investments of the group** (`ui/Holdings.tsx`, `lib/invest.ts`): an investment account of the group with what it holds, for everyone in it to see and change. The group's page shows the gain, and adds up all that the group has and owes. Your part is in your net worth, on Investments and in Retirement.
-- How each payment counts, why it is built this way, and what is still planned: [docs/PLAN-JOINT-GROUPS.md](docs/PLAN-JOINT-GROUPS.md).
+- **In an activity**, such as a trip with another family, a joint group takes part as one. Bills are split between the families, equally or by the number of people, and the activity shows what one family owes the other. What a family owes its own people is on its own page only. Each family adds itself, from its own ExFin.
+- How each payment counts, and why it is built this way: [docs/PLAN-JOINT-GROUPS.md](docs/PLAN-JOINT-GROUPS.md).
 
 **Activities and copies for others** (`pages/shared.tsx`, `lib/trip.ts`, `lib/pdf.ts`, `ui/tripPdf.ts`)
 - An activity, such as a trip, a birthday or a course, is a group with dates and a budget for everyone together. It shows what is left, what each day cost, and your own part by tag. Dates and budget are shared with friends like the group's name.
@@ -271,6 +272,7 @@ src/
     store.ts          Data in memory, saving changes, keeping open tabs in step
     actions.ts        Changes that touch several records: repeating entries, tags, receipts
     check.ts          Checks on every restored record
+    first.ts          What was chosen on the first page, until Start is pressed
     network.ts        When this device may use the internet
     outbox.ts         What has to be sent, and settling conflicts between devices
     track.ts          Notes what friends have to hear about, whichever screen changed it
@@ -356,7 +358,7 @@ If opening takes more than 5 seconds, ExFin shows **Still opening** and says wha
 |---|---|
 | `accounts` | Name, type, currency, starting balance, limits, and the joint group it belongs to |
 | `transactions` | Type, date, amount, currency, accounts, tags, status, note, link, receipt, and for shared bills who paid and who owes |
-| `people`, `groups` | Friends and the groups they are in. For a joint group also each member's part, whether it keeps debts, its categories and its budgets |
+| `people`, `groups` | Friends and the groups they are in. For a joint group also each member's part, whether it keeps debts, its categories and its budgets. For an activity its dates, its budget, and which joint groups take part as one |
 | `tags`, `budgets`, `rules` | Tag tree and symbols, limits and targets, conditions and actions |
 | `recurring` | A transaction to copy, how often, and how far it has been added. One of a joint group is shared like a bill |
 | `holdings` | Investment account, symbol, quantity, price, cost. Those in an account of a joint group are shared like a bill |
@@ -430,6 +432,7 @@ flowchart TD
 - A bill split by name inside a joint group is the group's spending too. A bill for one person alone is that person's, whoever paid.
 - **A joint account** belongs to the group. What goes out of it, the group paid (`jointly` in `lib/joint.ts`, through which every change passes). Of its balance, and of an income into it, your part counts as yours. Money put in or taken out is a transfer, so it is neither spending nor a debt.
 - A joint group owes and is owed like a person. What members owe each other and the group is combined; what it owes friends from outside is kept apart, because they don't know the group's members.
+- **In an activity that a joint group takes part in as one**, everything its people paid and owe counts for the group (`groupNets` in `lib/ledger.ts`). The difference between each of them and the group is a debt inside the group, and settled there. So both the activity and the group add up to zero by themselves.
 - Transfers, loans and settlements are never spending or income. Refunds reduce spending. Dividends are income; buying and selling investments is neither.
 - Splits always add up to the exact total; leftover pennies go to the largest remainders.
 - Debts within a group are combined: whoever owes most pays whoever is owed most, until everyone is even. Ties go by ID, so everyone sees the same plan.
@@ -495,7 +498,7 @@ This cannot erase the lost device. What is on it is protected only by app lock a
 | Friends see | Only you see |
 |---|---|
 | Type, date, description, amount, currency, who paid, who owes, how it was split | Your accounts and how you split the money over them, tags and their symbols, status, note, link and receipt |
-| The group's name and members; for a joint group also everyone's part | Everything that is not shared |
+| The group's name and members; for a joint group also everyone's part; in an activity, which joint group takes part as one, and who is in it | Everything that is not shared |
 | For members of a joint group: its joint accounts, with their balance and all that goes through them, its investments, its categories, its budgets and its repeating payments | Which account of yours the money came from or went to |
 
 - **Both change a bill at once:** changes to different parts are both kept. If both changed the money, the one saved first stands, and the other person sees it on Home with a **Use mine** button.
@@ -508,6 +511,7 @@ This cannot erase the lost device. What is on it is protected only by app lock a
 - **Joint categories and budgets:** everyone in the group can change them, and different changes are all kept. If two change the same budget, the one saved first stands. The others are told about it under **Notifications**.
 - **Repeating payments of a joint group:** both can change one, and different changes are both kept. If one stops it while the other changes it, it stays. Each payment is added once, by whichever device is online first.
 - **Investments of a joint group:** both can change a holding, and different changes are both kept. Quantity and cost belong together, so of two changes to those the one saved first stands. Of two new prices, the later day counts. A new price is not listed under **Notifications**, everything else is. If one deletes a holding while the other buys more of it, it stays.
+- **A joint group in an activity:** two families can join at the same moment. If someone comes into the group, or leaves it, the activity follows on the device where that was changed. Whoever already has bills in the activity stays in it, so that a settled trip stays settled. When a group no longer takes part as one, its people stay by themselves.
 - **A friend with an older version of ExFin** sees a joint group as if it were a person. Nothing is lost: after the update ExFin reads everything shared once more.
 - **Stop sharing, or leave a group:** both sides keep their copies, which no longer follow each other. A friend who stops cannot be made to forget what they have seen.
 - **If you had both typed in the same bills before connecting,** they count twice. Delete one of each.
@@ -669,9 +673,9 @@ Open http://localhost:5199. To try the real build, including offline use, run `n
 npm run check
 ```
 
-This runs formatting, type checks and the 392 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about 20 minutes. GitHub runs all of them on every push too.
+This runs formatting, type checks and the 411 unit tests in a few seconds. Run it before every commit. `npm run test:e2e` uses the whole app in real browsers, and takes about 20 minutes. GitHub runs all of them on every push too.
 
-On 28 December 2026 all 392 unit tests and 697 browser tests passed, including in Safari's engine. So did 161 in real Chrome on an Android 16 emulator, and 164 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
+On 28 December 2026 all 411 unit tests and 713 browser tests passed, including in Safari's engine. So did 165 in real Chrome on an Android 16 emulator, and 168 in real Safari on an iPhone simulator. A first real Google sign-in and a first real Google Drive backup on the published site worked on 14 December. Syncing two devices and sharing bills there, and real phones, have not been tested.
 
 **[README for the tests](tests/README.md)**: all commands, what each file covers, full results, what is not tested, and how to add a test.
 

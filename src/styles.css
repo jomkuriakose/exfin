@@ -491,6 +491,12 @@ input.big {
   border-radius: 99px;
   font-size: 0.88rem;
 }
+/* One that is just a word stands like its neighbours that can be pressed. */
+span.chip {
+  display: inline-flex;
+  align-items: center;
+  font-weight: 550;
+}
 .chip.on {
   background: var(--accent-wash);
   border-color: transparent;
@@ -1983,6 +1989,11 @@ main,
 }
 .card-head > :not(h2) {
   flex: none;
+}
+/* A sum beside the heading gets the room that is left, and a second line before the heading does. */
+.card-head > .muted {
+  flex: 1 1 0;
+  text-align: right;
 }
 /* The small "i" beside a heading, and what it tells. It takes no more height than the heading. */
 button.info {

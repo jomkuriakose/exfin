@@ -6,8 +6,8 @@ There are two sets:
 
 | Set | Folder | Tests | Time | What it does |
 |---|---|---|---|---|
-| **Unit tests** | `tests/` | 392 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
-| **Browser tests** | `e2e/` | 697, plus 55 that don't apply | 20 minutes | Uses the whole app in real browsers, as a person would |
+| **Unit tests** | `tests/` | 411 | 10 seconds | Runs the calculations, encryption, sync and server code directly, without a browser |
+| **Browser tests** | `e2e/` | 713, plus 55 that don't apply | 20 minutes | Uses the whole app in real browsers, as a person would |
 
 ## Run them
 
@@ -111,9 +111,10 @@ npx playwright test account sharing --grep-invert @alone
 | `jointbudgets.test.ts` | 22 | Joint budgets: categories beside my own tags, limits and targets that are the same for everyone, two changes at once, what a friend from outside never sees, random work by two people |
 | `jointrepeats.test.ts` | 28 | Repeating payments of a joint group: whose they are, my part of them, added once by whichever device is first, two changes at once, stopping, leaving, an account that goes, old backups, false data, random work by two people on three devices |
 | `jointinvestments.test.ts` | 21 | Investments of a joint group: my part and the whole, buying, selling and dividends, targets, two changes at once, deleting and Undo, moving a holding between accounts, an account of mine made joint, leaving, old backups, false data, random work by two people on three devices |
+| `jointactivities.test.ts` | 18 | Joint groups in an activity: what one family owes the other and what each owes its own people, joining and leaving, by the number of people, two families that join at once, older versions, false data, random work by four people of two families |
 | `trip.test.ts` | 5 | Dates and budgets of activities, and the copies as PDF and web page |
 | `node.test.ts` | 6 | The server for hosting ExFin without Cloudflare |
-| `mcp.test.ts` | 12 | Questions from an AI app: right figures, what is never given out, old and new versions of MCP, wrong words, damaged files |
+| `mcp.test.ts` | 13 | Questions from an AI app: right figures, what is never given out, old and new versions of MCP, wrong words, damaged files |
 | `photo.test.ts` | 4 | Receipt photos |
 | `looks.test.ts` | 12 | The book of colours, readable text in all 348 combinations, also on the calendar’s colours, the designs, and the colour of the strip |
 
@@ -128,7 +129,7 @@ Helpers: `helpers.ts` (sample records), `vault.ts` (a fresh encrypted database),
 | `data.e2e.ts` | Import, export, backup, restore, Google Drive, the backup folder, the Share button |
 | `security.e2e.ts` | App lock, fingerprint (simulated), moving from version 1.0, two tabs |
 | `account.e2e.ts` | Sign-in, two devices, losing a device, deleting the account |
-| `sharing.e2e.ts` | Two people with two browsers: invite, edit, conflict, groups, leaving |
+| `sharing.e2e.ts` | Two people with two browsers: invite, edit, conflict, groups, two families in one activity, leaving |
 
 Helpers: `helpers.ts` (common steps such as adding an account), `local.mjs` (the local server and the stand-in for Google).
 
@@ -136,14 +137,14 @@ Helpers: `helpers.ts` (common steps such as adding an account), `local.mjs` (the
 
 ## Latest results
 
-Last full run on the computer, the emulator and the simulator: 28 December 2026, on version 1.1.0 with everything in the [change log](../CHANGELOG.md), joint groups, joint accounts, joint budgets, repeating group payments and joint investments included.
+Last full run on the computer, the emulator and the simulator: 28 December 2026, on version 1.1.0 with everything in the [change log](../CHANGELOG.md), joint groups, joint accounts, joint budgets, repeating group payments, joint investments and families in an activity included.
 
 | Where | Passed | Skipped | Failed |
 |---|---|---|---|
-| Unit tests | 392 | 0 | 0 |
-| Chrome at desktop, Android and iPhone size, and Safari's engine | 697 | 55 | 0 |
-| Android 16 emulator, real Chrome | 161 | 21 | 0 |
-| iPhone 17 simulator (iOS 27.3), real Safari | 164 | 25 | 0 |
+| Unit tests | 411 | 0 | 0 |
+| Chrome at desktop, Android and iPhone size, and Safari's engine | 713 | 55 | 0 |
+| Android 16 emulator, real Chrome | 165 | 21 | 0 |
+| iPhone 17 simulator (iOS 27.3), real Safari | 168 | 25 | 0 |
 
 **What the check of 26 December found:** ten faults, all fixed. The first three were seen in daily use, on real devices.
 - In the design Skeuomorphic, the bar at the bottom of the installed app was see-through.
@@ -157,7 +158,7 @@ Last full run on the computer, the emulator and the simulator: 28 December 2026,
 - After Erase everything, the first page showed for a moment and ignored a tap.
 - In the installed app on Android, Home opened where it had last been scrolled to.
 
-**How the runs are counted:** on the computer and on Android, all passed in the full run. On the iPhone, the files ran one after another, and all passed at the first try.
+**How the runs are counted:** on the computer, all passed in the full run. On Android and on the iPhone, one test each failed in the full run, and both times the test was at fault, not ExFin. One opened a second window, which Chrome on Android does not let the tests do. The other counted how often a page loaded, and on the iPhone the message about the first load came too late. Both were corrected and then passed each time: 8 out of 8 on Android, 3 out of 3 on the iPhone, and in all four setups on the computer. With ExFin broken on purpose, the second one failed 3 times out of 3, as it should.
 
 **What the runs of 28 December found** before the last ones passed completely:
 - The test server took no more new accounts. All tests together now sign up more than 100 people, so it takes 1,000.
@@ -165,6 +166,7 @@ Last full run on the computer, the emulator and the simulator: 28 December 2026,
 - In Safari's engine, the page once did not come back from the stand-in for Google. This was **a real fault**, found by chance. When memory runs low, Safari stops the offline worker in the middle of its answer, and the page stays blank. Sending Safari its own signal for low memory at that moment shows it: 9 of 42 returns stayed blank on the computer, and 9 of 9 on the iPhone simulator. Opening ExFin from another website stayed blank 6 times out of 13. Now the browser opens the saved page without the worker, and the server answers after Google: 0 of 96, 0 of 27 and 0 of 13. The report of a failed test now also says what is left of the worker's files.
 - On the Android emulator, a test went on to the next page while a form was still closing, and another deleted a folder while ExFin wrote into it. Both now wait.
 - The test of cropping a receipt measured the photo while its window was still sliding open. It now waits too.
+- The test of the server's limits failed once, because the server counts by the minute on the clock and the test ran over the end of one. It now waits for the next minute when that is near.
 
 **The run on the computer of 27 December found** one fault, now fixed: in Safari's engine, a mouse that rested where the answers of Find appear chose the one below it. The test of Find failed 2 times out of 20 with the old code, and 0 out of 20 with the new one. A test of its own now watches this: it failed 12 times out of 12 with the old code.
 
@@ -180,7 +182,7 @@ A temporary tool runs these tests in Safari. It is not part of this project, so 
 
 **Three failures without an explanation.** "app lock: refreshing the page does not lock it" (`android-device`) stopped once on 27 December, in one of ten rounds on the emulator: the part of ExFin that makes it work offline was not ready within two minutes. It was ready every time in all later tries: 60 fresh starts, 45 rounds of the same test and 159 of the moment between two tests on the emulator, and 240 of those on the computer. The cause is not known. If this happened to a person, ExFin would work, but not without a connection until it is opened again.
 
-"A new transaction starts as an expense" (`iphone-webkit`) failed twice around midnight on 25 December, each time as the first test of a run beside three others. The currency chosen on the first page was lost, because the page had loaded a second time, 5 seconds after the first. The same test then passed more than 100 times, and the first page alone kept the choice in more than 250 starts. The cause is not known. It is not a file of the start that fails, comes late or hangs, not the automatic lock, and not the start picture: each of these was tried. It was never seen on GitHub or in real Safari. Nothing that was saved can get lost by it. When a test fails, the report now says how often its page was loaded.
+"A new transaction starts as an expense" (`iphone-webkit`) failed twice around midnight on 25 December, each time as the first test of a run beside three others. The currency chosen on the first page was lost, because the page had loaded a second time, 5 seconds after the first. The same test then passed more than 100 times, and the first page alone kept the choice in more than 250 starts. The cause is not known. It is not a file of the start that fails, comes late or hangs, not the automatic lock, and not the start picture: each of these was tried. It was never seen on GitHub or in real Safari. Nothing that was saved can get lost by it. When a test fails, the report now says how often its page was loaded. On 28 December it happened once more, to "login: two devices stay in step": the page loaded a second time after 3 seconds, again in the first test of a freshly started engine. No file had failed. It did not come back in 84 fresh starts beside busy browsers, nor in 48 runs of that test, 24 of them with Safari told that memory is low. So the cause is still open, but it does no harm any more: the first page now keeps what was chosen on it when it is loaded again, and a test watches that.
 
 "login: two devices stay in step" (`iphone-webkit`) has stood still a few times for 8 seconds after pressing Continue on the stand-in for Google, and then passed every time when it was run again, last 18 times out of 18. The server had answered within a second. The cause could be the stand-in or the browser engine. "login: a lost device is shut out by a new key" stood still on the same page for 20 seconds in the full run of 27 December, and then passed 24 times out of 24 with six at a time.
 

@@ -39,6 +39,14 @@ export const useData = () => useContext(DataCtx);
 /** A person's name, or "You". A joint group can stand in a person's place, and has its own name. */
 export const personName = (d: Pick<Data, 'people' | 'groups'>, id: ID) =>
   id === ME ? 'You' : (jointOf(d.groups).get(id)?.name ?? d.people.find(p => p.id === id)?.name ?? 'Someone');
+/** Names in one line, from A to Z, after "You". */
+export const namesOf = (d: Pick<Data, 'people' | 'groups'>, people: ID[]) =>
+  [
+    ...people.filter(p => p === ME),
+    ...people.filter(p => p !== ME).sort((a, b) => personName(d, a).localeCompare(personName(d, b))),
+  ]
+    .map(p => personName(d, p))
+    .join(', ');
 
 /* ---------- Routing: #/page/id?query ---------- */
 const sub = (f: () => void) => {

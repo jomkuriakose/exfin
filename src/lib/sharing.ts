@@ -28,6 +28,7 @@ import {
   type Joint,
   type Person,
   type Recurring,
+  type Sides,
   type SplitItem,
   type SplitMode,
   type Tx,
@@ -102,6 +103,8 @@ export interface GroupContent {
   trip?: Trip;
   /** Missing for a simple group, and from versions of ExFin that don't know joint ones. */
   joint?: Joint;
+  /** Which joint groups take part in an activity as one. Missing from versions of ExFin that don't know that. */
+  sides?: Sides;
 }
 /** What can be shared: a bill, a group, or an account, a holding or a repeating payment of a joint group. */
 export type Content = BillContent | GroupContent | AccountContent | HoldingContent | RepeatContent;
@@ -309,6 +312,19 @@ export const groupOut = (g: Group, out: Map1): GroupContent => ({
   members: [ME, ...g.memberIds].map(out).sort(),
   trip: g.trip && tidyTrip(g.trip),
   joint: g.joint && mapJoint(g.joint, out),
+  sides: g.sides && mapSides(g.sides, out),
+});
+/** Who takes part in an activity with which joint group, with other IDs for the people. */
+export const mapSides = (s: Sides, f: Map1): Sides => ({
+  of: Object.fromEntries(Object.entries(s.of).map(([p, side]) => [f(p), side])),
+  ...(s.heads && { heads: true }),
+});
+/** The same without anyone who is not in the activity any more, and without groups that are not in it. */
+export const tidySides = (s: Sides, members: ID[]): Sides => ({
+  of: Object.fromEntries(
+    Object.entries(s.of).filter(([p, side]) => members.includes(p) && members.includes(side) && !(side in s.of)),
+  ),
+  ...(s.heads && { heads: true }),
 });
 /**
  * What makes a group a joint one, with other IDs for its members, and only with the fields that ExFin knows. Everyone's
@@ -539,15 +555,28 @@ export function merge(was: BillContent, mine: BillContent, theirs: BillContent):
  */
 export function mergeGroup(was: GroupContent, mine: GroupContent, theirs: GroupContent): GroupContent {
   const added = mine.members.filter(m => !was.members.includes(m)),
-    removed = was.members.filter(m => !mine.members.includes(m));
+    removed = was.members.filter(m => !mine.members.includes(m)),
+    members = [...new Set([...theirs.members.filter(m => !removed.includes(m)), ...added])].sort();
   return {
     name: mine.name === was.name ? theirs.name : theirs.name === was.name ? mine.name : theirs.name,
-    members: [...new Set([...theirs.members.filter(m => !removed.includes(m)), ...added])].sort(),
+    members,
     // A friend with an older version sends none. That does not mean it is gone.
     trip: !theirs.trip || same(theirs.trip, was.trip) ? (mine.trip ?? theirs.trip) : theirs.trip,
     joint:
       theirs.joint && mine.joint ? mergeJoint(was.joint ?? {}, mine.joint, theirs.joint) : (theirs.joint ?? mine.joint),
+    sides: mergeSides(was.sides ?? { of: {} }, mine.sides, theirs.sides, members),
   };
+}
+/** Combines two changes to who takes part in an activity as one, person by person. */
+function mergeSides(was: Sides, mine: Sides | undefined, theirs: Sides | undefined, members: ID[]): Sides | undefined {
+  if (!mine || !theirs) return (theirs ?? mine) && tidySides((theirs ?? mine)!, members);
+  const people = [...new Set([...Object.keys(mine.of), ...Object.keys(theirs.of)])],
+    of = people.flatMap(p => {
+      const side = theirs.of[p] === was.of[p] ? mine.of[p] : theirs.of[p];
+      return side ? [[p, side] as const] : [];
+    }),
+    heads = theirs.heads === was.heads ? mine.heads : theirs.heads;
+  return tidySides({ of: Object.fromEntries(of), ...(heads && { heads }) }, members);
 }
 /**
  * Keeps both changes to a list. Of a record that both changed, the version saved first stands. One that someone deleted
@@ -809,6 +838,13 @@ const goodJoint = (j: unknown, realDate: (v: unknown) => boolean): j is Joint =>
   (j.parts === undefined || perPerson(j.parts, goodPart)) &&
   (j.noDebts === undefined || j.noDebts === true) &&
   goodPlans(j, realDate);
+/** Whether it makes sense who takes part in an activity with which joint group. */
+export const goodSides = (s: unknown, id: (v: unknown) => boolean): s is Sides =>
+  obj(s) &&
+  obj(s.of) &&
+  Object.keys(s.of).length <= 100 &&
+  Object.entries(s.of).every(([p, side]) => id(p) && goodId(side)) &&
+  (s.heads === undefined || s.heads === true);
 const tidyTrip = (t: Trip): Trip => ({ from: t.from, to: t.to, budget: t.budget, currency: t.currency });
 /** Whether a group from a friend makes sense. */
 export const goodGroup = (c: unknown, realDate: (v: unknown) => boolean): c is GroupContent =>
@@ -819,13 +855,15 @@ export const goodGroup = (c: unknown, realDate: (v: unknown) => boolean): c is G
   c.members.length <= 100 &&
   c.members.every(goodId) &&
   (c.trip === undefined || goodTrip(c.trip, realDate)) &&
-  (c.joint === undefined || goodJoint(c.joint, realDate));
+  (c.joint === undefined || goodJoint(c.joint, realDate)) &&
+  (c.sides === undefined || goodSides(c.sides, goodId));
 /** Keeps only the fields of a group that ExFin knows. */
 export const tidyGroup = (c: GroupContent): GroupContent => ({
   name: c.name,
   members: c.members,
   ...(c.trip && { trip: tidyTrip(c.trip) }),
   ...(c.joint && { joint: mapJoint(c.joint, id => id) }),
+  ...(c.sides && { sides: tidySides(c.sides, c.members) }),
 });
 const ACCOUNTS: AccountType[] = [
   'checking',

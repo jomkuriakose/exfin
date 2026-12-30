@@ -89,6 +89,9 @@ it('login uses the given address, whatever the request claims, and cookies are t
   expect(big === null || big.status === 413).toBe(true);
 });
 it('an invented address does not get around the limits', async () => {
+  // The server counts by the minute on the clock. So close to the next one, it would begin again in the middle of this.
+  const left = 60_000 - (Date.now() % 60_000);
+  if (left < 4000) await new Promise(done => setTimeout(done, left));
   await begin();
   let last = 0;
   for (let i = 0; i < 40; i++)
@@ -106,7 +109,7 @@ it('an invented address does not get around the limits', async () => {
   for (let i = 0; i < 31; i++) last = (await from('198.51.100.1')).status;
   expect(last).toBe(429);
   expect((await from('198.51.100.2')).status).toBe(302);
-});
+}, 15_000);
 it('without Google the app still works, and says that login is not set up', async () => {
   await begin({ env: {} });
   expect(await (await fetch(`${base}/api/me`)).json()).toEqual({ ready: false });

@@ -2656,3 +2656,191 @@ test('joint investments: an account of mine with holdings becomes a joint one, a
   await open(page, 'investments');
   await expect(main.locator('.hero').first()).toHaveText('£130.00'); // half of 60, and 100
 });
+test('joint activity: a family takes part as one, pays, shares and settles', async ({ page }) => {
+  await start(page);
+  await addAccount(page, 'Bank', '1000');
+  await addGroup(page, 'Our family', ['Ravi'], 'Joint group');
+  await saveGroup(page, 'Our family');
+  const main = page.locator('main'),
+    d = dlg(page),
+    card = (name: string) => main.locator('.card').filter({ has: page.getByRole('heading', { name, exact: true }) }),
+    line = (name: string, text: string | RegExp) => card(name).getByRole('listitem').filter({ hasText: text }),
+    group = async (name: string) => {
+      await open(page, 'shared');
+      await main.getByRole('button', { name: new RegExp(`^${name}`) }).click();
+      await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+    },
+    done = async () => {
+      await expect(d).toBeHidden();
+      await page.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
+    };
+  await open(page, 'shared');
+  await main.getByRole('button', { name: 'Add activity' }).click();
+  await d.getByLabel('Activity name').fill('Goa');
+  await d.getByLabel('Budget for all of you (optional)').fill('500');
+  await person(page, 'Meera');
+  await expect(d).toContainText('A joint group takes part as one: it pays, shares and settles like one person.');
+  await d.getByRole('button', { name: 'Our family', exact: true }).click();
+  await expect(d).toContainText('Our family counts as one: You, Ravi.');
+  await expect(d.getByRole('button', { name: 'Remove Our family' })).toBeVisible();
+  await expect(d.getByRole('button', { name: 'Remove Ravi' })).toHaveCount(0);
+  await expect(d).toContainText('The others in this activity see the name of your group and who is in it.');
+  await readable(page);
+  await d.getByRole('button', { name: 'Add activity' }).click();
+  await done();
+  await expect(line('Who takes part', 'Our family')).toContainText('You, Ravi');
+  await expect(card('Who takes part').getByRole('listitem')).toHaveCount(2);
+
+  // I pay a dinner for all from my own bank. For Meera, my family has paid it.
+  await main.getByRole('button', { name: 'Add bill' }).click();
+  await expect(d.getByLabel('Group').locator('option:checked')).toHaveText('Goa');
+  await expect(d.getByRole('button', { name: 'Remove Our family' })).toBeVisible();
+  await expect(d.getByRole('button', { name: 'Remove You' })).toHaveCount(0);
+  await d.getByLabel('Amount', { exact: true }).fill('90');
+  await d.getByLabel('Description').fill('Dinner');
+  await expect(d).toContainText('Your part: £22.50');
+  await readable(page);
+  await saveTx(page);
+  await expect(card('Who pays whom').getByRole('listitem')).toHaveText([/^Meera pays Our family.*£45\.00/]);
+  await expect(line('Balances', 'Our family')).toContainText('gets back £45.00');
+  await expect(line('Balances', 'Our family')).toContainText('You, Ravi');
+  await expect(card('Activity')).toContainText('£90.00');
+  await readable(page);
+  await open(page, 'shared');
+  await expect(main.getByRole('button', { name: /^Goa/ })).toContainText('3 people');
+  await expect(main.getByRole('button', { name: /^Goa/ })).toContainText('Our family is owed £45.00');
+
+  // The page of the family has both: what it owes me, and what Meera owes it.
+  await group('Our family');
+  await expect(card('Who pays whom').getByRole('listitem')).toHaveText([
+    /^Our family pays you.*£90\.00/,
+    /^Meera pays Our family.*Goa.*£45\.00/,
+  ]);
+  await expect(line('Activities', 'Goa')).toContainText('£45.00');
+  await expect(card('Bills and payments')).toContainText('Dinner');
+  await readable(page);
+  await open(page, 'people');
+  await expect(main.getByRole('button', { name: /^Our family/ })).toContainText('owes you £90.00');
+  await expect(main.getByRole('button', { name: /^Meera/ })).not.toContainText('£');
+
+  // Meera pays the family. That belongs to the activity, and settles it for both.
+  await group('Our family');
+  await line('Who pays whom', 'Goa').getByRole('button', { name: 'Settle' }).click();
+  await expect(d.getByLabel('Group').locator('option:checked')).toHaveText('Goa');
+  await saveTx(page, true);
+  await expect(card('Who pays whom').getByRole('listitem')).toHaveCount(1);
+  await group('Goa');
+  await expect(card('Who pays whom')).toContainText('Everyone is settled up.');
+
+  // By the number of people: the family then has two of three parts.
+  await main.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(d).toContainText('It is in bills of this activity, so it stays.');
+  await d.getByLabel('Split by the number of people').check();
+  await expect(d).toContainText('Of a new bill, Our family gets 2, Meera gets 1 of 3 shares.');
+  await readable(page);
+  await d.getByRole('button', { name: 'Save activity' }).click();
+  await done();
+  await main.getByRole('button', { name: 'Add bill' }).click();
+  await d.getByLabel('Amount', { exact: true }).fill('60');
+  await d.getByLabel('Description').fill('Boat');
+  await d.getByRole('button', { name: 'Meera paid', exact: true }).click();
+  await expect(d.getByLabel('Our family shares')).toHaveValue('2');
+  await saveTx(page);
+  await expect(card('Who pays whom').getByRole('listitem')).toHaveText([/^Our family pays Meera.*£40\.00/]);
+
+  // Someone new in the family is in the activity, too.
+  await group('Our family');
+  await main.getByRole('button', { name: 'Edit', exact: true }).click();
+  await person(page, 'Zoe');
+  await saveGroup(page, 'Our family');
+  await group('Goa');
+  await expect(line('Who takes part', 'Our family')).toContainText('You, Ravi, Zoe');
+  await open(page, 'shared');
+  await expect(main.getByRole('button', { name: /^Goa/ })).toContainText('4 people');
+});
+test('joint activity: a family joins one that is there, pays from its own account, and comes along to the next', async ({
+  page,
+}) => {
+  // Phones would open their share sheet, which a test can't press.
+  await page.addInitScript(() => Object.defineProperty(navigator, 'canShare', { value: () => false }));
+  await start(page);
+  await addAccount(page, 'Bank', '1000');
+  await open(page, 'shared');
+  const main = page.locator('main'),
+    d = dlg(page),
+    card = (name: string) => main.locator('.card').filter({ has: page.getByRole('heading', { name, exact: true }) }),
+    done = async () => {
+      await expect(d).toBeHidden();
+      await page.waitForFunction(() => !history.state?.dialog); /* as in saveTx */
+    };
+  await main.getByRole('button', { name: 'Add activity' }).click();
+  await d.getByLabel('Activity name').fill('Goa');
+  await person(page, 'Meera');
+  await person(page, 'Ravi');
+  await d.getByRole('button', { name: 'Add activity' }).click();
+  await done();
+  // Without a joint group there is nothing to take part as.
+  await expect(card('Who pays whom')).toBeVisible();
+  await expect(card('Who takes part')).toHaveCount(0);
+  await main.getByRole('button', { name: 'Add bill' }).click();
+  await d.getByLabel('Amount', { exact: true }).fill('30');
+  await d.getByLabel('Description').fill('Taxi');
+  await d.getByRole('button', { name: 'Meera paid', exact: true }).click();
+  await saveTx(page);
+  await expect(card('Who pays whom').getByRole('listitem')).toHaveCount(2);
+  for (const who of ['You pay', 'Ravi pays']) await expect(card('Who pays whom')).toContainText(`${who} Meera£10.00`);
+
+  await addGroup(page, 'Our family', ['Ravi'], 'Joint group');
+  await saveGroup(page, 'Our family');
+  await open(page, 'accounts?new=1');
+  await d.getByLabel('Name').fill('Joint account');
+  await d.getByLabel('Belongs to').selectOption({ label: 'Our family' });
+  await d.getByLabel(/Balance when you start/).fill('500');
+  await d.getByRole('button', { name: 'Add account' }).click();
+  await done();
+  await open(page, 'shared');
+  await main.getByRole('button', { name: /^Goa/ }).click();
+  await expect(card('Who takes part')).toContainText('Is a joint group of yours in it?');
+  await readable(page);
+  await card('Who takes part').getByRole('button', { name: 'Take part as Our family' }).click();
+  await expect(d).toContainText('Our family counts as one: You, Ravi.');
+  await d.getByRole('button', { name: 'Save activity' }).click();
+  await done();
+  await expect(card('Who takes part')).not.toContainText('Is a joint group of yours in it?');
+  // The earlier bill stays divided by name, and the two owe Meera together now.
+  await expect(card('Who pays whom').getByRole('listitem')).toHaveText([/^Our family pays Meera.*£20\.00/]);
+
+  // The joint account pays. The bill stays in the activity.
+  await main.getByRole('button', { name: 'Add bill' }).click();
+  await d.getByLabel('Amount', { exact: true }).fill('60');
+  await d.getByLabel('Description').fill('Hotel');
+  await d.getByLabel('From account').selectOption({ label: 'Joint account (GBP)' });
+  await expect(d.getByLabel('Group').locator('option:checked')).toHaveText('Goa');
+  await saveTx(page);
+  await expect(card('Who pays whom').getByRole('listitem')).toHaveText([/^Meera pays Our family.*£10\.00/]);
+  await open(page, 'accounts');
+  await expect(rowOf(page, 'Joint account')).toContainText('£440.00');
+
+  // The next activity gets everyone from this one, the family as one.
+  await open(page, 'shared');
+  await main.getByRole('button', { name: 'Add activity' }).click();
+  await d.getByLabel('Activity name').fill('Delhi');
+  await d.getByLabel('Add a person or a whole group').fill('goa');
+  await expect(d.getByRole('button', { name: 'Everyone in Goa' })).toContainText('Meera, Ravi');
+  await d.getByRole('button', { name: 'Everyone in Goa' }).click();
+  await expect(d).toContainText('Our family counts as one: You, Ravi.');
+  // It can also go again, and I stay in it by myself.
+  await d.getByRole('button', { name: 'Remove Our family' }).click();
+  await expect(d).not.toContainText('counts as one:');
+  await expect(d.getByText('You', { exact: true })).toBeVisible();
+  await expect(d.getByRole('button', { name: 'Remove Ravi' })).toHaveCount(0);
+  await d.getByRole('button', { name: 'Our family', exact: true }).click();
+  await d.getByRole('button', { name: 'Add activity' }).click();
+  await done();
+  await expect(card('Who takes part').getByRole('listitem')).toHaveText([/^Our family/, /^Meera/]);
+  // A copy for others names the family once, and not who is in it.
+  await open(page, 'shared');
+  await main.getByRole('button', { name: /^Goa/ }).click();
+  const f = await download(page, page.getByRole('button', { name: 'As web page' }));
+  expect(readFileSync(f.path, 'utf8')).toContain('Meera pays Our family');
+});

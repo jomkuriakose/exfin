@@ -159,12 +159,24 @@ export interface Trip {
   /** The currency of the budget. */
   currency?: string;
 }
+/**
+ * The joint groups, such as families, that take part in an activity as one. Their people are members of the activity
+ * too, so that they see its bills, but each counts through their group.
+ */
+export interface Sides {
+  /** Who is in it with a joint group, and with which. */
+  of: Record<ID, ID>;
+  /** An equal split gives a group as many shares as it has people, instead of one. */
+  heads?: true;
+}
 /** People who share bills often, such as flatmates, or for one activity. */
 export interface Group {
   id: ID;
   name: string;
+  /** Without me. In an activity, also the joint groups that take part as one. */
   memberIds: ID[];
   trip?: Trip;
+  sides?: Sides;
   joint?: Joint;
   archived?: boolean;
   share?: Share;

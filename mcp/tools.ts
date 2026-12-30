@@ -10,7 +10,18 @@ import { categoryIn, distinct, tagsOf } from '../src/lib/categories';
 import { addDays, periodRange, today } from '../src/lib/dates';
 import { complete, fire, fireInput } from '../src/lib/fire';
 import { gainOf, holdingsIn, portfolio, valueOf } from '../src/lib/invest';
-import { groupOf, holderOf, isIncome, jointOf, partIn, partsOf, repeatsIn } from '../src/lib/joint';
+import {
+  everyoneIn,
+  groupOf,
+  holderOf,
+  isIncome,
+  jointOf,
+  partIn,
+  partsOf,
+  peopleWith,
+  repeatsIn,
+  sidesOf,
+} from '../src/lib/joint';
 import {
   balances,
   inRange,
@@ -306,7 +317,14 @@ export function shared(d: Data) {
     ),
     groups: d.groups.map(g => ({
       name: g.name,
-      members: g.memberIds.map(id => person(d, id)),
+      // In an activity, the people of a joint group are members, and it pays and shares for them.
+      members: (g.joint ? g.memberIds : everyoneIn(g).filter(id => id !== ME)).map(id => person(d, id)),
+      ...(Object.keys(g.sides?.of ?? {}).length && {
+        take_part_as_one: sidesOf(g)
+          .filter(s => peopleWith(g, s).length)
+          .map(s => ({ name: person(d, s), people: peopleWith(g, s).map(id => person(d, id)) })),
+        split_by: g.sides!.heads ? 'number of people' : 'one share each',
+      }),
       ...(g.trip && { activity_from: g.trip.from, activity_to: g.trip.to }),
       // It pays and shares like a person. The parts are weights, such as 60 and 40.
       ...(g.joint && { joint: true, parts: partsOf(g).map(([p, part]) => ({ who: person(d, p), part })) }),

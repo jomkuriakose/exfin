@@ -73,14 +73,15 @@ export const jointIn = (t: Pick<Tx, 'shared'>, groups: Group[]): JointGroup[] =>
 };
 /**
  * The group a bill belongs to, which is who gets to see it. A joint group in it decides that: everyone in the group
- * sees the bill. With someone from outside the group in it too, it belongs to no group, and goes to each of them.
+ * sees the bill. With someone from outside the group in it too, it belongs to no group, and goes to each of them. An
+ * activity that the joint group takes part in keeps its bills: all of them are in the activity.
  * @param people everyone in the bill
  * @param chosen the group chosen in the form, for a bill without a joint group in it
  */
 export function groupFor(people: ID[], chosen: ID | undefined, groups: Group[]): ID | undefined {
   const all = jointOf(groups),
     there = people.filter(p => all.has(p));
-  if (!there.length) return chosen;
+  if (!there.length || (chosen && takesPart(groups, chosen, there))) return chosen;
   const g = all.get(there[0])!;
   return there.length === 1 && people.every(p => p === g.id || membersOf(g).includes(p)) ? g.id : undefined;
 }
@@ -96,6 +97,76 @@ export const repeatsIn = (r: Pick<Recurring, 'template'>, groups: Group[]): Join
  */
 export const addedByAny = (r: Pick<Recurring, 'template'>, groups: Group[]): boolean =>
   !!repeatsIn(r, groups)?.share?.s;
+/* ---------- Taking part in an activity as one ---------- */
+type Taking = Pick<Group, 'memberIds' | 'sides'>;
+/** Whom someone counts as in an activity: the joint group they take part with, or themselves. */
+export const sideOf = (g: Pick<Group, 'sides'> | undefined, p: ID): ID => g?.sides?.of[p] ?? p;
+/** Those who share an activity: people, and joint groups that take part as one. You come first, or your group. */
+export const sidesOf = (g: Taking): ID[] => [...new Set(membersOf(g).map(p => sideOf(g, p)))];
+/** The people who take part in an activity with a joint group. */
+export const peopleWith = (g: Taking, side: ID): ID[] => membersOf(g).filter(p => p !== side && sideOf(g, p) === side);
+/** Everyone in a group, without the joint groups that stand for some of them. */
+export function everyoneIn(g: Taking): ID[] {
+  const groups = new Set(Object.values(g.sides?.of ?? {}));
+  return membersOf(g).filter(p => !groups.has(p));
+}
+/** How many people someone in an activity counts for: a joint group for all that are in it with it. */
+export const headsOf = (g: Taking, side: ID): number => Math.max(1, peopleWith(g, side).length);
+/** Whether all these joint groups take part in a group as one. */
+const takesPart = (groups: Group[], id: ID, joint: ID[]): boolean => {
+  const sides = groups.find(g => g.id === id)?.sides;
+  return !!sides && joint.every(j => Object.values(sides.of).includes(j));
+};
+/** The activities that a joint group takes part in as one. */
+export const activitiesOf = (groups: Group[], joint: ID): Group[] =>
+  groups.filter(g => takesPart(groups, g.id, [joint]));
+/** Everyone named in the bills of a group. */
+export const namedIn = (txs: Pick<Tx, 'shared'>[], group: ID): ID[] => [
+  ...new Set(
+    txs.flatMap(t => (t.shared?.groupId === group ? Object.keys({ ...t.shared.payers, ...t.shared.shares }) : [])),
+  ),
+];
+/**
+ * An activity with a joint group in it as one, or with the people that are in the group now. Someone who takes part
+ * with another group already stays there. Whoever left the group leaves the activity too.
+ * @param keep who stays all the same, still counted for the group: without them, their earlier bills would become debts
+ */
+export function joinAs<T extends Taking>(g: T, joint: Pick<Group, 'id' | 'memberIds'>, keep: ID[] = []): T {
+  const now = membersOf(joint),
+    gone = peopleWith(g, joint.id).filter(p => !now.includes(p) && !keep.includes(p)),
+    of = Object.fromEntries(Object.entries(g.sides?.of ?? {}).filter(([p]) => !gone.includes(p)));
+  for (const p of now) of[p] ??= joint.id;
+  return {
+    ...g,
+    memberIds: [...new Set([...g.memberIds.filter(p => !gone.includes(p)), joint.id, ...joint.memberIds])],
+    sides: { ...g.sides, of },
+  };
+}
+/**
+ * An activity without someone, or without a joint group and its people. I stay in it myself.
+ * @param keep which of the people of the group stay too, by themselves
+ */
+export function leaveAs<T extends Taking>(g: T, side: ID, keep: ID[] = []): T {
+  const gone = [side, ...peopleWith(g, side).filter(p => !keep.includes(p))];
+  return {
+    ...g,
+    memberIds: g.memberIds.filter(p => !gone.includes(p)),
+    ...(g.sides && {
+      sides: {
+        ...g.sides,
+        of: Object.fromEntries(Object.entries(g.sides.of).filter(([p, s]) => s !== side && !gone.includes(p))),
+      },
+    }),
+  };
+}
+/** The activities to change when the people in a joint group have: they take part through it. */
+export const followed = (groups: Group[], joint: Pick<Group, 'id' | 'memberIds'>, txs: Pick<Tx, 'shared'>[]): Group[] =>
+  activitiesOf(groups, joint.id).flatMap(g => {
+    const next = joinAs(g, joint, namedIn(txs, g.id)),
+      people = (x: Group) => [...everyoneIn(x)].sort().join();
+    return people(next) === people(g) ? [] : [next];
+  });
+
 /* ---------- Whose spending it is ---------- */
 /** What a bill costs a joint group, and which part of that is mine. */
 export interface GroupCost {

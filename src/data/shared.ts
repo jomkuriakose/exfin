@@ -36,6 +36,7 @@ import {
   idIn,
   idOut,
   mapJoint,
+  mapSides,
   merge,
   mergeAccount,
   mergeGroup,
@@ -54,6 +55,7 @@ import {
   tidyBill,
   tidyHolding,
   tidyRepeat,
+  tidySides,
   withKnown,
   type AccountContent,
   type BillContent,
@@ -68,7 +70,7 @@ import {
   type Space,
   type Version,
 } from '../lib/sharing';
-import { holderOf, jointOf, repeatsIn } from '../lib/joint';
+import { holderOf, jointOf, peopleWith, repeatsIn } from '../lib/joint';
 import { occurrenceOf, recurringTx } from '../lib/planning';
 import {
   ME,
@@ -279,14 +281,31 @@ function meet(w: Writer, m: Mirror) {
       w.put('people', known);
       continue;
     }
-    const from = people.find(p => p.user === m.by),
-      taken = (n: string) => people.some(p => p.name.toLowerCase() === n.toLowerCase());
+    // Two families may well have the same name. Then it says whose this one is, the same for everyone.
+    const family = m.t === 'group' ? Object.entries((m.c as GroupContent).sides?.of ?? {}) : [],
+      near = family.flatMap(([p, side]) => (side === id && m.names[p]?.o ? [m.names[p].n] : [])),
+      from = near.sort()[0] ?? people.find(p => p.user === m.by)?.name,
+      taken = (n: string) => [...people, ...joint.values()].some(p => p.name.trim().toLowerCase() === n.toLowerCase());
     let name = about?.n.trim() || 'Someone';
-    if (taken(name)) name = `${name} (${from ? `${from.name}’s` : '2'})`;
+    if (taken(name)) name = `${name} (${from ? `${from}’s` : '2'})`;
     const p: Person = { id, name, ...(about?.o ? { user: id, goesBy: about.n } : about?.g && { joint: true }) };
     people.push(p);
     w.put('people', p);
   }
+}
+/** A friend's family with the same name as mine gets a word more, as soon as it is known who is in it. */
+function tellApart(w: Writer) {
+  const mine = [...jointOf(w.all('groups')).values()].map(g => g.name.trim().toLowerCase()),
+    people = w.all('people');
+  for (const p of people)
+    if (p.joint && mine.includes(p.name.trim().toLowerCase())) {
+      const near = w
+        .all('groups')
+        .flatMap(g => peopleWith(g, p.id))
+        .flatMap(id => people.find(x => x.id === id && x.user)?.name ?? [])
+        .sort()[0];
+      if (near) w.put('people', { ...p, name: `${p.name} (${near}’s)` });
+    }
 }
 /** Friends' IDs are used as they are unless they are marked, so say which of them are accounts. */
 function names(w: Writer, t: SharedKind, c: Content): Mirror['names'] {
@@ -328,6 +347,7 @@ export function reconcile(w: Writer) {
     // A bill with the group in it came before the group did, when it still looked like a person.
     if (g.joint && w.get('people', g.id)) w.remove('people', g.id);
   }
+  tellApart(w);
   for (const a of w.all('accounts'))
     if (a.share?.s && !w.get('spaces', a.share.s)) w.put('accounts', { ...a, share: { s: '', r: 0 } });
   for (const h of w.all('holdings'))
@@ -374,14 +394,19 @@ function groupFrom(w: Writer, m: Mirror) {
     said = m.c as GroupContent,
     // A friend can't turn a person of mine into a group: my own bills with them would count differently.
     theirs = said.joint && isPerson(w, m.x) ? { ...said, joint: undefined } : said;
-  // The second time for a version that was read before ExFin knew joint groups.
-  if (g?.share?.s === m.s && g.share.r === m.r && (g.joint || !theirs.joint)) return;
+  // The second time for a version that was read before ExFin knew joint groups, or that they can take part as one.
+  if (g?.share?.s === m.s && g.share.r === m.r && (g.joint || !theirs.joint) && (g.sides || !theirs.sides)) return;
   // My own group, shared for the first time, or one I was in before.
   meet(w, m);
   const mine = g && groupOut(g, idOut(me, people)),
     merged = g?.share?.was ? mergeGroup(g.share.was as GroupContent, mine!, theirs) : theirs,
-    // A friend with an older version of ExFin leaves out that the group is a joint one. It is said again then.
-    c = { ...merged, joint: merged.joint ?? mine?.joint };
+    // A friend with an older version of ExFin leaves out that the group is a joint one, or who takes part as one. It is
+    // said again then.
+    c = {
+      ...merged,
+      joint: merged.joint ?? mine?.joint,
+      sides: merged.sides ?? (mine?.sides && tidySides(mine.sides, merged.members)),
+    };
   const back = idIn(me, w.all('people'));
   w.put('groups', {
     ...g,
@@ -390,6 +415,7 @@ function groupFrom(w: Writer, m: Mirror) {
     memberIds: c.members.map(back).filter(p => p !== ME),
     trip: c.trip ?? g?.trip,
     joint: c.joint && mapJoint(c.joint, back),
+    sides: c.sides && mapSides(c.sides, back),
     share: { s: m.s, r: m.r, ...(!same(c, theirs) && { was: theirs }) },
   });
 }
@@ -840,6 +866,7 @@ function mergePeople(w: Writer, from: ID, to: ID) {
   w.edit('groups', g => {
     g.memberIds = [...new Set(g.memberIds.map(swap))];
     if (g.joint?.parts) g.joint.parts = keys(g.joint.parts);
+    if (g.sides) g.sides = mapSides(g.sides, swap);
   });
   w.remove('people', from);
 }

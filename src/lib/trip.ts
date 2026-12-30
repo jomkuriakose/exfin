@@ -4,7 +4,7 @@
  * @module
  */
 import { fmtDate } from './dates';
-import { isBill, jointOf } from './joint';
+import { isBill, jointOf, sideOf, sidesOf } from './joint';
 import { groupNets } from './ledger';
 import { convert, fmt } from './money';
 import { simplify } from './split';
@@ -40,13 +40,18 @@ export interface Report {
 }
 const add = (o: Record<string, number>, k: string, v: number) => (o[k] = (o[k] ?? 0) + v);
 /**
- * Collects a group's bills into a report.
+ * Collects a group's bills into a report. A joint group that takes part in an activity as one is one line in it.
  * @param myName what to call the person using ExFin
  * @param made the day the report is made
  */
-export function tripReport(d: Pick<Data, 'transactions' | 'people'>, g: Group, myName: string, made: string): Report {
+export function tripReport(
+  d: Pick<Data, 'transactions' | 'people' | 'groups'>,
+  g: Group,
+  myName: string,
+  made: string,
+): Report {
   const name = (id: ID) =>
-      id === ME ? myName : ((jointOf([g]).get(id) ?? d.people.find(p => p.id === id))?.name ?? 'Someone'),
+      id === ME ? myName : ((jointOf(d.groups).get(id) ?? d.people.find(p => p.id === id))?.name ?? 'Someone'),
     names = (o: Record<ID, number>) =>
       Object.keys(o)
         .filter(p => o[p])
@@ -55,20 +60,20 @@ export function tripReport(d: Pick<Data, 'transactions' | 'people'>, g: Group, m
   const txs = d.transactions
       .filter(t => t.shared?.groupId === g.id && isBill(t))
       .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt),
-    nets = groupNets(txs, g.id);
+    nets = groupNets(txs, g.id, d.groups);
   return {
     title: g.name,
     from: g.trip?.from,
     to: g.trip?.to,
-    people: [ME, ...g.memberIds].map(name),
+    people: sidesOf(g).map(name),
     parts: Object.entries(nets).map(([cur, net]) => {
       const paid: Record<ID, number> = {},
         share: Record<ID, number> = {},
         days: Record<string, number> = {},
         bills = txs.filter(t => t.currency === cur && t.type === 'shared');
       for (const t of bills) {
-        for (const [p, v] of Object.entries(t.shared!.payers)) add(paid, p, v);
-        for (const [p, v] of Object.entries(t.shared!.shares)) add(share, p, v);
+        for (const [p, v] of Object.entries(t.shared!.payers)) add(paid, sideOf(g, p), v);
+        for (const [p, v] of Object.entries(t.shared!.shares)) add(share, sideOf(g, p), v);
         add(days, t.date, t.amount);
       }
       return {

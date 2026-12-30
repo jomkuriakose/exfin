@@ -33,7 +33,7 @@ const g: Group = { id: 'g', name: 'Goa <3', memberIds: ['a', 'b'], trip: { from:
   ];
 
 it('report: everyone’s part adds up, in each currency by itself', () => {
-  const r = tripReport({ transactions: txs, people }, g, 'Me', '2026-12-05'),
+  const r = tripReport({ transactions: txs, people, groups: [g] }, g, 'Me', '2026-12-05'),
     [inr, usd] = [r.parts.find(p => p.cur === 'INR')!, r.parts.find(p => p.cur === 'USD')!];
   expect(inr.total).toBe(1500);
   expect(usd.total).toBe(1000);
@@ -51,7 +51,7 @@ it('report: everyone’s part adds up, in each currency by itself', () => {
   expect(r.bills.map(b => b.date)).toEqual([...r.bills.map(b => b.date)].sort());
 });
 it('page for others: nothing private, nothing that runs, nothing fetched', () => {
-  const html = tripPage(tripReport({ transactions: txs, people }, g, 'Me', '2026-12-05'));
+  const html = tripPage(tripReport({ transactions: txs, people, groups: [g] }, g, 'Me', '2026-12-05'));
   expect(html).not.toMatch(/secret-tag|private note|<script|src=|https?:/);
   expect(html).toContain('Goa &#60;3');
   expect(html).toContain('&#60;script&#62;');

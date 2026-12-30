@@ -1685,8 +1685,34 @@ test('a file that fails once ExFin has started does not load the page again', as
   await page.goto('/');
   await page.getByLabel('Main currency').selectOption('GBP');
   expect(await page.evaluate(() => sessionStorage.getItem('again'))).not.toBeNull(); // it had noticed
+  // A page that is loaded again has no such mark. The currency alone doesn't tell, because it is kept.
+  await page.evaluate(() => ((window as any).marked = true));
   await page.waitForTimeout(2000);
+  expect(await page.evaluate(() => (window as any).marked)).toBe(true);
   await expect(page.getByLabel('Main currency')).toHaveValue('GBP');
+});
+test('the first page keeps what was chosen on it when it is loaded again', async ({ page }) => {
+  await page.goto('/');
+  const cur = page.getByLabel('Main currency'),
+    tags = page.getByLabel(/Start with common tags/),
+    all = page.getByLabel('Show everything');
+  // What makes no sense is not taken over.
+  await page.evaluate(() => sessionStorage.setItem('first', '{"cur":"XXX","tags":5,"all":"yes"}'));
+  await page.reload();
+  await expect(cur).toHaveValue('INR');
+  await expect(tags).toBeChecked();
+  await expect(all).not.toBeChecked();
+  await cur.selectOption('GBP');
+  await tags.uncheck();
+  await all.check();
+  await page.reload();
+  await expect(cur).toHaveValue('GBP');
+  await expect(tags).not.toBeChecked();
+  await expect(all).toBeChecked();
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Welcome to ExFin' })).toBeVisible();
+  // It is not needed any more, and something else may stand there.
+  expect(await page.evaluate(() => sessionStorage.getItem('first'))).toBeNull();
 });
 test('ExFin says so when it can not load at all', async ({ page }) => {
   await page.route(/assets\/index-[\w-]+\.js/, r => r.abort());

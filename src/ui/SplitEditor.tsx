@@ -5,7 +5,17 @@
 import { ensurePerson } from '../data/actions';
 import { useRef, useState } from 'react';
 import { ME, type Group, type ID, type SplitItem, type SplitMode } from '../lib/types';
-import { divide, groupFor, jointOf, membersOf } from '../lib/joint';
+import {
+  activitiesOf,
+  divide,
+  everyoneIn,
+  groupFor,
+  headsOf,
+  jointOf,
+  membersOf,
+  peopleWith,
+  sidesOf,
+} from '../lib/joint';
 import { computeSplit, distribute, fillRest, type SplitResult } from '../lib/split';
 import { fmt, rescale } from '../lib/money';
 import { Amount, fail, Icon, keepFocus, personName, Seg, useData } from './common';
@@ -40,6 +50,22 @@ export const newSplit = (): SplitState => ({
 export const ALONE = { mode: 'equal' as const, inputs: {}, typed: {}, items: [] };
 /** A split for a joint group as a whole, paid by you. */
 export const forGroup = (g: ID): SplitState => ({ ...newSplit(), people: [g] });
+/**
+ * How a bill of a group is divided at first: equally, or by the number of people where an activity says so. A joint
+ * group has all of its own bill.
+ */
+export function splitIn(g: Group): Pick<SplitState, 'groupId' | 'people'> & Partial<SplitState> {
+  const people = g.joint ? [g.id] : sidesOf(g),
+    heads = !!g.sides?.heads && people.some(p => headsOf(g, p) > 1);
+  return {
+    groupId: g.id,
+    people,
+    inputs: {},
+    typed: {},
+    items: [],
+    ...(heads && { mode: 'shares', inputs: Object.fromEntries(people.map(p => [p, headsOf(g, p)])) }),
+  };
+}
 /** Everyone who paid or shares, and every joint group that does. */
 const inSplit = (s: SplitState): ID[] => [...new Set([...s.payers, ...s.people])];
 /** The group the bill belongs to. With a joint group in it, that follows from who else is in it. */
@@ -234,7 +260,12 @@ export function PersonPicker({
           {teams.map(g => (
             <button type="button" key={g.id} onClick={() => pickTeam(g)}>
               Everyone in {g.name}
-              <small>{g.memberIds.map(p => personName(d, p)).join(', ')}</small>
+              <small>
+                {everyoneIn(g)
+                  .filter(p => p !== ME)
+                  .map(p => personName(d, p))
+                  .join(', ')}
+              </small>
             </button>
           ))}
           {q.trim() && !exact && (
@@ -269,26 +300,40 @@ export function SplitEditor({
   const joint = jointOf(d.groups),
     groupId = splitGroup(s, d.groups),
     groups = d.groups.filter(g => !g.archived || g.id === groupId),
-    // Joint groups to tap. In a bill of a simple group they have no place: its people would not know them.
-    offered = [...joint.values()].filter(g => !g.archived && (!groupId || joint.has(groupId))),
-    alone = s.people.length === 1 ? joint.get(s.people[0]) : undefined;
+    /** The activity it belongs to, if joint groups take part in it as one. */
+    activity = d.groups.find(g => g.id === groupId && g.sides),
+    // Joint groups to tap. In a bill of a simple group they have no place, as its people would not know them, and in
+    // one of an activity only if they take part in it.
+    offered = [...joint.values()].filter(
+      g =>
+        !g.archived &&
+        (!groupId || joint.has(groupId) || activitiesOf(d.groups, g.id).some(a => a.id === activity?.id)),
+    ),
+    alone = s.people.length === 1 ? joint.get(s.people[0]) : undefined,
+    /** Everyone who counts through a joint group, mine or that of a friend in the same activity. */
+    inside = (p: ID) => (joint.has(p) ? membersOf(joint.get(p)!) : activity ? peopleWith(activity, p) : []),
+    many = s.people.filter(p => inside(p).length > 1);
   const chooseGroup = (id: ID) => {
     const g = d.groups.find(x => x.id === id),
       // A joint group leaves with its bill: it would bring it back otherwise.
       left = leaveOut(s, [...joint.keys()]),
-      payers = s.payers.filter(p => !joint.has(p) || p === id);
+      stays = g ? sidesOf(g) : [],
+      payers = s.payers.filter(p => !joint.has(p) || p === id || stays.includes(p));
     set({
       ...(g ? s : left),
-      groupId: g?.id,
-      people: g ? (g.joint ? [g.id] : membersOf(g)) : left.people.length ? left.people : [ME],
-      ...(g && { inputs: {}, typed: {}, items: [] }),
+      groupId: undefined,
+      people: left.people.length ? left.people : [ME],
+      ...(g && splitIn(g)),
       ...(payers.length < s.payers.length && { payers: payers.length ? payers : [ME], paid: {} }),
     });
   };
   /** A joint group alone in the split has all of it. There is nothing to divide, so nothing typed stays behind. */
   const setPeople = (n: SplitState) => set(n.people.length === 1 && joint.has(n.people[0]) ? { ...n, ...ALONE } : n);
   const remove = (p: ID) =>
-    setPeople({ ...leaveOut(s, [p]), ...(joint.has(p) && !s.payers.includes(p) && { groupId: undefined }) });
+    setPeople({
+      ...leaveOut(s, [p]),
+      ...(joint.has(p) && !activity && !s.payers.includes(p) && { groupId: undefined }),
+    });
   const alsoPaid = (p: ID) => set({ ...s, payers: [...s.payers, p], paid: s.payers.length > 1 ? s.paid : {} });
   const input = (p: ID, v: number | undefined) =>
     set(fills ? { ...s, typed: { ...s.typed, [p]: v } } : { ...s, inputs: { ...s.inputs, [p]: v ?? 0 } });
@@ -300,7 +345,7 @@ export function SplitEditor({
   };
   const add = (id: ID) => {
     // A joint group stands for its members, you among them, so they go. They can be put back.
-    const was = joint.has(id) ? leaveOut(s, membersOf(joint.get(id)!)) : s,
+    const was = leaveOut(s, inside(id)),
       inputs = { ...was.inputs },
       had = was.people.map(p => inputs[p] || 0);
     if (s.mode === 'shares') inputs[id] = 1;
@@ -380,7 +425,7 @@ export function SplitEditor({
             ...new Set([
               ...s.people,
               // The group can pay for one person, and one person for the group.
-              ...s.people.flatMap(p => (joint.has(p) ? membersOf(joint.get(p)!) : [])),
+              ...s.people.filter(p => joint.has(p)).flatMap(inside),
               ...offered.map(g => g.id),
             ]),
           ]
@@ -545,34 +590,30 @@ export function SplitEditor({
           <button
             type="button"
             className="link"
-            onClick={() => set({ ...s, ...ALONE, groupId: alone.id, people: membersOf(alone) })}
+            onClick={() => set({ ...s, ...ALONE, groupId: activity?.id ?? alone.id, people: membersOf(alone) })}
           >
             Split between its people by name
           </button>
         </div>
       )}
-      {s.mode === 'equal' &&
-        s.people.length > 1 &&
-        s.people
-          .filter(p => joint.has(p))
-          .map(p => (
-            <div className="row wrap" key={p}>
-              <button
-                type="button"
-                className="link"
-                onClick={() =>
-                  set({
-                    ...s,
-                    mode: 'shares',
-                    inputs: Object.fromEntries(s.people.map(x => [x, x === p ? membersOf(joint.get(p)!).length : 1])),
-                    typed: {},
-                  })
-                }
-              >
-                Count {personName(d, p)} as {membersOf(joint.get(p)!).length} people
-              </button>
-            </div>
-          ))}
+      {s.mode === 'equal' && s.people.length > 1 && many.length > 0 && (
+        <div className="row wrap">
+          <button
+            type="button"
+            className="link"
+            onClick={() =>
+              set({
+                ...s,
+                mode: 'shares',
+                inputs: Object.fromEntries(s.people.map(p => [p, Math.max(1, inside(p).length)])),
+                typed: {},
+              })
+            }
+          >
+            Count {many.map(p => `${personName(d, p)} as ${inside(p).length} people`).join(', ')}
+          </button>
+        </div>
+      )}
       {res.left !== undefined && res.left !== 0 && (
         <small aria-live="polite">
           {s.mode === 'percent'

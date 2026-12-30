@@ -36,6 +36,7 @@ import { watchAccess } from './sync/access';
 import { homeCloses, steadyLinks } from './ui/history';
 import { startSync, syncNow, useSync } from './sync/engine';
 import { NotesButton } from './ui/Notes';
+import { firstChoice, keepChoice, type First } from './data/first';
 import { network, setNetwork } from './data/network';
 import { showsAll, showsPage } from './lib/features';
 import { useUpdate } from './ui/update';
@@ -528,9 +529,12 @@ const STARTER: [string, string[]][] = [
   ['Salary', []],
 ];
 function Welcome() {
-  const [cur, setCur] = useState('INR'),
-    [tags, setTags] = useState(true),
-    [all, setAll] = useState(false);
+  const [{ cur, tags, all }, setFirst] = useState(firstChoice),
+    choose = (c: Partial<First>) => {
+      const now = { cur, tags, all, ...c };
+      setFirst(now);
+      keepChoice(now);
+    };
   const [login, setLogin] = useState(false),
     { invite, asked } = useStore().device,
     invited = !!invite;
@@ -553,6 +557,7 @@ function Welcome() {
             for (const k of kids) w.put('tags', { id: uid(), name: k, parentId: id });
           }
       });
+      keepChoice(null);
       go(to === 'home' && getData().device.invite ? 'join' : to);
       scrollTo(0, 0); // Home has the address of this screen, so nothing else does it
     } catch (e) {
@@ -611,19 +616,19 @@ function Welcome() {
           }}
         >
           <Field label="Main currency">
-            <select value={cur} onChange={e => setCur(e.target.value)}>
+            <select value={cur} onChange={e => choose({ cur: e.target.value })}>
               {CURRENCIES.map(c => (
                 <option key={c}>{c}</option>
               ))}
             </select>
           </Field>
           <label className="check">
-            <input type="checkbox" checked={tags} onChange={e => setTags(e.target.checked)} /> Start with common tags,
-            such as Food and Rent
+            <input type="checkbox" checked={tags} onChange={e => choose({ tags: e.target.checked })} /> Start with
+            common tags, such as Food and Rent
           </label>
           <label className="check">
-            <input type="checkbox" checked={all} onChange={e => setAll(e.target.checked)} /> Show everything, also
-            investments, forecast and retirement
+            <input type="checkbox" checked={all} onChange={e => choose({ all: e.target.checked })} /> Show everything,
+            also investments, forecast and retirement
           </label>
           <div className="actions">
             <button className="primary">Start</button>

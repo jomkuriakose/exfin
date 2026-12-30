@@ -133,9 +133,9 @@ it('keeps what the group and each person owe each other', () => {
   expect(outsideDebts([hers, plan.withMeera], family)).toEqual({ USD: { meera: -900 } });
   // Ravi paid for the group and a friend. The group's page counts what the group owes him.
   const his = bill({ ravi: 3000 }, { [G]: 2000, meera: 1000 });
-  expect(groupNets([his], G, family.memberIds)).toEqual({ USD: { [G]: -2000, ravi: 2000 } });
+  expect(groupNets([his], G, [family])).toEqual({ USD: { [G]: -2000, ravi: 2000 } });
   // I owe the group and it owes Ravi: one payment is enough.
-  expect(simplify(groupNets([plan.shoes, bill({ ravi: 1500 }, { [G]: 1500 }, {}, G)], G, ['ravi']).USD)).toEqual([
+  expect(simplify(groupNets([plan.shoes, bill({ ravi: 1500 }, { [G]: 1500 }, {}, G)], G, [family]).USD)).toEqual([
     { from: ME, to: 'ravi', amount: 1500 },
   ]);
 });
@@ -317,7 +317,7 @@ it('the family sees every payment of the group, a friend only the one they are i
   // What the family owes is the same from both sides.
   const owed = (d: Device) => personBalances(d.data.transactions, d.data.groups)[G]?.USD ?? 0;
   expect([owed(ann), owed(bob)]).toEqual([2000, 0]);
-  expect(groupNets(bob.data.transactions, G, bob.data.groups[0].memberIds).USD[who(bob, 'Ann')]).toBe(2000);
+  expect(groupNets(bob.data.transactions, G, bob.data.groups).USD[who(bob, 'Ann')]).toBe(2000);
 
   // Bob changes the dinner; Ann and Cat get it. He then takes Cat out of it, and it becomes the family's own.
   bob.use();
@@ -363,7 +363,7 @@ it('a bill that arrives before the group is joint, and one read by an older vers
   await settle(bob);
   expect(bob.data.people.map(p => p.name)).toEqual(['Ann']);
   expect(myExpense(get(bob, 'x')!, bob.data)).toBe(250);
-  expect(bob.data.device.reads).toBe(2);
+  expect(bob.data.device.reads).toBe(3);
 
   // Bob's older version changes the name, and leaves out that the group is a joint one. Ann's tells everyone again.
   bob.use();

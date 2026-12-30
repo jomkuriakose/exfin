@@ -4,10 +4,10 @@
  */
 import { useMemo, useState } from 'react';
 import { ME, type Person } from '../lib/types';
-import { jointOf } from '../lib/joint';
+import { activitiesOf, jointOf, peopleWith } from '../lib/joint';
 import { fmt } from '../lib/money';
 import { owedTotals, personBalances, personDebts, type ByCurrency, type Debt } from '../lib/ledger';
-import { Card, Empty, fail, Field, go, Icon, Page, Sheet, shareText, useData, useRoute } from '../ui/common';
+import { Card, Empty, fail, Field, go, Icon, namesOf, Page, Sheet, shareText, useData, useRoute } from '../ui/common';
 import { remove, update, useStore } from '../data/store';
 import { ensurePerson } from '../data/actions';
 import { useAct } from '../ui/act';
@@ -236,6 +236,11 @@ function PersonDetail({ p, by }: { p: Person; by: Record<string, number> }) {
             {p.name} is a joint group of people you share bills with. In a bill they count as one. What they divide
             among themselves is not visible to you.
           </p>
+          {activitiesOf(d.groups, p.id).map(g => (
+            <p key={g.id}>
+              In {g.name} it takes part for {namesOf(d, peopleWith(g, p.id))}.
+            </p>
+          ))}
         </Card>
       ) : (
         <Connection p={p} />

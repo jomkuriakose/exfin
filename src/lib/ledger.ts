@@ -5,6 +5,7 @@
 import { ME, type Account, type Data, type Group, type ID, type Settings, type Tag, type Tx } from './types';
 import {
   accountInScope,
+  activitiesOf,
   groupOf,
   isBill,
   isIncome,
@@ -15,6 +16,7 @@ import {
   partIn,
   shareCost,
   shareIncome,
+  sideOf,
 } from './joint';
 import type { JointGroup } from './joint';
 import { tagsOf } from './categories';
@@ -105,14 +107,25 @@ export function owedToMe(tx: Tx, me: ID = ME): Record<ID, number> {
       else if (from === me) out[p] = -v;
   return out;
 }
+/** Amounts of people, added up for each joint group that takes part in an activity as one. */
+function bySide(of: Record<ID, number>, g: Group | undefined): Record<ID, number> {
+  if (!g?.sides) return of;
+  const out: Record<ID, number> = {};
+  for (const [p, v] of Object.entries(of)) out[sideOf(g, p)] = (out[sideOf(g, p)] ?? 0) + v;
+  return out;
+}
 /**
  * What each person or joint group owes me because of this transaction, without the groups whose members don't settle
- * up with each other. See {@link owedToMe}.
+ * up with each other. See {@link owedToMe}. In an activity that I take part in with a joint group, others deal with the
+ * group, and the group with me.
  */
 export function openDebts(tx: Tx, groups: Group[]): Record<ID, number> {
   const all = jointOf(groups),
-    even = (id?: ID) => !!id && !!all.get(id)?.joint.noDebts;
-  return even(tx.shared?.groupId) ? {} : Object.fromEntries(Object.entries(owedToMe(tx)).filter(([p]) => !even(p)));
+    even = (id?: ID) => !!id && !!all.get(id)?.joint.noDebts,
+    activity = tx.shared?.groupId ? groups.find(g => g.id === tx.shared!.groupId && g.sides) : undefined,
+    mine = sideOf(activity, ME),
+    owed = mine === ME ? bySide(owedToMe(tx), activity) : { [mine]: netByPerson(tx)[ME] ?? 0 };
+  return even(tx.shared?.groupId) ? {} : Object.fromEntries(Object.entries(owed).filter(([p, v]) => v && !even(p)));
 }
 /** Amounts, by the code of their currency. */
 export type ByCurrency = Record<string, number>;
@@ -125,12 +138,14 @@ export interface Debt {
 /**
  * What each person owes me, one entry per group plus one for bills outside groups. A joint group is in it like a
  * person. Inside a group this follows the simplified payments, so that making those payments
- * settles the people as well as the group.
- * @param all my groups, as a joint one can be in a bill that belongs to no group
+ * settles the people as well as the group. In an activity that I take part in with a joint group, I owe nobody
+ * anything myself: the group does, and I am even with the group or not.
+ * @param all my groups, as a joint one can be in a bill that belongs to no group, or in an activity
  */
 export function personDebts(txs: Tx[], all: Group[] = []): Record<ID, Debt[]> {
   const out: Record<ID, Debt[]> = {},
     joint = jointOf(all),
+    withMe = new Map(all.map(g => [g.id, sideOf(g, ME)])),
     groups = new Set<ID>();
   const add = (p: ID, currency: string, amount: number, groupId?: ID) => {
     const list = (out[p] ??= []),
@@ -140,16 +155,18 @@ export function personDebts(txs: Tx[], all: Group[] = []): Record<ID, Debt[]> {
   };
   for (const tx of txs)
     if (tx.shared) {
-      if (tx.shared.groupId) groups.add(tx.shared.groupId);
-      else
+      if (tx.shared.groupId) {
+        groups.add(tx.shared.groupId);
+        const mine = withMe.get(tx.shared.groupId);
+        if (mine && joint.has(mine)) groups.add(mine);
+      } else
         for (const [p, v] of Object.entries(owedToMe(tx)))
           if (joint.has(p)) groups.add(p);
           else add(p, tx.currency, v);
     }
   for (const g of groups) {
-    const j = joint.get(g);
-    if (j?.joint.noDebts) continue;
-    for (const [c, net] of Object.entries(groupNets(txs, g, j?.memberIds)))
+    if (joint.get(g)?.joint.noDebts) continue;
+    for (const [c, net] of Object.entries(groupNets(txs, g, all)))
       for (const s of simplify(net)) {
         if (s.to === ME) add(s.from, c, s.amount, g);
         else if (s.from === ME) add(s.to, c, -s.amount, g);
@@ -179,24 +196,39 @@ export function owedTotals(balances: Record<ID, ByCurrency>, s: Settings): { owe
 }
 /**
  * Who is ahead and who is behind in a group, per currency. Each currency adds up to zero.
- * @param members of a joint group, without me: with them, what they and the group owe each other from bills that
- * have someone from outside in them counts too
+ *
+ * In an activity, a joint group that takes part as one counts for all of its people. What they owe each other is for
+ * the group alone, and stands there: with what they and the group owe each other from bills that have someone from
+ * outside in them.
+ * @param all my groups. Without them, a joint group counts like any other.
  */
-export function groupNets(txs: Tx[], groupId: ID, members?: ID[]): Record<string, Record<ID, number>> {
+export function groupNets(txs: Tx[], groupId: ID, all: Group[] = []): Record<string, Record<ID, number>> {
   const out: Record<string, Record<ID, number>> = {},
     add = (cur: string, p: ID, v: number) => {
       const c = (out[cur] ??= {});
       c[p] = (c[p] ?? 0) + v;
     },
-    within = (p: ID) => p === ME || !!members?.includes(p);
-  for (const tx of txs)
-    if (tx.shared?.groupId === groupId) for (const [p, v] of Object.entries(netByPerson(tx))) add(tx.currency, p, v);
-    else if (members)
+    g = all.find(x => x.id === groupId),
+    activities = new Map(g?.joint ? activitiesOf(all, groupId).map(a => [a.id, a]) : []),
+    within = (p: ID) => p === ME || !!g?.memberIds.includes(p);
+  for (const tx of txs) {
+    const activity = activities.get(tx.shared?.groupId ?? '');
+    if (tx.shared?.groupId === groupId)
+      for (const [p, v] of Object.entries(bySide(netByPerson(tx), g))) add(tx.currency, p, v);
+    else if (activity) {
+      // Whoever paid for the others paid for the group, and whoever got something got it from the group.
+      for (const [p, v] of Object.entries(netByPerson(tx)))
+        if (v && p !== groupId && sideOf(activity, p) === groupId) {
+          add(tx.currency, p, v);
+          add(tx.currency, groupId, -v);
+        }
+    } else if (g?.joint)
       for (const [from, to, v] of pairsWith(tx, groupId))
         if (within(from === groupId ? to : from)) {
           add(tx.currency, from, -v);
           add(tx.currency, to, v);
         }
+  }
   return out;
 }
 /** Who owes a joint group, and whom it owes, because of a bill that belongs to no group. */

@@ -9,6 +9,18 @@ What changed in ExFin, newest first. Every change is also in the git history (`g
 **Changed** (built, but switched off on the published site until R2 file storage is turned on; receipts stay encrypted in the database until then)
 - Receipts are kept in Cloudflare's file storage instead of the database, which has room for far more of them for free. Receipts from before move over by themselves the first time a device fetches them.
 
+## 30 December 2026: a family in an activity, as one
+
+**Added**
+- **A family in an activity, as one:** on a trip with another family, press the name of your joint group in the form of the activity. Bills are then split between the families, and the page of the activity shows what one owes the other, whoever of them paid.
+- What your family owes you for it is on the page of your group, and the other family doesn't see it.
+- **Split by the number of people**, in the form of an activity, gives a larger family a larger share of each new bill.
+- The page of a joint group lists the activities it takes part in, and its share of each.
+
+**Changed**
+- The first page keeps the currency and the other choices when it is loaded again before you press Start.
+- On a narrow phone, a long sum beside a heading takes a second line, and the heading stays whole.
+
 ## 28 December 2026: joint groups for a family or a couple
 
 **Added**

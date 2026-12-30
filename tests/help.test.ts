@@ -8,6 +8,8 @@ const topics = HELP.flatMap(h => h.topics),
     .filter(f => !f.endsWith('pages/help.tsx'))
     .map(f => readFileSync(f, 'utf8'))
     .join('\n')
+    // How Prettier writes a space at the end of a line.
+    .replaceAll("{' '}", ' ')
     .replace(/\s+/g, ' ');
 it('help: every button and page it names exists, letter for letter', () => {
   const names = topics.flatMap(t => t.points.flatMap(p => p.split('**').filter((_, i) => i % 2)));

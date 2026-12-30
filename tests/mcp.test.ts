@@ -104,6 +104,21 @@ it('gives the figures the app shows, in normal units', () => {
   });
   expect(overview(yen, NOW).net_worth.total).toBe(100000);
 });
+it('says who takes part in an activity as one', () => {
+  const home = {
+    ...d,
+    groups: [
+      { id: 'fam', name: 'Our family', memberIds: ['ana'], joint: {} },
+      { id: 'goa', name: 'Goa', memberIds: ['bo', 'fam', 'ana'], trip: {}, sides: { of: { me: 'fam', ana: 'fam' } } },
+    ],
+  };
+  expect(shared(home).groups[1]).toMatchObject({
+    members: ['Bo', 'Ana'],
+    take_part_as_one: [{ name: 'Our family', people: ['me', 'Ana'] }],
+    split_by: 'one share each',
+  });
+  expect(shared(d).groups[0]).not.toHaveProperty('take_part_as_one');
+});
 it('says whose a joint account is, and counts my part of it', () => {
   const groups = [{ id: 'fam', name: 'Our family', memberIds: ['ana'], joint: { parts: { me: 60, ana: 40 } } }],
     bank = { ...data().accounts[0], id: 'j', name: 'Home account', openingBalance: 10000, groupId: 'fam' },

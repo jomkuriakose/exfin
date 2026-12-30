@@ -6,7 +6,7 @@
 import { isColours } from '../lib/colours';
 import { isFreq } from '../lib/dates';
 import { DESIGNS } from '../lib/designs';
-import { goodPart, goodPlans, goodTrip } from '../lib/sharing';
+import { goodPart, goodPlans, goodSides, goodTrip } from '../lib/sharing';
 const TX = ['expense', 'income', 'refund', 'transfer', 'investment', 'shared', 'loan', 'settlement'];
 const PERIOD = ['week', 'month', 'year'],
   KIND = ['expense', 'income', 'saving', 'invest'];
@@ -94,7 +94,8 @@ const RECORD: Record<string, (r: Rec) => boolean> = {
         opt(j.parts, v => obj(v) && Object.values(v).every(goodPart)) &&
         opt(j.noDebts, v => v === true) &&
         goodPlans(j, realDate),
-    ),
+    ) &&
+    opt(r.sides, s => goodSides(s, str)),
   tags: r => str(r.name) && opt(r.parentId, str) && opt(r.icon, v => str(v) && v.length <= 32),
   budgets: r =>
     KIND.includes(r.kind as string) &&
